@@ -176,6 +176,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
     private void checkRoundedIncome() throws Exception {
         BoosterStatsManager.resetConnection();
         GoldShardTracker.reset();
+        VoteKeyTracker.reset();
         BoosterStatsManager.checkScoreboardLine("§6Balance: §a$2.34B");
         check(BoosterStatsManager.isBalanceRounded() && BoosterStatsManager.getLastKnownBalance()==2_340_000_000d,
                 "Real sidebar handler accepts billion balances");
@@ -200,7 +201,6 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         if(stage%2==0){
             checkRoundedIncome();
             var cfg=ToolkitConfig.get();cfg.lightMode=light;cfg.cropEarningsHud=true;cfg.includeGoldShards=false;cfg.includeVoteKeys=true;cfg.voteKeyPrice=100000;cfg.realmCropIncome=false;cfg.rateTestXp=false;
-            VoteKeyTracker.reset();
             long now=System.currentTimeMillis();
             if(kind>0&&kind<3){
                 var settled=BoosterStatsManager.class.getDeclaredMethod("onSettled",MoneyLedger.Receipt.class);
