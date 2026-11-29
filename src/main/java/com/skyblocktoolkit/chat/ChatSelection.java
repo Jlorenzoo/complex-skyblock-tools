@@ -34,7 +34,7 @@ public class ChatSelection {
     private double lastClickY = 0.0;
     private int clickCount = 0;
 
-    public record LineMetrics(List<Integer> codePoints, float[] cumulativeWidth) {
+    public record LineMetrics(List<Integer> codePoints, List<Style> styles, float[] cumulativeWidth) {
         public int charCount() {
             return codePoints.size();
         }
@@ -58,7 +58,7 @@ public class ChatSelection {
             float width = font.getSplitter().stringWidth(FormattedCharSequence.codepoint(codePoints.get(i), styles.get(i)));
             cumulative[i + 1] = cumulative[i] + width;
         }
-        return new LineMetrics(codePoints, cumulative);
+        return new LineMetrics(codePoints, styles, cumulative);
     }
 
     public static int charIndexAtX(LineMetrics metrics, double localX) {

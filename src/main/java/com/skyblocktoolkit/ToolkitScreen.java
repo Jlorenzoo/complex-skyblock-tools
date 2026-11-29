@@ -675,7 +675,8 @@ public final class ToolkitScreen extends Screen {
             setting("Wake key",64,()->ToolkitMod.blackoutKey.getTranslatedKeyMessage().getString(),()->bindingTarget=2);
             setting("Fullbright key",88,()->ToolkitMod.fullBrightKey.getTranslatedKeyMessage().getString(),()->bindingTarget=4);
             label("Copy tooltip text",119);
-            hint("Drag over item tooltip text, then press Ctrl+C or Cmd+C.",133);
+            hint("Drag over tooltip text. Ctrl+C or Cmd+C copies colors.",133);
+            hint("Add Shift to copy plain text.",146);
         }
     }
     private void thresholdField(int top){

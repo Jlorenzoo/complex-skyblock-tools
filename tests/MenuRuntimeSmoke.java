@@ -40,6 +40,8 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
     private static final String ITEM_NAME = "✥ Void Hoe ✥";
     private static final String FIRST_LORE = "✦ Greedy Greens XVI";
     private static final String LAST_LORE = "❖ Ascended by JLORENZOO \uE123";
+    private static final String FORMATTED_NAME = "&f✥ Void &5Hoe ✥";
+    private static final String FORMATTED_LORE = "&c✦ &#54ACD2&lGreedy &nGreens &r&#54ACD2XVI";
 
     private void extendedTooltipPreview(Minecraft mc, int step) throws Exception {
         int sample = step / 6;
@@ -63,15 +65,15 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         var tab = new KeyEvent(GLFW.GLFW_KEY_TAB, 0, 0);
         switch (step % 6) {
             case 1 -> {
-                check(preview.lines.contains("Tab · Extended tooltip")
+                check(preview.lines.contains("Hold Tab · Extended tooltip")
                         && !preview.lines.contains("Original recipient: CrateTester"), "Crate origin starts collapsed");
                 if (sample == 0) capture(mc, "extended-tooltip-collapsed");
                 chest.setFocused(new EditBox(mc.font, 0, 0, 80, 18, Component.literal("Search")));
                 check(press.allowKeyPress(chest, tab) && release.allowKeyRelease(chest, tab),
                         "Tab still navigates a focused search field");
                 chest.setFocused(null);
-                check(!press.allowKeyPress(chest, tab) && !press.allowKeyPress(chest, tab)
-                        && !release.allowKeyRelease(chest, tab), "Tab opens the extended tooltip once while held");
+                check(!press.allowKeyPress(chest, tab) && !press.allowKeyPress(chest, tab),
+                        "Holding Tab opens the extended tooltip once while held");
             }
             case 2 -> {
                 String issued = java.time.Instant.ofEpochSecond(1793635449L).atZone(java.time.ZoneId.systemDefault())
@@ -80,24 +82,27 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         "Extended tooltip renders the name and local time from the item's metadata");
                 check(preview.lines.contains(FIRST_LORE), "The item keeps its standard lore");
                 capture(mc, "extended-tooltip-" + suffix);
-                check(!press.allowKeyPress(chest, tab) && !release.allowKeyRelease(chest, tab), "Tab closes the extended tooltip");
+                check(!release.allowKeyRelease(chest, tab), "Releasing Tab closes the extended tooltip");
             }
             case 3 -> {
-                check(preview.lines.contains("Tab · Extended tooltip"), "Second press restores the collapsed tooltip");
-                check(!press.allowKeyPress(chest, tab) && !release.allowKeyRelease(chest, tab), "Tab can re-open");
+                check(preview.lines.contains("Hold Tab · Extended tooltip")
+                        && !preview.lines.contains("Original recipient: CrateTester"),
+                        "Releasing Tab restores the collapsed tooltip");
+                check(!press.allowKeyPress(chest, tab), "Holding Tab again re-opens the extended tooltip");
                 preview.pointerY = preview.slotY() + 36;
             }
             case 4 -> {
                 check(preview.lines.stream().noneMatch(line -> line.contains("Extended tooltip") || line.startsWith("Original recipient")),
                         "Invalid item metadata adds no extended details");
+                check(!release.allowKeyRelease(chest, tab), "Releasing Tab after moving off clears the captured state");
                 check(press.allowKeyPress(chest, tab) && release.allowKeyRelease(chest, tab),
                         "Tab retains default behavior on unsupported items");
                 preview.pointerY = preview.slotY();
             }
             case 5 -> {
-                check(preview.lines.contains("Tab · Extended tooltip"), "Moving away closes the expanded tooltip");
+                check(preview.lines.contains("Hold Tab · Extended tooltip"), "Collapsed hint remains visible when Tab is not held");
                 if (sample == 3) Files.writeString(output.resolve("EXTENDED-TOOLTIP-PASS.txt"),
-                        "PASS: real container tooltip, origin metadata, Tab repeat/toggle, pointer and focus behavior in four layouts\n");
+                        "PASS: real container tooltip, origin metadata without Crate Exclusive lore, hold-Tab, pointer and focus behavior in four layouts\n");
             }
             default -> throw new AssertionError(step);
         }
@@ -120,6 +125,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         var stack = chest.getMenu().getSlot(0).getItem();
         var keys = ScreenKeyboardEvents.allowKeyPress(chest).invoker();
         KeyEvent shortcut = new KeyEvent(GLFW.GLFW_KEY_C, 0, GLFW.GLFW_MOD_CONTROL);
+        KeyEvent plainCopy = new KeyEvent(GLFW.GLFW_KEY_C, 0, GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SHIFT);
         var text = Screen.getTooltipFromItem(mc, stack);
         var rows = text.stream().map(Component::getVisualOrderText).map(ClientTooltipComponent::create).toList();
         int width = rows.stream().mapToInt(row -> row.getWidth(mc.font)).max().orElseThrow();
@@ -138,19 +144,27 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         if (step % 4 == 2) {
             int start = left + mc.font.width("✥ ");
             dragTooltip(chest, start, nameY, start + mc.font.width("Void"), nameY);
-            check(!keys.allowKeyPress(chest, shortcut) && mc.keyboardHandler.getClipboard().equals("Void"),
-                    "Drag selects a substring on the original tooltip after leaving the hovered slot");
+            check(!keys.allowKeyPress(chest, shortcut) && mc.keyboardHandler.getClipboard().equals("&fVoid"),
+                    "Tooltip substring starts with its effective color after leaving the hovered slot");
             dragTooltip(chest, left - 1, nameY, left + rows.getFirst().getWidth(mc.font), nameY);
-            check(!keys.allowKeyPress(chest, shortcut) && mc.keyboardHandler.getClipboard().equals(ITEM_NAME),
-                    "Drag selects the entire item name with its original symbols");
+            check(!keys.allowKeyPress(chest, shortcut) && mc.keyboardHandler.getClipboard().equals(FORMATTED_NAME),
+                    "Item name retains its symbols and both colors");
+            int loreEnd = left + rows.get(1).getWidth(mc.font);
+            dragTooltip(chest, left - 1, loreY, loreEnd, loreY);
+            check(!keys.allowKeyPress(chest, shortcut) && mc.keyboardHandler.getClipboard().equals(FORMATTED_LORE),
+                    "Lore export preserves legacy and RGB colors, adds decorations and resets removed decorations");
             dragTooltip(chest, left + rows.get(1).getWidth(mc.font), loreY, left - 1, nameY);
             var field = new EditBox(mc.font, 0, 0, 80, 18, Component.literal("Search"));
             chest.setFocused(field);
-            check(keys.allowKeyPress(chest, shortcut) && mc.keyboardHandler.getClipboard().equals(ITEM_NAME),
+            check(keys.allowKeyPress(chest, shortcut) && mc.keyboardHandler.getClipboard().equals(FORMATTED_LORE),
                     "Focused text fields keep Ctrl+C");
             chest.setFocused(null);
-            check(!keys.allowKeyPress(chest, shortcut) && mc.keyboardHandler.getClipboard().equals(ITEM_NAME + "\n" + FIRST_LORE),
-                    "Reverse drag selects multiple tooltip rows in order and strips legacy formatting");
+            check(!keys.allowKeyPress(chest, shortcut)
+                    && mc.keyboardHandler.getClipboard().equals(FORMATTED_NAME + "\n" + FORMATTED_LORE),
+                    "Reverse drag selects multiple independently formatted rows in order");
+            check(!keys.allowKeyPress(chest, plainCopy)
+                    && mc.keyboardHandler.getClipboard().equals(ITEM_NAME + "\n" + FIRST_LORE),
+                    "Shift shortcut copies the same selection as plain text");
             return;
         }
         capture(mc, "item-copy-" + (light ? "light" : "dark") + (compact ? "-compact" : ""));
@@ -158,8 +172,8 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 .filter(index -> text.get(index).getString().equals(LAST_LORE)).findFirst().orElseThrow();
         int lastY = nameY + 2 + rows.subList(0, last).stream().mapToInt(row -> row.getHeight(mc.font)).sum();
         dragTooltip(chest, left - 1, lastY, left + width + 8, lastY);
-        check(!keys.allowKeyPress(chest, shortcut) && mc.keyboardHandler.getClipboard().equals(LAST_LORE),
-                "A drag past the tooltip edge can still copy the selected private-use glyph");
+        check(!keys.allowKeyPress(chest, shortcut) && mc.keyboardHandler.getClipboard().equals("&5&o" + LAST_LORE),
+                "Copy retains the tooltip's inherited lore style and private-use glyph");
         var outside = new MouseButtonEvent(0, 0, new MouseButtonInfo(0, 0));
         check(ScreenMouseEvents.allowMouseClick(chest).invoker().allowMouseClick(chest, outside)
                 && chest.getMenu().getSlot(0).getItem() == stack && chest.getMenu().getCarried().isEmpty()
@@ -203,16 +217,18 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             };
             var menu = ChestMenu.threeRows(1, inventory);
             var hoe = new ItemStack(Items.NETHERITE_HOE);
-            hoe.set(DataComponents.CUSTOM_NAME, Component.literal("✥ Void ").append(
+            hoe.set(DataComponents.CUSTOM_NAME, Component.literal("✥ Void ").withStyle(style -> style.withItalic(false)).append(
                     Component.literal("Hoe ✥").withStyle(ChatFormatting.DARK_PURPLE)));
             var lore = new java.util.ArrayList<Component>();
-            lore.add(Component.literal("§c" + FIRST_LORE));
+            lore.add(Component.literal("§c✦ ").withStyle(style -> style.withItalic(false))
+                    .append(Component.literal("Greedy ").withStyle(style -> style.withColor(0x54ACD2).withBold(true)))
+                    .append(Component.literal("Greens ").withStyle(style -> style.withColor(0x54ACD2).withBold(true).withUnderlined(true)))
+                    .append(Component.literal("XVI").withStyle(style -> style.withColor(0x54ACD2))));
             for (String line : new String[]{"✦ Herbalist VII (+2)", "✦ Holy Cultivation XVI", "✦ Telekinesis V",
                     "✦ Alacrity III", "✦ Gardener I", "✦ Green Thumb X", "✦ Landscaping VIII",
                     "✧ Efficiency X", "✧ Fortune IX (+2)", "✧ Mending I", "✧ Unbreaking V", "", LAST_LORE}) {
                 lore.add(Component.literal(line));
             }
-            if (extendedTooltip) lore.add(Component.literal("✥ Void Crate Exclusive ✥"));
             hoe.set(DataComponents.LORE, new ItemLore(lore));
             if (extendedTooltip) {
                 setStamp(hoe, "CrateTester-1793635449|12345678-1234-1234-1234-123456789abc");

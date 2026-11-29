@@ -45,8 +45,10 @@ public final class ItemTooltipSelection {
         selection.clear();
         selection.captured = false;
         ScreenEvents.remove(screen).register(s -> selection.clear());
-        ScreenKeyboardEvents.allowKeyPress(screen).register((s, key) ->
-                !key.isCopy() || s.getFocused() instanceof EditBox || !selection.copy(client));
+        ScreenKeyboardEvents.allowKeyPress(screen).register((s, key) -> {
+            boolean copy = key.key() == GLFW.GLFW_KEY_C && key.hasControlDownWithQuirk() && !key.hasAltDown();
+            return !copy || s.getFocused() instanceof EditBox || !selection.copy(client, !key.hasShiftDown());
+        });
         ScreenMouseEvents.allowMouseClick(screen).register((s, click) -> {
             if (!selection.press(click)) return true;
             if (s.getFocused() instanceof EditBox) s.setFocused(null);
@@ -126,17 +128,18 @@ public final class ItemTooltipSelection {
         return start != null && !start.equals(end);
     }
 
-    private boolean copy(Minecraft client) {
+    private boolean copy(Minecraft client, boolean formatted) {
         if (!hasSelection() || tooltip == null || !tooltip.current()) return false;
         Caret first = first();
         Caret last = last();
         var result = new StringBuilder();
         for (int row = first.row(); row <= last.row(); row++) {
             if (row > first.row()) result.append('\n');
-            var metrics = tooltip.rows.get(row).metrics;
+            var metrics = tooltip.rows.get(row).metrics();
             int from = row == first.row() ? first.column() : 0;
             int to = row == last.row() ? last.column() : metrics.charCount();
-            for (int column = from; column < to; column++) result.appendCodePoint(metrics.codePoints().get(column));
+            if (formatted) TooltipTextFormatting.append(result, metrics, from, to);
+            else for (int column = from; column < to; column++) result.appendCodePoint(metrics.codePoints().get(column));
         }
         client.keyboardHandler.setClipboard(result.toString());
         keepForCopy = false;
@@ -238,21 +241,28 @@ public final class ItemTooltipSelection {
         }
 
         Caret caretAt(int row, double mouseX) {
-            return new Caret(row, ChatSelection.charIndexAtX(rows.get(row).metrics, mouseX - x));
+            return new Caret(row, ChatSelection.charIndexAtX(rows.get(row).metrics(), mouseX - x));
         }
     }
 
     private final class TextRow implements ClientTooltipComponent {
         private final int index;
+        private final Component text;
+        private final Font font;
         private final ClientTooltipComponent vanilla;
-        private final ChatSelection.LineMetrics metrics;
+        private ChatSelection.LineMetrics metrics;
         private int y;
 
         TextRow(int index, Component text, Font font) {
             this.index = index;
-            var visualText = text.getVisualOrderText();
-            vanilla = ClientTooltipComponent.create(visualText);
-            metrics = ChatSelection.buildMetrics(visualText, font);
+            this.text = text;
+            this.font = font;
+            vanilla = ClientTooltipComponent.create(text.getVisualOrderText());
+        }
+
+        ChatSelection.LineMetrics metrics() {
+            if (metrics == null) metrics = ChatSelection.buildMetrics(text.getVisualOrderText(), font);
+            return metrics;
         }
 
         @Override public int getWidth(Font font) { return vanilla.getWidth(font); }
@@ -264,10 +274,11 @@ public final class ItemTooltipSelection {
                 Caret first = first();
                 Caret last = last();
                 if (index >= first.row() && index <= last.row()) {
+                    var lineMetrics = metrics();
                     int from = index == first.row() ? first.column() : 0;
-                    int to = index == last.row() ? last.column() : metrics.charCount();
-                    int left = x + (int) Math.floor(metrics.widthTo(from));
-                    int right = x + (int) Math.ceil(metrics.widthTo(to));
+                    int to = index == last.row() ? last.column() : lineMetrics.charCount();
+                    int left = x + (int) Math.floor(lineMetrics.widthTo(from));
+                    int right = x + (int) Math.ceil(lineMetrics.widthTo(to));
                     if (to > from) graphics.fill(left, y - 1, right, y + font.lineHeight, HIGHLIGHT);
                 }
             }
