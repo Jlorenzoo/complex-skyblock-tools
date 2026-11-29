@@ -674,6 +674,8 @@ public final class ToolkitScreen extends Screen {
             sellAllBinding(40);
             setting("Wake key",64,()->ToolkitMod.blackoutKey.getTranslatedKeyMessage().getString(),()->bindingTarget=2);
             setting("Fullbright key",88,()->ToolkitMod.fullBrightKey.getTranslatedKeyMessage().getString(),()->bindingTarget=4);
+            label("Copy item name or lore",119);
+            hint("Hover an item and press Ctrl+C (Cmd+C on Mac).",133);
         }
     }
     private void thresholdField(int top){

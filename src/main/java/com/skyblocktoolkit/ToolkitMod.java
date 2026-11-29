@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.screen.v1.*;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.screens.*;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
@@ -145,6 +146,7 @@ public final class ToolkitMod implements ClientModInitializer {
             }
         });
         ScreenEvents.AFTER_INIT.register((mc,screen,width,height)->{
+            if(screen instanceof AbstractContainerScreen<?> container)ItemTextCopy.register(mc,container);
             if(!(screen instanceof OptionsScreen)&&!(screen instanceof PauseScreen p&&p.showsPauseMenu()))return;
             var widgets=Screens.getWidgets(screen);int bw=Math.min(112,width-16),bx=width-bw-8,by=8;
             for(var widget:widgets)if(widget.visible&&bx<widget.getRight()&&bx+bw>widget.getX()&&by<widget.getBottom()&&by+20>widget.getY()){bx=8;break;}

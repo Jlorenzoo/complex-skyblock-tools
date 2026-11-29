@@ -2,12 +2,28 @@ package com.skyblocktoolkit;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemLore;
 import com.moneybooster.*;
 import java.nio.file.*;
 import org.lwjgl.glfw.GLFW;
@@ -18,6 +34,108 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
     Path output=Path.of(System.getProperty("toolkit.preview"));
     String statsFixtureId;
     boolean statsLibraryHovered;
+    private static final String ITEM_NAME = "✥ Void Hoe ✥";
+    private static final String FIRST_LORE = "✦ Greedy Greens XVI";
+    private static final String LAST_LORE = "❖ Ascended by JLORENZOO \uE123";
+
+    private void itemCopyPreview(Minecraft mc, int step) {
+        int sample = step / 3;
+        boolean light = sample % 2 == 1;
+        boolean compact = sample >= 2;
+        if (step % 3 == 0) {
+            ToolkitConfig.get().lightMode = light;
+            mc.getWindow().setWindowed(compact ? 1000 : 1280, compact ? 760 : 800);
+            mc.options.guiScale().set(compact ? 3 : 2);
+            mc.resizeGui();
+            mc.setScreenAndShow(new ItemCopyPreview());
+            return;
+        }
+        var preview = (ItemCopyPreview) mc.gui.screen();
+        var chest = preview.chest;
+        var keys = ScreenKeyboardEvents.allowKeyPress(chest).invoker();
+        KeyEvent shortcut = new KeyEvent(GLFW.GLFW_KEY_C, 0, GLFW.GLFW_MOD_CONTROL);
+        KeyEvent enter = new KeyEvent(GLFW.GLFW_KEY_ENTER, 0, 0);
+        if (step % 3 == 1) {
+            var field = new EditBox(mc.font, 0, 0, 80, 18, Component.literal("Search"));
+            chest.setFocused(field);
+            check(keys.allowKeyPress(chest, shortcut), "Item copy leaves Ctrl+C in the focused text field");
+            chest.setFocused(null);
+            check(!keys.allowKeyPress(chest, shortcut), "Ctrl+C opens the item picker from the rendered slot");
+            check(!keys.allowKeyPress(chest, enter) && mc.keyboardHandler.getClipboard().equals(ITEM_NAME),
+                    "Copy the item name with its Unicode icons");
+            return;
+        }
+
+        capture(mc, "item-copy-" + (light ? "light" : "dark") + (compact ? "-compact" : ""));
+        int rows = Math.min(12, (chest.height - 63) / 18);
+        int top = (chest.height - 47 - rows * 18) / 2;
+        var click = new MouseButtonEvent(chest.width / 2, top + 39 + 18 + 8, new MouseButtonInfo(0, 0));
+        var clicks = ScreenMouseEvents.allowMouseClick(chest).invoker();
+        var releases = ScreenMouseEvents.allowMouseRelease(chest).invoker();
+        check(!clicks.allowMouseClick(chest, click) && !releases.allowMouseRelease(chest, click)
+                && mc.keyboardHandler.getClipboard().equals(FIRST_LORE), "Click copies a single lore line without its legacy colors");
+        var scroll = ScreenMouseEvents.allowMouseScroll(chest).invoker();
+        check(!scroll.allowMouseScroll(chest, click.x(), click.y(), 0, -30), "Picker captures scroll from the container");
+        var last = new MouseButtonEvent(click.x(), top + 39 + (rows - 1) * 18 + 8, new MouseButtonInfo(0, 0));
+        check(!clicks.allowMouseClick(chest, last) && !releases.allowMouseRelease(chest, last)
+                && mc.keyboardHandler.getClipboard().equals(LAST_LORE), "Scroll to copy the final lore line with its private-use glyph");
+        var outside = new MouseButtonEvent(0, 0, new MouseButtonInfo(0, 0));
+        check(!clicks.allowMouseClick(chest, outside) && !releases.allowMouseRelease(chest, outside)
+                && !ItemTextCopy.isOpen(chest), "Dismissing by click also captures release");
+        var slot = chest.getMenu().getSlot(0);
+        check(slot.getItem().is(Items.NETHERITE_HOE) && chest.getMenu().getCarried().isEmpty(),
+                "Copying leaves the container item and carried stack intact");
+        slot.set(ItemStack.EMPTY);
+        check(keys.allowKeyPress(chest, shortcut) && mc.keyboardHandler.getClipboard().equals(LAST_LORE),
+                "Empty slots leave the clipboard alone");
+        slot.set(new ItemStack(Items.DIAMOND));
+        check(!keys.allowKeyPress(chest, shortcut) && !keys.allowKeyPress(chest, enter)
+                && mc.keyboardHandler.getClipboard().equals(slot.getItem().getHoverName().getString()),
+                "An ordinary item without lore still supplies its name");
+        check(!keys.allowKeyPress(chest, new KeyEvent(GLFW.GLFW_KEY_ESCAPE, 0, 0))
+                && !ItemTextCopy.isOpen(chest) && mc.gui.screen() == preview, "Escape closes only the picker");
+    }
+
+    // Embed a vanilla container so the offline client needs neither a player nor a server.
+    private static final class ItemCopyPreview extends Screen {
+        private ContainerScreen chest;
+
+        private ItemCopyPreview() {
+            super(Component.literal("Item copy fixture"));
+        }
+
+        @Override protected void init() {
+            var inventory = new Inventory(null, null) {
+                public Component getDisplayName() {
+                    return Component.translatable("container.inventory");
+                }
+            };
+            var menu = ChestMenu.threeRows(1, inventory);
+            var hoe = new ItemStack(Items.NETHERITE_HOE);
+            hoe.set(DataComponents.CUSTOM_NAME, Component.literal("✥ Void ").append(
+                    Component.literal("Hoe ✥").withStyle(ChatFormatting.DARK_PURPLE)));
+            var lore = new java.util.ArrayList<Component>();
+            lore.add(Component.literal("§c" + FIRST_LORE));
+            for (String line : new String[]{"✦ Herbalist VII (+2)", "✦ Holy Cultivation XVI", "✦ Telekinesis V",
+                    "✦ Alacrity III", "✦ Gardener I", "✦ Green Thumb X", "✦ Landscaping VIII",
+                    "✧ Efficiency X", "✧ Fortune IX (+2)", "✧ Mending I", "✧ Unbreaking V", "", LAST_LORE}) {
+                lore.add(Component.literal(line));
+            }
+            hoe.set(DataComponents.LORE, new ItemLore(lore));
+            menu.getSlot(0).set(hoe);
+            chest = new ContainerScreen(menu, inventory, Component.literal("Seasonal items"));
+            chest.init(width, height);
+        }
+
+        @Override public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float tick) {
+            int slotX = (width - 176) / 2 + 16;
+            int slotY = (height - 168) / 2 + 26;
+            chest.extractBackground(g, slotX, slotY, tick);
+            chest.extractRenderState(g, slotX, slotY, tick);
+            ScreenEvents.afterExtract(chest).invoker().afterExtract(chest, g, slotX, slotY, tick);
+        }
+    }
+
     private void checkVoidRod() throws Exception {
         var rod=new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.FISHING_ROD);
         rod.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,
@@ -303,6 +421,14 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             try{
                 if(mc.gui.overlay()!=null||++ticks<100)return;
                 if(ticks%Integer.getInteger("toolkit.menuTickInterval",20)!=0)return;
+                if(Boolean.getBoolean("toolkit.itemCopyPreviewOnly")) {
+                    if(stage < 12) itemCopyPreview(mc, stage++);
+                    else if(Files.exists(output.resolve("screenshots/item-copy-light-compact.png"))) {
+                        Files.writeString(output.resolve("PASS.txt"), "PASS: individual name and lore copies, glyphs, scroll, input routing and four picker layouts\n");
+                        System.exit(0);
+                    }
+                    return;
+                }
                 if(stage>=600){voicePreview(mc);return;}
                 if(stage>=400){roundedPreview(mc);return;}
                 if(stage==-2){
@@ -1145,7 +1271,8 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     }
                     stage++;return;
                 }
-                if(stage==311){
+                if(stage>=311 && stage<323){itemCopyPreview(mc,stage++-311);return;}
+                if(stage==323){
                     Files.writeString(output.resolve("AUDIO-PASS.txt"),"PASS: all bundled sound events preloaded and started through the sound engine. Fishing choices, all alert preview routes, independent selection, persistence and four Sound Library layouts.\n");
                     Files.writeString(output.resolve("STATS-PASS.txt"),"PASS: reward-gated automatic Stats; no unused tools, storage or legacy armor rows; real named-stack eligibility; no registration/start controls; Overworld/Realm filters, session history and details in both themes and compact/full layouts\n");
                     for(int sample=0;sample<16;sample++)check(Files.exists(output.resolve("screenshots/booster-toast-"+sample+".png")),"Booster toast rendered: "+sample);
