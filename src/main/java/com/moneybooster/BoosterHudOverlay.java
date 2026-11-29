@@ -158,10 +158,14 @@ public class BoosterHudOverlay implements HudElement {
     private static final Identifier HOE_ICON = Identifier.withDefaultNamespace("textures/item/golden_hoe.png");
     private static final int EARNINGS_ICON_STEP = 10;
 
+    private static boolean showVoteKeyIcon() {
+        return BoosterStatsManager.voteKeyHourlyValue(System.currentTimeMillis()) > 0;
+    }
+
     public static int averageWidth(Minecraft mc, String label) {
         var config = ToolkitConfig.get();
         return mc.font.width(label) + (config.includeGoldShards ? EARNINGS_ICON_STEP : 0)
-                + (config.includeVoteKeys ? EARNINGS_ICON_STEP : 0)
+                + (showVoteKeyIcon() ? EARNINGS_ICON_STEP : 0)
                 + (config.realmCropIncome ? EARNINGS_ICON_STEP : 0);
     }
 
@@ -193,7 +197,7 @@ public class BoosterHudOverlay implements HudElement {
             renderEarningsIcon(g, SHARD_ICON, iconX, y);
             iconX += EARNINGS_ICON_STEP;
         }
-        if (config.includeVoteKeys) {
+        if (showVoteKeyIcon()) {
             renderEarningsIcon(g, KEY_ICON, iconX, y);
             iconX += EARNINGS_ICON_STEP;
         }

@@ -192,14 +192,15 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
     private void roundedPreview(net.minecraft.client.Minecraft mc) throws Exception {
         if(stage==432){
             if(!Files.exists(output.resolve("screenshots/rounded-3-light-compact.png")))return;
-            Files.writeString(output.resolve("PASS.txt"),"PASS: rounded warmup/steady estimates, shard-only cash-waiting HUD and money tests in both themes and layouts\n");
+            Files.writeString(output.resolve("PASS.txt"),"PASS: rounded estimates, Vote Key icon visibility, item-only cash-waiting HUD and money tests in both themes and layouts\n");
             System.exit(0);
         }
         int sample=(stage-400)/2, kind=sample/4;
         boolean light=sample%2==1, compact=sample%4>=2;
         if(stage%2==0){
             checkRoundedIncome();
-            var cfg=ToolkitConfig.get();cfg.lightMode=light;cfg.cropEarningsHud=true;cfg.includeGoldShards=false;cfg.includeVoteKeys=false;cfg.rateTestXp=false;
+            var cfg=ToolkitConfig.get();cfg.lightMode=light;cfg.cropEarningsHud=true;cfg.includeGoldShards=false;cfg.includeVoteKeys=true;cfg.voteKeyPrice=100000;cfg.realmCropIncome=false;cfg.rateTestXp=false;
+            VoteKeyTracker.reset();
             long now=System.currentTimeMillis();
             if(kind>0&&kind<3){
                 var settled=BoosterStatsManager.class.getDeclaredMethod("onSettled",MoneyLedger.Receipt.class);
@@ -229,13 +230,30 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 check(BoosterStatsManager.averageLabel().startsWith("Earning: ~$7.5M/h")
                         &&BoosterStatsManager.averageLabel().contains("cash --"),
                         "Shard value cannot make unmeasured cash appear ready");
-                cfg.includeVoteKeys=true;cfg.voteKeyPrice=100000;
                 var keysField=VoteKeyTracker.class.getDeclaredField("earnings");keysField.setAccessible(true);
                 var keys=(RollingEarnings)keysField.get(null);keys.reset(now-10000);
                 VoteKeyTracker.chat("Cursed Spirits III ┃ ✔ You found 2x Vote Keys!");
                 VoteKeyTracker.chat("[Trade] You received 3 Vote Keys!");
                 check(keys.perHourWindow(now+3000)==120,
                         "Only a confirmed personal Vote Key reward enters the earnings window");
+                keys.reset(now-70000);
+                keys.add(2,now-65001,now-65000);
+                String label=BoosterStatsManager.averageLabel();
+                int widthWithoutKey=BoosterHudOverlay.averageWidth(mc,label)-mc.font.width(label);
+                check(widthWithoutKey==10,"Expired keys leave room only for the shard icon");
+                keys.add(2,now-5001,now-5000);
+                cfg.voteKeyPrice=0;
+                check(BoosterHudOverlay.averageWidth(mc,label)-mc.font.width(label)==widthWithoutKey,
+                        "Unpriced keys leave no icon space");
+                cfg.voteKeyPrice=100000;
+                label=BoosterStatsManager.averageLabel();
+                check(label.startsWith("Earning: ~$19.5M/h"),"Recognized keys contribute to the displayed estimate");
+                check(BoosterHudOverlay.averageWidth(mc,label)-mc.font.width(label)==widthWithoutKey+10,
+                        "Contributing keys reserve icon space");
+            }else{
+                String label=BoosterStatsManager.averageLabel();
+                check(BoosterHudOverlay.averageWidth(mc,label)==mc.font.width(label),
+                        "Enabled keys with no recognized rewards leave no icon space");
             }
             mc.getWindow().setWindowed(compact?1000:1280,800);mc.options.guiScale().set(compact?3:2);mc.resizeGui();
             ModConfig.getInstance().setAveragePosition(12,152);

@@ -22,6 +22,12 @@ public class BoosterStatsManager {
     private static final SmoothedRate baseDisplay = new SmoothedRate(SmoothedRate.RESPONSIVE_TAU_MS);
     private static final SmoothedRate shardDisplay = new SmoothedRate();
     public static void resetAverage() { baseAverage.reset(System.currentTimeMillis()); earningsActivity.reset();averageUpdated=0;averageRate=baseAverageRate=0;cashDisplay.reset();baseDisplay.reset();shardDisplay.reset(); }
+
+    static double voteKeyHourlyValue(long now) {
+        return com.skyblocktoolkit.ToolkitConfig.get().includeVoteKeys
+                ? com.skyblocktoolkit.VoteKeyTracker.hourlyValue(now) : 0;
+    }
+
     public static String averageLabel() {
         var config = com.skyblocktoolkit.ToolkitConfig.get();
         long now = System.currentTimeMillis();
@@ -29,7 +35,7 @@ public class BoosterStatsManager {
         boolean cashReady = rounded ? baseAverage.estimatedReady(now) : baseAverage.ready(now);
         boolean boosted = ModConfig.getInstance().includesBoostersInAverage();
         boolean shardsReady = config.includeGoldShards && com.skyblocktoolkit.GoldShardTracker.ready();
-        double keyRate = config.includeVoteKeys ? com.skyblocktoolkit.VoteKeyTracker.hourlyValue(now) : 0;
+        double keyRate = voteKeyHourlyValue(now);
         boolean keysReady = keyRate > 0;
         double realmCropRate = com.skyblocktoolkit.CropHarvestTracker.realmCropHourlyValue(now);
         boolean realmCropReady = realmCropRate > 0;

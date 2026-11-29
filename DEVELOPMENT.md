@@ -89,8 +89,9 @@ Crop income remains visible while the received crop counter increases or the
 player holds attack with a hoe during gameplay, even when a K/M/B balance has
 not changed. Abbreviated balance gains span the time between displayed changes,
 rather than the last sidebar poll. The crop HUD shows `Earning: $…/h`. A tilde marks rounded cash, a rate projected with boosters, or estimated
-item value. Enabled gold shard and Vote Key estimates have a small nugget and
-tripwire hook next to the rate. Enable Vote Keys in Farming → Gold shards &
+item value. A small nugget marks enabled gold shard estimates. The tripwire hook
+appears while recognized Vote Key rewards contribute value to the displayed rate.
+Enable Vote Keys in Farming → Gold shards &
 income and set their value in Skills → Item prices. The Vote Key estimate uses
 personal Cursed Spirits reward messages. Before a measurable rounded balance
 gain, the HUD shows `waiting` or marks cash as unavailable alongside item value. Changing the balance's displayed
