@@ -1,28 +1,40 @@
 package com.skyblocktoolkit;
 
 import com.skyblocktoolkit.chat.ChatSelection.LineMetrics;
-import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
-import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Style;
 
 /** Encodes rendered tooltip styles as ampersand codes for item commands. */
 final class TooltipTextFormatting {
-    private record Decoration(ChatFormatting format, Predicate<Style> enabled) {}
+    private record Decoration(char code, Predicate<Style> enabled) {}
 
+    private static final int WHITE = 0xFFFFFF;
     private static final List<Decoration> DECORATIONS = List.of(
-            new Decoration(ChatFormatting.OBFUSCATED, Style::isObfuscated),
-            new Decoration(ChatFormatting.BOLD, Style::isBold),
-            new Decoration(ChatFormatting.STRIKETHROUGH, Style::isStrikethrough),
-            new Decoration(ChatFormatting.UNDERLINE, Style::isUnderlined),
-            new Decoration(ChatFormatting.ITALIC, Style::isItalic));
-    private static final Map<Integer, ChatFormatting> NAMED_COLORS = Arrays.stream(ChatFormatting.values())
-            .filter(ChatFormatting::isColor)
-            .collect(Collectors.toUnmodifiableMap(ChatFormatting::getColor, color -> color));
+            new Decoration('k', Style::isObfuscated),
+            new Decoration('l', Style::isBold),
+            new Decoration('m', Style::isStrikethrough),
+            new Decoration('n', Style::isUnderlined),
+            new Decoration('o', Style::isItalic));
+    private static final Map<Integer, Character> NAMED_COLORS = Map.ofEntries(
+            Map.entry(0x000000, '0'),
+            Map.entry(0x0000AA, '1'),
+            Map.entry(0x00AA00, '2'),
+            Map.entry(0x00AAAA, '3'),
+            Map.entry(0xAA0000, '4'),
+            Map.entry(0xAA00AA, '5'),
+            Map.entry(0xFFAA00, '6'),
+            Map.entry(0xAAAAAA, '7'),
+            Map.entry(0x555555, '8'),
+            Map.entry(0x5555FF, '9'),
+            Map.entry(0x55FF55, 'a'),
+            Map.entry(0x55FFFF, 'b'),
+            Map.entry(0xFF5555, 'c'),
+            Map.entry(0xFF55FF, 'd'),
+            Map.entry(0xFFFF55, 'e'),
+            Map.entry(WHITE, 'f'));
     private static final HexFormat HEX = HexFormat.of().withUpperCase();
 
     private TooltipTextFormatting() {}
@@ -35,7 +47,7 @@ final class TooltipTextFormatting {
             Style style = line.styles().get(index);
             if (!style.equals(previousStyle)) {
                 var textColor = style.getColor();
-                int color = textColor == null ? ChatFormatting.WHITE.getColor() : textColor.getValue();
+                int color = textColor == null ? WHITE : textColor.getValue();
                 int decorations = 0;
                 for (int i = 0; i < DECORATIONS.size(); i++) {
                     if (DECORATIONS.get(i).enabled().test(style)) decorations |= 1 << i;
@@ -43,14 +55,14 @@ final class TooltipTextFormatting {
                 boolean removedDecoration = (activeDecorations & ~decorations) != 0;
                 if (removedDecoration) output.append("&r");
                 if (removedDecoration || color != previousColor) {
-                    ChatFormatting named = NAMED_COLORS.get(color);
+                    Character named = NAMED_COLORS.get(color);
                     if (named == null) output.append("&#").append(HEX.toHexDigits(color, 6));
-                    else output.append('&').append(named.getChar());
+                    else output.append('&').append(named);
                     activeDecorations = 0;
                 }
                 for (int i = 0; i < DECORATIONS.size(); i++) {
                     if (((decorations & ~activeDecorations) & (1 << i)) != 0) {
-                        output.append('&').append(DECORATIONS.get(i).format().getChar());
+                        output.append('&').append(DECORATIONS.get(i).code());
                     }
                 }
                 previousStyle = style;
