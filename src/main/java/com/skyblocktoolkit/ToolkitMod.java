@@ -146,7 +146,7 @@ public final class ToolkitMod implements ClientModInitializer {
             }
         });
         ScreenEvents.AFTER_INIT.register((mc,screen,width,height)->{
-            if(screen instanceof AbstractContainerScreen<?> container)ItemTextCopy.register(mc,container);
+            if(screen instanceof AbstractContainerScreen<?> container)ItemTooltipSelection.register(mc,container);
             if(!(screen instanceof OptionsScreen)&&!(screen instanceof PauseScreen p&&p.showsPauseMenu()))return;
             var widgets=Screens.getWidgets(screen);int bw=Math.min(112,width-16),bx=width-bw-8,by=8;
             for(var widget:widgets)if(widget.visible&&bx<widget.getRight()&&bx+bw>widget.getX()&&by<widget.getBottom()&&by+20>widget.getY()){bx=8;break;}

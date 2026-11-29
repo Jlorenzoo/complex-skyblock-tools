@@ -32,7 +32,7 @@
 
 Press **`Right Shift`** *(or `Esc` → Complexify)* in-game to open the settings hub.
 
-Hover an item in an inventory or container and press **Ctrl+C** (**Cmd+C** on Mac). Click its name or a lore line to copy that line, including its symbols. Press **Esc** to close the picker.
+Hover an item in an inventory or container, move onto its tooltip, and drag across the text you want. Press **Ctrl+C** (**Cmd+C** on Mac) to copy the selection, including any symbols.
 
 ---
 
