@@ -17,26 +17,27 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import org.lwjgl.glfw.GLFW;
 
-/** Adds an opt-in details section to a hovered container item. */
+/** Adds an opt-in details section to a hovered container item while Tab is held. */
 public final class ExtendedItemTooltip {
     private static final Pattern CRATE_STAMP = Pattern.compile(
             "(\\.?[A-Za-z0-9_]{2,24})-(\\d{10}|\\d{13})\\|"
                     + "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}");
     private static final DateTimeFormatter ISSUE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
             .withZone(ZoneId.systemDefault());
-    private static final Component HINT = Component.literal("Tab · Extended tooltip").withStyle(ChatFormatting.GRAY);
+    private static final Component HINT = Component.literal("Hold Tab · Extended tooltip").withStyle(ChatFormatting.GRAY);
 
     public interface ContainerAccess {
         ExtendedItemTooltip toolkit$extendedTooltip();
         Slot toolkit$extendedHoveredSlot();
     }
 
-    private Slot expandedSlot;
-    private String expandedStamp;
-    private boolean tabDown;
+    private boolean tabHeld;
     private boolean capturedTab;
+    private CustomData cachedData;
+    private Origin cachedOrigin;
 
     static void init() {
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
@@ -53,7 +54,7 @@ public final class ExtendedItemTooltip {
             ScreenKeyboardEvents.allowKeyRelease(screen).register((current, key) -> {
                 if (key.key() != GLFW.GLFW_KEY_TAB) return true;
                 boolean allowed = !tooltip.capturedTab;
-                tooltip.tabDown = false;
+                tooltip.tabHeld = false;
                 tooltip.capturedTab = false;
                 return allowed;
             });
@@ -62,33 +63,22 @@ public final class ExtendedItemTooltip {
     }
 
     private boolean allowTab(KeyEvent key, Slot slot) {
-        if (tabDown) return !capturedTab;
-        tabDown = true;
+        if (tabHeld) return !capturedTab;
         if ((key.modifiers() & (GLFW.GLFW_MOD_SHIFT | GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_ALT | GLFW.GLFW_MOD_SUPER)) != 0
                 || slot == null) return true;
-        var origin = readOrigin(slot.getItem());
-        if (origin == null) return true;
+        if (readOrigin(slot.getItem()) == null) return true;
+        tabHeld = true;
         capturedTab = true;
-        if (expanded(slot, origin)) {
-            collapse();
-        } else {
-            expandedSlot = slot;
-            expandedStamp = origin.stamp();
-        }
         return false;
     }
 
-    public void leave(Slot slot) {
-        if (expandedSlot == slot) collapse();
-    }
+    public void leave(Slot slot) {}
 
     public List<Component> withDetails(Slot slot, ItemStack stack, List<Component> lines) {
         var origin = readOrigin(stack);
-        boolean expanded = expanded(slot, origin);
-        if (!expanded && expandedSlot == slot) collapse();
         if (origin == null || lines.isEmpty()) return lines;
 
-        var details = expanded ? List.of(
+        var details = tabHeld ? List.of(
                 Component.literal("Extended tooltip").withStyle(ChatFormatting.GRAY),
                 detail("Original recipient", origin.player()),
                 detail("Issued", ISSUE_TIME.format(origin.issued()))) : List.of(HINT);
@@ -97,19 +87,11 @@ public final class ExtendedItemTooltip {
         return extended;
     }
 
-    private boolean expanded(Slot slot, Origin origin) {
-        return expandedSlot == slot && origin != null && origin.stamp().equals(expandedStamp);
-    }
-
-    private void collapse() {
-        expandedSlot = null;
-        expandedStamp = null;
-    }
-
     private void reset() {
-        collapse();
-        tabDown = false;
+        tabHeld = false;
         capturedTab = false;
+        cachedData = null;
+        cachedOrigin = null;
     }
 
     private static Component detail(String label, String value) {
@@ -117,20 +99,23 @@ public final class ExtendedItemTooltip {
                 .append(Component.literal(value).withStyle(ChatFormatting.WHITE));
     }
 
-    private static Origin readOrigin(ItemStack stack) {
-        var lore = stack.get(DataComponents.LORE);
+    private Origin readOrigin(ItemStack stack) {
         var data = stack.get(DataComponents.CUSTOM_DATA);
-        if (lore == null || data == null || lore.lines().stream().noneMatch(line ->
-                ChatFormatting.stripFormatting(line.getString()).toLowerCase(Locale.ROOT).contains(" crate exclusive"))) {
-            return null;
-        }
+        if (data == null) return null;
+        if (data == cachedData) return cachedOrigin;
+        cachedData = data;
+        cachedOrigin = parseOrigin(data);
+        return cachedOrigin;
+    }
+
+    private static Origin parseOrigin(CustomData data) {
         String stamp = data.copyTag().getCompoundOrEmpty("PublicBukkitValues").getStringOr("scrptr:dupe_uuid", "");
         var match = CRATE_STAMP.matcher(stamp);
         if (!match.matches()) return null;
         long timestamp = Long.parseLong(match.group(2));
         Instant issued = match.group(2).length() == 13 ? Instant.ofEpochMilli(timestamp) : Instant.ofEpochSecond(timestamp);
-        return new Origin(stamp, match.group(1), issued);
+        return new Origin(match.group(1), issued);
     }
 
-    private record Origin(String stamp, String player, Instant issued) {}
+    private record Origin(String player, Instant issued) {}
 }
