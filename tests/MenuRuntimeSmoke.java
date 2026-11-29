@@ -19,11 +19,13 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemLore;
 import com.moneybooster.*;
 import java.nio.file.*;
@@ -38,6 +40,68 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
     private static final String ITEM_NAME = "✥ Void Hoe ✥";
     private static final String FIRST_LORE = "✦ Greedy Greens XVI";
     private static final String LAST_LORE = "❖ Ascended by JLORENZOO \uE123";
+
+    private void extendedTooltipPreview(Minecraft mc, int step) throws Exception {
+        int sample = step / 6;
+        boolean light = sample % 2 == 1;
+        boolean compact = sample >= 2;
+        String suffix = (light ? "light" : "dark") + (compact ? "-compact" : "");
+        if (step % 6 == 0) {
+            ToolkitConfig.get().lightMode = light;
+            mc.getWindow().setWindowed(compact ? 1000 : 1280, compact ? 760 : 800);
+            mc.options.guiScale().set(compact ? 3 : 2);
+            mc.resizeGui();
+            var preview = new ItemCopyPreview(true);
+            mc.setScreenAndShow(preview);
+            return;
+        }
+
+        var preview = (ItemCopyPreview) mc.gui.screen();
+        var chest = preview.chest;
+        var press = ScreenKeyboardEvents.allowKeyPress(chest).invoker();
+        var release = ScreenKeyboardEvents.allowKeyRelease(chest).invoker();
+        var tab = new KeyEvent(GLFW.GLFW_KEY_TAB, 0, 0);
+        switch (step % 6) {
+            case 1 -> {
+                check(preview.lines.contains("Tab · Extended tooltip")
+                        && !preview.lines.contains("Original recipient: CrateTester"), "Crate origin starts collapsed");
+                if (sample == 0) capture(mc, "extended-tooltip-collapsed");
+                chest.setFocused(new EditBox(mc.font, 0, 0, 80, 18, Component.literal("Search")));
+                check(press.allowKeyPress(chest, tab) && release.allowKeyRelease(chest, tab),
+                        "Tab still navigates a focused search field");
+                chest.setFocused(null);
+                check(!press.allowKeyPress(chest, tab) && !press.allowKeyPress(chest, tab)
+                        && !release.allowKeyRelease(chest, tab), "Tab opens the extended tooltip once while held");
+            }
+            case 2 -> {
+                String issued = java.time.Instant.ofEpochSecond(1793635449L).atZone(java.time.ZoneId.systemDefault())
+                        .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", java.util.Locale.ROOT));
+                check(preview.lines.containsAll(java.util.List.of("Extended tooltip", "Original recipient: CrateTester", "Issued: " + issued)),
+                        "Extended tooltip renders the name and local time from the item's metadata");
+                check(preview.lines.contains(FIRST_LORE), "The item keeps its standard lore");
+                capture(mc, "extended-tooltip-" + suffix);
+                check(!press.allowKeyPress(chest, tab) && !release.allowKeyRelease(chest, tab), "Tab closes the extended tooltip");
+            }
+            case 3 -> {
+                check(preview.lines.contains("Tab · Extended tooltip"), "Second press restores the collapsed tooltip");
+                check(!press.allowKeyPress(chest, tab) && !release.allowKeyRelease(chest, tab), "Tab can re-open");
+                preview.pointerY = preview.slotY() + 36;
+            }
+            case 4 -> {
+                check(preview.lines.stream().noneMatch(line -> line.contains("Extended tooltip") || line.startsWith("Original recipient")),
+                        "Invalid item metadata adds no extended details");
+                check(press.allowKeyPress(chest, tab) && release.allowKeyRelease(chest, tab),
+                        "Tab retains default behavior on unsupported items");
+                preview.pointerY = preview.slotY();
+            }
+            case 5 -> {
+                check(preview.lines.contains("Tab · Extended tooltip"), "Moving away closes the expanded tooltip");
+                if (sample == 3) Files.writeString(output.resolve("EXTENDED-TOOLTIP-PASS.txt"),
+                        "PASS: real container tooltip, origin metadata, Tab repeat/toggle, pointer and focus behavior in four layouts\n");
+            }
+            default -> throw new AssertionError(step);
+        }
+    }
 
     private void itemCopyPreview(Minecraft mc, int step) {
         int sample = step / 4;
@@ -119,9 +183,16 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         private ContainerScreen chest;
         private int pointerX;
         private int pointerY;
+        private final boolean extendedTooltip;
+        private java.util.List<String> lines = java.util.List.of();
 
         private ItemCopyPreview() {
+            this(false);
+        }
+
+        private ItemCopyPreview(boolean extendedTooltip) {
             super(Component.literal("Item copy fixture"));
+            this.extendedTooltip = extendedTooltip;
         }
 
         @Override protected void init() {
@@ -141,12 +212,34 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     "✧ Efficiency X", "✧ Fortune IX (+2)", "✧ Mending I", "✧ Unbreaking V", "", LAST_LORE}) {
                 lore.add(Component.literal(line));
             }
+            if (extendedTooltip) lore.add(Component.literal("✥ Void Crate Exclusive ✥"));
             hoe.set(DataComponents.LORE, new ItemLore(lore));
+            if (extendedTooltip) {
+                setStamp(hoe, "CrateTester-1793635449|12345678-1234-1234-1234-123456789abc");
+                var invalid = hoe.copy();
+                setStamp(invalid, "CrateTester-1793635449|invalid");
+                menu.getSlot(18).set(invalid);
+            }
             menu.getSlot(0).set(hoe);
-            chest = new ContainerScreen(menu, inventory, Component.literal("Seasonal items"));
+            chest = new ContainerScreen(menu, inventory, Component.literal("Seasonal items")) {
+                @Override protected java.util.List<Component> getTooltipFromContainerItem(ItemStack stack) {
+                    var tooltip = super.getTooltipFromContainerItem(stack);
+                    if (extendedTooltip) lines = tooltip.stream()
+                            .map(line -> ChatFormatting.stripFormatting(line.getString())).toList();
+                    return tooltip;
+                }
+            };
             chest.init(width, height);
             pointerX = slotX();
             pointerY = slotY();
+        }
+
+        private static void setStamp(ItemStack stack, String stamp) {
+            var data = new CompoundTag();
+            var bukkit = new CompoundTag();
+            bukkit.putString("scrptr:dupe_uuid", stamp);
+            data.put("PublicBukkitValues", bukkit);
+            stack.set(DataComponents.CUSTOM_DATA, CustomData.of(data));
         }
 
         private int slotX() { return (width - 176) / 2 + 16; }
@@ -461,6 +554,14 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             try{
                 if(mc.gui.overlay()!=null||++ticks<100)return;
                 if(ticks%Integer.getInteger("toolkit.menuTickInterval",20)!=0)return;
+                if(Boolean.getBoolean("toolkit.extendedTooltipPreviewOnly")) {
+                    if(stage < 24) extendedTooltipPreview(mc, stage++);
+                    else if(Files.exists(output.resolve("screenshots/extended-tooltip-light-compact.png"))) {
+                        Files.copy(output.resolve("EXTENDED-TOOLTIP-PASS.txt"), output.resolve("PASS.txt"));
+                        System.exit(0);
+                    }
+                    return;
+                }
                 if(Boolean.getBoolean("toolkit.itemCopyPreviewOnly")) {
                     if(stage < 16) itemCopyPreview(mc, stage++);
                     else if(Files.exists(output.resolve("screenshots/item-copy-light-compact.png"))) {

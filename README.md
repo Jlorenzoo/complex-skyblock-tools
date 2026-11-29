@@ -65,6 +65,7 @@ Automatic session ledgers that track and compare earnings per hour across your t
 - **Hourly Rate Comparison**: Easily compare how much money each seasonal tool or setup makes per hour (e.g. Oni Rod vs. Harvest Hoe & Pickaxe).
 - **Session Breakdowns**: Tracks total cash earned, duration, area (Realm vs. Overworld), and Gold Shards collected.
 - **Automatic Recording**: Automatically logs sessions when holding trackable tools with no manual start/stop required.
+- **Extended tooltip** — Hover over supported crate gear and press **Tab** to see its original recipient and issue time. Press **Tab** again or move away to close it.
 
 ---
 

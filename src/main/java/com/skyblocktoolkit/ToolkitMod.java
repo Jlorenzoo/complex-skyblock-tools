@@ -152,5 +152,6 @@ public final class ToolkitMod implements ClientModInitializer {
             for(var widget:widgets)if(widget.visible&&bx<widget.getRight()&&bx+bw>widget.getX()&&by<widget.getBottom()&&by+20>widget.getY()){bx=8;break;}
             widgets.add(com.moneybooster.FlatButton.flat(Component.literal("Complexify"),b->mc.setScreenAndShow(new ToolkitScreen(screen,0))).bounds(bx,by,bw,20).build());
         });
+        ExtendedItemTooltip.init();
     }
 }
