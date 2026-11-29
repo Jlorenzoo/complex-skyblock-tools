@@ -32,7 +32,7 @@
 
 Press **`Right Shift`** *(or `Esc` → Complexify)* in-game to open the settings hub.
 
-Hover an item in an inventory or container, move onto its tooltip, and drag across the text you want. Press **Ctrl+C** (**Cmd+C** on Mac) to copy symbols and formatting codes such as `&c`, `&#54ACD2` and `&l` for item commands like `/addloreline`. Add **Shift** to copy plain text.
+Hover an item in an inventory or container and hold **Tab** to pin the tooltip and drag across the text you want. Press **Ctrl+C** (**Cmd+C** on Mac) to copy symbols and formatting codes such as `&c`, `&#54ACD2` and `&l` for item commands like `/addloreline`. Add **Shift** to copy plain text.
 
 ---
 

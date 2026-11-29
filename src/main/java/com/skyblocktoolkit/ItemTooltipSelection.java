@@ -42,20 +42,21 @@ public final class ItemTooltipSelection {
 
     static void register(Minecraft client, AbstractContainerScreen<?> screen) {
         var selection = ((ContainerAccess) screen).toolkit$getTooltipSelection();
+        var extended = ((ExtendedItemTooltip.ContainerAccess) screen).toolkit$extendedTooltip();
         selection.clear();
         selection.captured = false;
         ScreenEvents.remove(screen).register(s -> selection.clear());
         ScreenKeyboardEvents.allowKeyPress(screen).register((s, key) -> {
             boolean copy = key.key() == GLFW.GLFW_KEY_C && key.hasControlDownWithQuirk() && !key.hasAltDown();
-            return !copy || s.getFocused() instanceof EditBox || !selection.copy(client, !key.hasShiftDown());
+            return !copy || s.getFocused() instanceof EditBox || !extended.tabHeld() || !selection.copy(client, !key.hasShiftDown());
         });
         ScreenMouseEvents.allowMouseClick(screen).register((s, click) -> {
-            if (!selection.press(click)) return true;
+            if (!extended.tabHeld() || !selection.press(click)) return true;
             if (s.getFocused() instanceof EditBox) s.setFocused(null);
             return false;
         });
-        ScreenMouseEvents.allowMouseDrag(screen).register((s, click, dx, dy) -> !selection.drag(click));
-        ScreenMouseEvents.allowMouseRelease(screen).register((s, click) -> !selection.release(click));
+        ScreenMouseEvents.allowMouseDrag(screen).register((s, click, dx, dy) -> !extended.tabHeld() || !selection.drag(click));
+        ScreenMouseEvents.allowMouseRelease(screen).register((s, click) -> !extended.tabHeld() || !selection.release(click));
     }
 
     public void clear() {

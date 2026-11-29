@@ -1,5 +1,6 @@
 package com.skyblocktoolkit.mixin;
 
+import com.skyblocktoolkit.ExtendedItemTooltip;
 import com.skyblocktoolkit.ItemTooltipSelection;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -36,6 +37,11 @@ public abstract class ItemTooltipSelectionMixin extends Screen implements ItemTo
 
     @Inject(method = "extractTooltip", at = @At("HEAD"), cancellable = true)
     private void toolkit$selectableTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY, CallbackInfo ci) {
+        boolean tabHeld = ((ExtendedItemTooltip.ContainerAccess) this).toolkit$extendedTooltip().tabHeld();
+        if (!tabHeld) {
+            toolkit$tooltipSelection.clear();
+            return;
+        }
         if (!menu.getCarried().isEmpty()) {
             toolkit$tooltipSelection.clear();
             return;

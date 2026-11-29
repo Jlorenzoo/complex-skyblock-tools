@@ -56,6 +56,9 @@ public final class ExtendedItemTooltip {
                 boolean allowed = !tooltip.capturedTab;
                 tooltip.tabHeld = false;
                 tooltip.capturedTab = false;
+                if (screen instanceof ItemTooltipSelection.ContainerAccess itemSelection) {
+                    itemSelection.toolkit$getTooltipSelection().clear();
+                }
                 return allowed;
             });
             ScreenEvents.remove(screen).register(current -> tooltip.reset());
@@ -65,11 +68,14 @@ public final class ExtendedItemTooltip {
     private boolean allowTab(KeyEvent key, Slot slot) {
         if (tabHeld) return !capturedTab;
         if ((key.modifiers() & (GLFW.GLFW_MOD_SHIFT | GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_ALT | GLFW.GLFW_MOD_SUPER)) != 0
-                || slot == null) return true;
-        if (readOrigin(slot.getItem()) == null) return true;
+                || slot == null || !slot.hasItem()) return true;
         tabHeld = true;
         capturedTab = true;
         return false;
+    }
+
+    public boolean tabHeld() {
+        return tabHeld;
     }
 
     public void leave(Slot slot) {}

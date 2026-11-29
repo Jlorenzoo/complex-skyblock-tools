@@ -95,8 +95,11 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 check(preview.lines.stream().noneMatch(line -> line.contains("Extended tooltip") || line.startsWith("Original recipient")),
                         "Invalid item metadata adds no extended details");
                 check(!release.allowKeyRelease(chest, tab), "Releasing Tab after moving off clears the captured state");
+                preview.pointerX = preview.slotX() + 18;
+                preview.pointerY = preview.slotY();
                 check(press.allowKeyPress(chest, tab) && release.allowKeyRelease(chest, tab),
-                        "Tab retains default behavior on unsupported items");
+                        "Tab retains default behavior on empty slots");
+                preview.pointerX = preview.slotX();
                 preview.pointerY = preview.slotY();
             }
             case 5 -> {
@@ -124,6 +127,8 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         var chest = preview.chest;
         var stack = chest.getMenu().getSlot(0).getItem();
         var keys = ScreenKeyboardEvents.allowKeyPress(chest).invoker();
+        var releases = ScreenKeyboardEvents.allowKeyRelease(chest).invoker();
+        KeyEvent tab = new KeyEvent(GLFW.GLFW_KEY_TAB, 0, 0);
         KeyEvent shortcut = new KeyEvent(GLFW.GLFW_KEY_C, 0, GLFW.GLFW_MOD_CONTROL);
         KeyEvent plainCopy = new KeyEvent(GLFW.GLFW_KEY_C, 0, GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SHIFT);
         var text = Screen.getTooltipFromItem(mc, stack);
@@ -137,11 +142,14 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         int loreY = nameY + rows.getFirst().getHeight(mc.font) + 2;
         if (step % 4 == 1) {
             check(keys.allowKeyPress(chest, shortcut), "Ctrl+C without a selection leaves vanilla input alone");
-            preview.pointerX = left + 4;
-            preview.pointerY = nameY;
+            check(!((ItemTooltipSelection.ContainerAccess) chest).toolkit$getTooltipSelection().retain(null, left + 4, nameY),
+                    "Moving off the slot without Tab does not retain the tooltip");
+            check(!keys.allowKeyPress(chest, tab), "Holding Tab pins the tooltip for copying");
             return;
         }
         if (step % 4 == 2) {
+            preview.pointerX = left + 4;
+            preview.pointerY = nameY;
             int start = left + mc.font.width("✥ ");
             dragTooltip(chest, start, nameY, start + mc.font.width("Void"), nameY);
             check(!keys.allowKeyPress(chest, shortcut) && mc.keyboardHandler.getClipboard().equals("&fVoid"),
@@ -178,6 +186,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         check(ScreenMouseEvents.allowMouseClick(chest).invoker().allowMouseClick(chest, outside)
                 && chest.getMenu().getSlot(0).getItem() == stack && chest.getMenu().getCarried().isEmpty()
                 && mc.gui.screen() == preview, "Clicks outside the tooltip and the original container are unaffected");
+        check(!releases.allowKeyRelease(chest, tab), "Releasing Tab clears tooltip pin and selection");
     }
 
     private static void dragTooltip(ContainerScreen screen, int startX, int startY, int endX, int endY) {
