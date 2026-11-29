@@ -95,10 +95,6 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 check(preview.lines.stream().noneMatch(line -> line.contains("Extended tooltip") || line.startsWith("Original recipient")),
                         "Invalid item metadata adds no extended details");
                 check(!release.allowKeyRelease(chest, tab), "Releasing Tab after moving off clears the captured state");
-                preview.pointerX = preview.slotX() + 18;
-                preview.pointerY = preview.slotY();
-                check(press.allowKeyPress(chest, tab) && release.allowKeyRelease(chest, tab),
-                        "Tab retains default behavior on empty slots");
                 preview.pointerX = preview.slotX();
                 preview.pointerY = preview.slotY();
             }

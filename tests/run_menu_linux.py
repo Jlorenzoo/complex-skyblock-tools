@@ -88,7 +88,7 @@ def main():
         if cli.profile:
             for folder in ('config', 'resourcepacks'):
                 if (cli.profile / folder).exists():
-                    shutil.copytree(cli.profile / folder, game / folder)
+                    shutil.copytree(cli.profile / folder, game / folder, ignore=shutil.ignore_patterns('*.tmp'))
             for mod in (cli.profile / 'mods').glob('*.jar'):
                 with zipfile.ZipFile(mod) as jar:
                     mod_id = json.loads(jar.read('fabric.mod.json'))['id']

@@ -89,7 +89,7 @@ public final class ExtendedItemTooltip {
                 detail("Original recipient", origin.player()),
                 detail("Issued", ISSUE_TIME.format(origin.issued()))) : List.of(HINT);
         var extended = new ArrayList<>(lines);
-        extended.addAll(1, details);
+        extended.addAll(details);
         return extended;
     }
 
