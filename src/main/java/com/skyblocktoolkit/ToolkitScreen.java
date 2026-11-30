@@ -10,7 +10,9 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.*;
 import java.util.function.*;
@@ -29,6 +31,7 @@ public final class ToolkitScreen extends Screen {
     private int bindingTarget; // 0=none, 1=menu, 2=blackout, 3=sellall, 4=fullbright
     private boolean fishEarnings;
     private String statsProfileId,statsSessionId;
+    private int statsSessionScroll;
     private final Map<ToolkitButton,ItemStack> statsItemTooltips=new LinkedHashMap<>();
     private long statsUpdated;
     private ItemStatsLocation statsArea;
@@ -359,26 +362,78 @@ public final class ToolkitScreen extends Screen {
         long now=System.currentTimeMillis();
         if(page==13&&query.isEmpty()&&now-statsUpdated>=1000){statsUpdated=now;statsRefresh();}
     }
-    private static String statsTime(long ms){long seconds=ms/1000;return String.format(java.util.Locale.ROOT,"%dh %02dm %02ds",seconds/3600,seconds/60%60,seconds%60);}
+    private static String statsTime(long ms){
+        long seconds=ms/1000;
+        if(seconds>=3600)return String.format(Locale.ROOT,"%dh %02dm",seconds/3600,seconds/60%60);
+        if(seconds>=60)return String.format(Locale.ROOT,"%dm %02ds",seconds/60,seconds%60);
+        return seconds+"s";
+    }
     private static String statsDate(long ms){return java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("dd MMM HH:mm"));}
-    private String statsMoney(double cash){return BoosterStatsManager.formatMoney(cash);}
-    private double statsIncome(ItemStatsHistory.Totals totals,boolean base){
-        var config=ToolkitConfig.get();return totals.income(base,config.includeGoldShards,config.goldShardPrice);
-    }
-    private String statsRate(ItemStatsHistory.Totals totals){return statsMoney(totals.hourly(statsIncome(totals,false)))+"/h";}
-    private String statsCashBreakdown(ItemStatsHistory.Totals totals){
-        double cashRate=totals.hourly(totals.cash()),baseRate=totals.hourly(totals.baseCash()),bonusRate=Math.max(0,cashRate-baseRate);
-        return "Cash: "+statsMoney(cashRate)+"/h (Base "+statsMoney(baseRate)+"/h + Booster "+statsMoney(bonusRate)+"/h)";
-    }
-    private static String statsCropRate(ItemStatsHistory.Totals totals){
-        return "Crops: "+CropHarvestTracker.format(totals.hourly(totals.crops()))+"/h \u00b7 "+CropHarvestTracker.format(totals.crops())+" harvested";
-    }
-    private String statsShardRate(ItemStatsHistory.Totals totals){
-        double hourly=totals.hourly(totals.shards());
+    private static String statsMoney(double cash){return BoosterStatsManager.formatMoney(cash);}
+    private static double statsCropPrice(){var config=ToolkitConfig.get();return config.realmCropIncome?config.realmMoneyPerMillionCrops:0;}
+    private static boolean statsWithBoosters(){return ModConfig.getInstance().includesBoostersInAverage();}
+    private static double statsIncome(ItemStatsHistory.Totals totals){
         var config=ToolkitConfig.get();
-        double valueRate=totals.hourly(totals.shards()*config.goldShardPrice);
-        String state=config.includeGoldShards?"included":"excluded";
-        return "Gold shards: "+CropHarvestTracker.format(hourly)+"/h ("+statsMoney(valueRate)+"/h, "+state+") \u00b7 "+totals.shards()+" total";
+        return totals.income(!statsWithBoosters(),config.includeGoldShards,config.goldShardPrice,statsCropPrice());
+    }
+    private static String statsRate(ItemStatsHistory.Totals totals,double value){return statsMoney(totals.hourly(value))+"/h";}
+    private static String statsRate(ItemStatsHistory.Totals totals){return statsRate(totals,statsIncome(totals));}
+    private static String statsCount(long count,String unit){return String.format(Locale.ROOT,"%,d %s",count,unit);}
+    private int statsCard(String title,String value,String detail,Item item,int top,boolean summary){
+        var card=addRenderableWidget(ToolkitButton.statCard(title,value,detail,new ItemStack(item),summary,layout.bodyX(),layout.bodyY(),layout.bodyWidth()));
+        controls.add(new Control(card,top,card.getHeight()));
+        contentHeight=Math.max(contentHeight,top+card.getHeight());
+        return top+card.getHeight()+4;
+    }
+    private void statsBackFromSession(){
+        statsSessionId=null;scroll=statsSessionScroll;statsRefresh();
+    }
+    private void statsSession(ItemStatsHistory.Session session,ItemStatsHistory.Profile profile){
+        button("< Item statistics",0,this::statsBackFromSession);
+        var palette=ToolkitTheme.palette();
+        var totals=session.totals();
+        var config=ToolkitConfig.get();
+        double cash=statsWithBoosters()?totals.cash():totals.baseCash();
+        double cropValue=totals.realmCropValue(statsCropPrice());
+        double shardValue=config.includeGoldShards?totals.shards()*config.goldShardPrice:0;
+        label(()->profile.title(),28,palette.text(),1);
+        label(statsDate(session.started)+" · "+statsTime(totals.elapsed())+" · "+session.location.label()+" · "+session.status,42);
+        int top=statsCard("Income per hour",statsRate(totals),statsMoney(statsIncome(totals))+" total · "+(statsWithBoosters()?"With boosters":"Without boosters"),Items.GOLD_INGOT,58,true);
+        label(()->"Income breakdown",top+4,palette.text(),1);
+        top+=18;
+        if(totals.cash()>0){
+            String split=statsRate(totals,totals.baseCash())+" base · "+statsRate(totals,Math.max(0,totals.cash()-totals.baseCash()))+" booster";
+            top=statsCard("Cash",statsRate(totals,cash),split,Items.EMERALD,top,false);
+        }
+        if(cropValue>0){
+            top=statsCard("Realm crops",statsRate(totals,cropValue),statsCount(totals.realmCrops(),"harvested")+" · "+statsMoney(cropValue)+" estimated",Items.WHEAT,top,false);
+        }
+        if(shardValue>0){
+            top=statsCard("Gold shards",statsRate(totals,shardValue),statsCount(totals.shards(),"collected")+" · "+CropHarvestTracker.format(totals.hourly(totals.shards()))+" shards/h",Items.GOLD_NUGGET,top,false);
+        }
+        if(totals.cash()==0&&cropValue==0&&shardValue==0){
+            label("No income from the enabled sources in this session.",top);
+            top+=16;
+        }
+        boolean showShardCounts=totals.shards()>0&&shardValue==0;
+        if(totals.crops()==0&&!showShardCounts&&totals.fish()==0)return;
+        label(()->"Harvest & drops",top+8,palette.text(),1);
+        top+=22;
+        if(totals.crops()>0){
+            String rate=CropHarvestTracker.format(totals.hourly(totals.crops()))+" crops/h";
+            top=statsCard("Crops harvested",rate,statsCount(totals.crops(),"harvested"),Items.WHEAT,top,false);
+        }
+        if(showShardCounts){
+            String rate=CropHarvestTracker.format(totals.hourly(totals.shards()))+" shards/h";
+            String detail=statsCount(totals.shards(),"collected")+" · "+(config.includeGoldShards?"Set a shard price":"Excluded from income");
+            top=statsCard("Gold shards",rate,detail,Items.GOLD_NUGGET,top,false);
+        }
+        if(totals.fish()>0){
+            String rate=CropHarvestTracker.format(totals.hourly(totals.fish()))+" fish/h";
+            String detail=statsCount(totals.fish(),"caught");
+            if(totals.fishValue()>0)detail+=" · "+statsRate(totals,totals.fishValue())+" saved estimate";
+            statsCard("Fish caught",rate,detail,Items.COD,top,false);
+        }
     }
     private void stats(){
         var history=ItemStatsTracker.history();var profile=history.profile(statsProfileId);
@@ -389,7 +444,7 @@ public final class ToolkitScreen extends Screen {
                 row.widget().active=ItemStatsTracker.currentItem()!=null;
                 row.widget().setTooltip(Tooltip.create(Component.literal("Available after the held tool records earnings.")));
             }
-            label("Items appear after their first cash, shard or catch gain.",28);
+            label("Items appear after their first earnings, harvest or catch.",28);
             label(ItemStatsTracker::message,44,ToolkitTheme.palette().accent(),0.85f);
             int top=60;
             var profiles=history.visibleProfiles(ItemStatsTracker.scope(),statsArea);
@@ -408,48 +463,26 @@ public final class ToolkitScreen extends Screen {
         }
         if(statsSessionId!=null){
             var session=history.sessions(profile.id).stream().filter(s->s.id.equals(statsSessionId)).findFirst().orElse(null);
-            button("< Item statistics",0,()->{statsSessionId=null;scroll=0;statsRefresh();});
-            if(session==null)return;
-            boolean farming=ItemStatsEligibility.farming(profile)||session.crops>0;
-            boolean fishing=ItemStatsEligibility.fishing(profile)||session.fish>0;
-            label(profile.title(),28);
-            label(()->"Total: "+statsRate(session.totals())+" (with boosters)",46,ToolkitTheme.palette().accent(),1);
-            label(()->statsCashBreakdown(session.totals()),64,ToolkitTheme.palette().text(),1);
-            int sy=80;
-            if(farming){label(()->statsCropRate(session.totals()),sy,ToolkitTheme.palette().text(),1);sy+=16;}
-            label(()->statsShardRate(session.totals()),sy,ToolkitTheme.palette().text(),1);sy+=16;
-            if(fishing){label(()->"Fish: "+session.fish+" \u00b7 Est. value: "+statsMoney(session.fishValue),sy,ToolkitTheme.palette().text(),1);sy+=16;}
-            sy+=6;
-            label(()->"Total income: "+statsMoney(statsIncome(session.totals(),false)),sy,ToolkitTheme.palette().text(),1);sy+=16;
-            label("Started: "+statsDate(session.started),sy);sy+=16;
-            label(()->session.status+" \u00b7 "+statsTime(session.elapsed()),sy,ToolkitTheme.palette().accent(),1);sy+=16;
-            label("Area: "+session.location.label(),sy);sy+=20;
-            label("Income = cash (with boosters) + enabled gold shards.",sy);
-            return;
+            if(session!=null){statsSession(session,profile);return;}
+            statsSessionId=null;
         }
         pair(()->"< All items",()->{statsProfileId=null;scroll=0;statsRefresh();},()->"Area: "+statsAreaName(),this::statsNextArea,0);
-        boolean farming=ItemStatsEligibility.farming(profile)||statsTotals(profile.id).crops()>0;
-        boolean fishing=ItemStatsEligibility.fishing(profile)||statsTotals(profile.id).fish()>0;
-        label(profile.title(),28);
-        label(()->"Total: "+statsRate(statsTotals(profile.id))+" (with boosters)",48,ToolkitTheme.palette().accent(),1);
-        label(()->statsCashBreakdown(statsTotals(profile.id)),66,ToolkitTheme.palette().text(),1);
-        int y=82;
-        if(farming){label(()->statsCropRate(statsTotals(profile.id)),y,ToolkitTheme.palette().text(),1);y+=16;}
-        label(()->statsShardRate(statsTotals(profile.id)),y,ToolkitTheme.palette().text(),1);y+=16;
-        if(fishing){label(()->{var t=statsTotals(profile.id);return "Fish: "+t.fish()+" \u00b7 Est. value: "+statsMoney(t.fishValue());},y,ToolkitTheme.palette().text(),1);y+=16;}
-        label(()->{var t=statsTotals(profile.id);return "Income: "+statsMoney(statsIncome(t,false))+" \u00b7 "+t.sessions()+" sessions \u00b7 "+statsTime(t.elapsed());},y,ToolkitTheme.palette().text(),1);y+=18;
-        label(()->history.recording(profile.id)?"Recording automatically":"Automatic \u00b7 paused / not equipped",y,ToolkitTheme.palette().accent(),0.85f);y+=16;
-        label("Average = total income / total time, including idle grace.",y);y+=20;
-        label("Past sessions \u00b7 money per hour",y);
-        int top=y+16;
+        var palette=ToolkitTheme.palette();
+        var totals=statsTotals(profile.id);
+        label(()->profile.title(),28,palette.text(),1);
+        String summary=totals.sessions()+(totals.sessions()==1?" session":" sessions")+" · "+statsTime(totals.elapsed());
+        if(history.recording(profile.id))summary+=" · Recording";
+        int top=statsCard("Average income per hour",statsRate(totals),summary,Items.GOLD_INGOT,44,true);
+        label(()->"Sessions",top+5,palette.text(),1);
+        top+=19;
         var sessions=history.sessions(profile.id,statsArea);
-        var stack=ItemStatsTracker.icon(profile);
-        if(sessions.isEmpty())label("No sessions in this area yet. Tracking starts automatically.",top);
-        for(var s:sessions){
-            var row=addRenderableWidget(ToolkitButton.topic(statsRate(s.totals())+" \u00b7 "+s.status,
-                statsDate(s.started)+" \u00b7 "+s.location.label()+" \u00b7 "+statsTime(s.elapsed()),b->{statsSessionId=s.id;scroll=0;statsRefresh();},layout.bodyX(),layout.bodyY(),layout.bodyWidth()));
-            if(!stack.isEmpty())statsItemTooltips.put(row,stack);
-            controls.add(new Control(row,top,40));contentHeight=Math.max(contentHeight,top+40);top+=44;
+        if(sessions.isEmpty())label("No sessions in this area yet.",top);
+        for(var session:sessions){
+            var row=addRenderableWidget(ToolkitButton.sessionCard(statsDate(session.started),statsTime(session.elapsed()),statsRate(session.totals()),
+                b->{statsSessionScroll=scroll;statsSessionId=session.id;scroll=0;statsRefresh();},layout.bodyX(),layout.bodyY(),layout.bodyWidth()));
+            controls.add(new Control(row,top,row.getHeight()));
+            contentHeight=Math.max(contentHeight,top+row.getHeight());
+            top+=row.getHeight()+4;
         }
     }
     private void skills(){
@@ -946,7 +979,8 @@ public final class ToolkitScreen extends Screen {
             return true;
         }
         if(page==13&&event.key()==GLFW.GLFW_KEY_ESCAPE&&query.isEmpty()&&statsProfileId!=null){
-            if(statsSessionId!=null)statsSessionId=null;else statsProfileId=null;
+            if(statsSessionId!=null){statsBackFromSession();return true;}
+            statsProfileId=null;
             scroll=0;statsRefresh();return true;
         }
         if(bindingTarget>0){

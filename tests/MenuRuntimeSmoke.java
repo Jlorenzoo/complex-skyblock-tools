@@ -35,7 +35,7 @@ import org.lwjgl.glfw.GLFW;
 public final class MenuRuntimeSmoke implements ClientModInitializer {
     int ticks,stage=Boolean.getBoolean("toolkit.voicePreviewOnly")?600:Boolean.getBoolean("toolkit.roundedPreviewOnly")?400:Boolean.getBoolean("toolkit.alertPreviewOnly")?129:(Boolean.getBoolean("toolkit.testVoicechat")?-2:0);
     Path output=Path.of(System.getProperty("toolkit.preview"));
-    String statsFixtureId;
+    String statsFixtureId, statsFarmFixtureId;
     boolean statsLibraryHovered;
     private static final String ITEM_NAME = "✥ Void Hoe ✥";
     private static final String FIRST_LORE = "✦ Greedy Greens XVI";
@@ -1214,6 +1214,14 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                             history.money(1500000,50,now-299000,now-1000);history.shards(64,now-10000);history.fish(120,240000,now-10000);history.stop(now,"Stopped");
                             history.start(p,now-600000,ItemStatsLocation.OVERWORLD);history.tick(now-400000);history.money(300000,0,now-599000,now-400000);history.stop(now-400000,"Stopped");
                             check(history.sessions(p.id).getFirst().location==ItemStatsLocation.REALM,"Session dates determine order even if stored out of order");
+                            var hoe=history.register(ItemStatsTracker.scope(),"0123456789farm","Realm Hoe","HAND","{\"id\":\"minecraft:netherite_hoe\"}");
+                            statsFarmFixtureId=hoe.id;
+                            long farmEnd=now-1_000_000;
+                            history.start(hoe,farmEnd-300000,ItemStatsLocation.REALM);history.tick(farmEnd-1000);
+                            history.money(1500000,50,farmEnd-299000,farmEnd-1000);history.shards(64,farmEnd-10000);history.crops(2_000_000,farmEnd-10000);
+                            history.stop(farmEnd,"Stopped");
+                            history.start(hoe,farmEnd-600000,ItemStatsLocation.OVERWORLD);history.tick(farmEnd-400000);
+                            history.crops(1_000_000,farmEnd-450000);history.stop(farmEnd-400000,"Stopped");
                             history.register(ItemStatsTracker.scope(),"fedcba9876543210","Unused fishing rod","HAND","{\"id\":\"minecraft:fishing_rod\"}");
                             history.register(ItemStatsTracker.scope(),"0123456789unused","Yellow Shulker Box","Inventory","{\"id\":\"minecraft:yellow_shulker_box\"}");
                             var armor=history.register(ItemStatsTracker.scope(),"0123456789armor","Bone Leggings","LEGS","{\"id\":\"minecraft:netherite_leggings\"}");
@@ -1226,7 +1234,10 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         }
                         ToolkitConfig.get().lightMode=sample%2==1;
                         mc.getWindow().setWindowed(sample>=2?1000:1280,800);mc.options.guiScale().set(sample>=2?3:2);mc.resizeGui();
-                        ToolkitConfig.get().includeGoldShards=true;ToolkitConfig.get().goldShardPrice=125000;
+                        ToolkitConfig.get().includeGoldShards=sample!=3;ToolkitConfig.get().goldShardPrice=125000;
+                        ToolkitConfig.get().realmCropIncome=true;ToolkitConfig.get().realmMoneyPerMillionCrops=500000;
+                        var money=ModConfig.getInstance();
+                        if(money.includesBoostersInAverage()!=(sample!=3))money.toggleAverageBoosters();
                         mc.setScreenAndShow(new ToolkitScreen(null,13));
                         statsLibraryHovered=false;
                     }else if(step==1){
@@ -1237,20 +1248,27 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         }
                         capture(mc,"stats-library-"+sample);assertControls(mc);
                         check(mc.gui.screen().children().stream().noneMatch(c->c instanceof Button b&&(b.getMessage().getString().contains("Unused fishing rod")||b.getMessage().getString().contains("Yellow Shulker Box")||b.getMessage().getString().contains("Bone Leggings"))),"Stats excludes unused tools, storage and legacy armor rewards");
-                        pressTopic(mc,ItemStatsTracker.history().profile(statsFixtureId).title());assertControls(mc);
+                        pressTopic(mc,ItemStatsTracker.history().profile(sample<2?statsFixtureId:statsFarmFixtureId).title());assertControls(mc);
                         check(mc.gui.screen().children().stream().noneMatch(c->c instanceof Button b&&(b.getMessage().getString().contains("Start session")||b.getMessage().getString().contains("Register"))),"Stats has no registration or manual session controls");
-                        press(mc,"Area: All");check(mc.gui.screen().children().stream().filter(c->c instanceof Button b&&b.getMessage().getString().endsWith(" · Stopped")).count()==1,"Overworld filter selects only Overworld sessions");
-                        press(mc,"Area: Overworld");check(mc.gui.screen().children().stream().filter(c->c instanceof Button b&&b.getMessage().getString().endsWith(" · Stopped")).count()==1,"Realm filter selects only Realm sessions");
+                        press(mc,"Area: All");check(mc.gui.screen().children().stream().filter(c->c instanceof Button b&&b.active&&b.getMessage().getString().endsWith("/h")).count()==1,"Overworld filter selects only Overworld sessions");
+                        press(mc,"Area: Overworld");check(mc.gui.screen().children().stream().filter(c->c instanceof Button b&&b.active&&b.getMessage().getString().endsWith("/h")).count()==1,"Realm filter selects only Realm sessions");
                     }else if(step==2){
                         capture(mc,"stats-item-"+sample);assertControls(mc);scrollBottom(mc);assertControls(mc);
-                        hoverStatsRow(mc,"$114M/h");
                     }else if(step==3){
                         capture(mc,"stats-history-"+sample);
-                        String sessionTitle=mc.gui.screen().children().stream().filter(c->c instanceof Button b&&b.getMessage().getString().endsWith(" · Stopped")).map(c->((Button)c).getMessage().getString()).findFirst().orElseThrow();
-                        check(sessionTitle.startsWith("$114M/h"),"Session headline includes cash plus configured shard value over five minutes");
+                        String sessionTitle=mc.gui.screen().children().stream().filter(c->c instanceof Button b&&b.active&&b.getMessage().getString().endsWith("/h")).map(c->((Button)c).getMessage().getString()).findFirst().orElseThrow();
+                        String expected=switch(sample){case 2->"$126M/h";case 3->"$24M/h";default->"$114M/h";};
+                        check(sessionTitle.endsWith(" · 5m 00s · "+expected),"Session row has date, duration and rate at current settings: "+sessionTitle);
                         pressTopic(mc,sessionTitle);assertControls(mc);
                     }else{
-                        capture(mc,"stats-session-"+sample);assertControls(mc);scrollBottom(mc);assertControls(mc);capture(mc,"stats-session-breakdown-"+sample);
+                        capture(mc,"stats-session-"+sample);assertControls(mc);
+                        var details=mc.gui.screen().children().stream().filter(c->c instanceof Button b&&!b.active)
+                            .map(c->((Button)c).getMessage().getString()).toList();
+                        check(details.stream().anyMatch(s->s.startsWith("Gold shards · ")&&s.contains("64 collected")&&s.contains("768 shards/h")),
+                            "Shard income or activity reports both count and rate: "+details);
+                        check(details.stream().anyMatch(s->s.startsWith(sample<2?"Fish caught · ":"Realm crops · $12M/h")), "Session shows its own activity");
+                        if(sample==3)check(details.stream().anyMatch(s->s.startsWith("Cash · $12M/h")), "Cash breakdown follows booster preference");
+                        scrollBottom(mc);assertControls(mc);capture(mc,"stats-session-breakdown-"+sample);
                         mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE,0,0));
                         check(mc.gui.screen().children().stream().anyMatch(c->c instanceof Button b&&b.getMessage().getString().equals("< All items")),"Escape returns to item statistics");
                         mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE,0,0));
@@ -1259,6 +1277,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     stage++;return;
                 }
                 if(stage>=275&&stage<291){
+                    if(stage==275&&!ModConfig.getInstance().includesBoostersInAverage())ModConfig.getInstance().toggleAverageBoosters();
                     int sample=(stage-275)/4,step=(stage-275)%4;
                     if(step==0){
                         ToolkitConfig.get().lightMode=sample%2==1;

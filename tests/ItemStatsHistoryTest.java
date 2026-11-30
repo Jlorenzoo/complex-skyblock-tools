@@ -28,17 +28,25 @@ public final class ItemStatsHistoryTest {
             h.money(999,0,60000,63000); // spanning items cannot be assigned
             h.money(50,0,62001,100000);h.shards(2,63000);
             h.stop(122000,"Switched item");
-            h.start(first,130000);h.tick(310000);h.money(900,50,130001,309999);h.stop(310000,"Stopped");
+            var realm=h.start(first,130000,ItemStatsLocation.REALM);h.tick(310000);
+            h.money(900,50,130001,309999);h.crops(2000000,150000);h.stop(310000,"Stopped");
             var totals=h.totals(first.id);
             check(totals.sessions()==2&&totals.elapsed()==240000,"duration includes zero-reward/idle time");
             close(1350,totals.cash(),"cash totals");close(900,totals.baseCash(),"per-receipt booster normalization");
             close(20250,totals.hourly(totals.cash()),"duration-weighted average, not mean of session rates");
-            check(totals.shards()==15&&totals.fish()==4&&totals.crops()==5000,"delayed shards, fishing and crop counts");close(80,totals.fishValue(),"fish estimate separate from cash");
+            check(totals.shards()==15&&totals.fish()==4&&totals.crops()==2005000,"delayed shards, fishing and crop counts");close(80,totals.fishValue(),"fish estimate separate from cash");
             close(2850,totals.income(false,true,100),"configured shard value is included in income");
             close(42750,totals.hourly(totals.income(false,true,100)),"combined income uses total duration");
             close(2400,totals.income(true,true,100),"cash booster removed without reducing shard value");
             close(1350,totals.income(false,false,100),"disabling shard estimates keeps cash");
             close(4350,totals.income(false,true,200),"repricing recomputes historical counts");
+            close(2000,totals.realmCropValue(1000),"only known Realm harvest is priced in mixed history");
+            close(4400,totals.income(true,true,100,1000),"Realm harvest and shards are repriced independently of cash boosters");
+            close(0,one.totals().realmCropValue(1000),"unknown harvest is counted without Realm value");
+            close(4000,realm.totals().realmCropValue(2000),"Realm session uses current price");
+            var cropOnly=h.start(upgraded,320000,ItemStatsLocation.REALM);h.tick(330000);
+            h.crops(25,329999);h.stop(330000,"Stopped");
+            check(cropOnly.hasData()&&h.hasData(upgraded.id,null),"crop-only sessions qualify for history");
             close(117000,one.totals().hourly(one.totals().income(false,true,100)),"session rate includes its own shards and time");
             close(0,new ItemStatsHistory.Totals(1,0,0,0,5,0,0).hourly(500),"no infinite rate before elapsed time");
             close(50,h.totals(duplicate.id).cash(),"separate identical-item cash");

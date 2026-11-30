@@ -37,8 +37,8 @@ Rounded cash HUD rates wait for two consecutive displayed balance changes: the f
 **Stats** (also `/toolkit stats`) recognizes earning tools automatically. No
 registration, profile selection, Start/Stop or setup is required. Potential tools
 are matched privately, but a new item is saved and shown only after an observed
-positive cash gain, farming shard drop or confirmed catch. A shard or catch counts
-even when its cash value is unknown. The library's Area filter shows only items
+positive cash gain, crop harvest, shard drop or confirmed catch. Harvests and drops
+count even when their cash value is unknown. The library's Area filter shows only items
 with actual results in that area. Named storage, armor and movement equipment do
 not qualify just because they have custom names, lore or data. Unused tools never
 add empty rows or new saved profiles.
@@ -78,8 +78,12 @@ This measures income while using the selected item, not the item's isolated bonu
 Only cash samples wholly within one session are assigned; ambiguous samples across
 session boundaries are excluded. Shards use the existing chat/inventory deduplication
 and their observation timestamps, including delayed delivery. Fish counts use
-confirmed catch messages; their separate estimated value freezes configured prices
-at catch time. Stats money/hour and total/average income include gold shards when Farming inclusion is enabled, repriced from saved counts at the current configured price. Session rows lead with money/hour. Neither shard value nor fish estimates are added to cash. Session
+confirmed catches; their separate estimated value uses the prices in effect when
+recorded. Session rows show date, duration and income per hour. The detail view
+shows cash under the current booster preference and includes enabled gold shard
+and Realm crop estimates at current prices. Only harvests recorded in Realm are
+eligible for the Realm estimate. The detail view also shows harvest and catch
+counts and rates. Session
 time includes the 30-second inactivity grace and menus until paused. Average rates divide
 combined rewards by combined session time. Restart closes unfinished sessions at
 their last checkpoint, without counting offline time. Old booster history cannot

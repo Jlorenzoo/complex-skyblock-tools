@@ -18,15 +18,20 @@ public final class ItemStatsHistory {
         public ItemStatsLocation location=ItemStatsLocation.UNKNOWN;
         public long started, lastSeen, ended, shards, fish, crops;
         public double cash, baseCash, fishValue;
-        public boolean hasData(){return cash>0||shards>0||fish>0;}
+        public boolean hasData(){return cash>0||shards>0||fish>0||crops>0;}
         public long elapsed(){return Math.max(0,(ended>0?ended:lastSeen)-started);}
-        public Totals totals(){return new Totals(1,elapsed(),cash,baseCash,shards,fish,fishValue,crops);}
+        public Totals totals(){return new Totals(1,elapsed(),cash,baseCash,shards,fish,fishValue,crops,realmCrops());}
+        private long realmCrops(){return location==ItemStatsLocation.REALM?crops:0;}
     }
-    public record Totals(int sessions,long elapsed,double cash,double baseCash,long shards,long fish,double fishValue,long crops) {
-        public Totals(int sessions,long elapsed,double cash,double baseCash,long shards,long fish,double fishValue){this(sessions,elapsed,cash,baseCash,shards,fish,fishValue,0);}
+    public record Totals(int sessions,long elapsed,double cash,double baseCash,long shards,long fish,double fishValue,long crops,long realmCrops) {
+        public Totals(int sessions,long elapsed,double cash,double baseCash,long shards,long fish,double fishValue){this(sessions,elapsed,cash,baseCash,shards,fish,fishValue,0,0);}
         public double hourly(double value){return elapsed>0?value*3_600_000.0/elapsed:0;}
-        /** Reprice saved counts without changing cash or applying a cash booster to shards. */
-        public double income(boolean base,boolean includeShards,double shardPrice){return (base?baseCash:cash)+(includeShards?shards*shardPrice:0);}
+        public double realmCropValue(double pricePerMillion){return realmCrops/1_000_000.0*pricePerMillion;}
+        public double income(boolean base,boolean includeShards,double shardPrice){return income(base,includeShards,shardPrice,0);}
+        /** Apply current prices to saved counts. The booster preference applies to cash alone. */
+        public double income(boolean base,boolean includeShards,double shardPrice,double realmCropPrice){
+            return (base?baseCash:cash)+(includeShards?shards*shardPrice:0)+realmCropValue(realmCropPrice);
+        }
     }
     private static final Gson GSON=new GsonBuilder().setPrettyPrinting().create();
     private static final class Data {int schema=1;List<Profile> profiles=new ArrayList<>();List<Session> sessions=new ArrayList<>();}
@@ -126,9 +131,12 @@ public final class ItemStatsHistory {
         return totals(profileId,null);
     }
     public Totals totals(String profileId,ItemStatsLocation location){
-        long elapsed=0,shards=0,fish=0,crops=0;double cash=0,base=0,value=0;int count=0;
-        for(var s:data.sessions)if(s.profileId.equals(profileId)&&(location==null||s.location==location)){count++;elapsed+=s.elapsed();cash+=s.cash;base+=s.baseCash;shards+=s.shards;fish+=s.fish;value+=s.fishValue;crops+=s.crops;}
-        return new Totals(count,elapsed,cash,base,shards,fish,value,crops);
+        long elapsed=0,shards=0,fish=0,crops=0,realmCrops=0;double cash=0,base=0,value=0;int count=0;
+        for(var s:data.sessions)if(s.profileId.equals(profileId)&&(location==null||s.location==location)){
+            count++;elapsed+=s.elapsed();cash+=s.cash;base+=s.baseCash;shards+=s.shards;fish+=s.fish;value+=s.fishValue;crops+=s.crops;
+            realmCrops+=s.realmCrops();
+        }
+        return new Totals(count,elapsed,cash,base,shards,fish,value,crops,realmCrops);
     }
     public void save(long now){
         if(readOnly||!dirty)return;

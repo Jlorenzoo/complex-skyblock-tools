@@ -14,6 +14,7 @@ public final class ToolkitButton extends Button {
     private final String label,description;
     private final ItemStack icon;
     private Supplier<String> value;
+    private String detailValue;
     private boolean dropdown;
     private ToolkitButton(int x,int y,int w,int h,String label,OnPress press,int kind,boolean selected,BooleanSupplier state,ItemStack icon,String description){
         super(x,y,w,h,Component.literal(label),press,DEFAULT_NARRATION);this.kind=kind;this.selected=selected;this.state=state;this.icon=icon;this.description=description;this.label=label;
@@ -26,6 +27,19 @@ public final class ToolkitButton extends Button {
     }
     public static ToolkitButton tile(String label,String description,ItemStack icon,OnPress press,int x,int y,int w,int h){return new ToolkitButton(x,y,w,h,label,press,3,false,null,icon,description);}
     public static ToolkitButton themeSwitch(OnPress press,int x,int y,boolean lightMode){return new ToolkitButton(x,y,60,22,lightMode?"Light mode":"Dark mode",press,4,lightMode,null,null,null);}
+    public static ToolkitButton sessionCard(String date,String duration,String rate,OnPress press,int x,int y,int w){
+        var button=new ToolkitButton(x,y,w,26,date,press,12,false,null,null,duration);
+        button.detailValue=rate;
+        button.setMessage(Component.literal(date+" · "+duration+" · "+rate));
+        return button;
+    }
+    public static ToolkitButton statCard(String label,String value,String details,ItemStack icon,boolean summary,int x,int y,int w){
+        var button=new ToolkitButton(x,y,w,summary?38:30,label,b->{},11,summary,null,icon,details);
+        button.detailValue=value;
+        button.active=false;
+        button.setMessage(Component.literal(label+" · "+value+" · "+details));
+        return button;
+    }
     public static ToolkitButton seasonalCard(String name,String subtitle,ItemStack icon,boolean expanded,OnPress press,int x,int y,int w){
         return new ToolkitButton(x,y,w,32,name,press,6,expanded,null,icon,subtitle);
     }
@@ -123,7 +137,7 @@ public final class ToolkitButton extends Button {
             String clipped=ToolkitTheme.clipText(font,getMessage(),w-pad*2);
             ToolkitTheme.text(g,font,clipped,x+pad,y+(h-8)/2,selected?ToolkitTheme.palette().accent():ToolkitTheme.palette().muted());return;
         }
-        if(kind!=2||hover){
+        if(kind!=11&&kind!=12&&(kind!=2||hover)){
             ToolkitTheme.rounded(g,x,y,w,h,3,hover?ToolkitTheme.palette().hover():ToolkitTheme.palette().surface());
             if(isFocused())g.fill(x+4,y+h-1,x+w-4,y+h,ToolkitTheme.palette().accent());
         }
@@ -159,6 +173,30 @@ public final class ToolkitButton extends Button {
             ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(description),maxTextW),textX,y+(kind==7?24:18),palette.muted());
             String chevron=kind==7||kind==10?">":selected?"▾":"▸";
             ToolkitTheme.text(g,font,chevron,x+w-14,y+(h-8)/2,palette.muted());return;
+        }
+        if(kind==11||kind==12){
+            var palette=ToolkitTheme.palette();
+            ToolkitTheme.rounded(g,x,y,w,h,4,selected?palette.accentSurface():hover?palette.hover():palette.surface());
+            if(isFocused())g.fill(x+4,y+h-1,x+w-4,y+h,palette.accent());
+            if(kind==12){
+                int textY=y+(h-8)/2;
+                int rateWidth=ToolkitTheme.textWidth(font,detailValue);
+                int rateX=x+w-rateWidth-24;
+                String date=ToolkitTheme.clipText(font,Component.literal(label),w/3);
+                int durationX=Math.max(x+w/3+8,x+16+ToolkitTheme.textWidth(font,date));
+                ToolkitTheme.text(g,font,date,x+8,textY,palette.text());
+                ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(description),rateX-durationX-8),durationX,textY,palette.muted());
+                ToolkitTheme.text(g,font,detailValue,rateX,textY,palette.accent());
+                ToolkitTheme.text(g,font,">",x+w-14,textY,palette.muted());
+            }else{
+                g.item(icon,x+7,y+(h-16)/2);
+                int textX=x+30;
+                int valueX=x+w-8-ToolkitTheme.textWidth(font,detailValue);
+                ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(label),valueX-textX-8),textX,y+(selected?8:5),palette.text());
+                ToolkitTheme.text(g,font,detailValue,valueX,y+(selected?8:5),selected?palette.accent():palette.text());
+                ToolkitTheme.hint(g,font,description,textX,y+(selected?23:17),w-38);
+            }
+            return;
         }
         String text=ToolkitTheme.clipText(font,getMessage(),w-12);
         ToolkitTheme.text(g,font,text,x+(w-ToolkitTheme.textWidth(font,text))/2,y+(h-8)/2,active?ToolkitTheme.palette().text():ToolkitTheme.palette().muted());
