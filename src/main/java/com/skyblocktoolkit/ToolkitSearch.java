@@ -115,6 +115,7 @@ public final class ToolkitSearch {
         new Entry(6,"Utilities","Keyboard shortcuts","Menu key","binding shortcut toolkit menu open gui key general"),
         new Entry(6,"Utilities","Keyboard shortcuts","Sell all key","sellall command binding shortcut farming boosters general"),
         new Entry(6,"Utilities","Keyboard shortcuts","Wake key","blackout dim binding shortcut wake key exit afk"),
+        new Entry(6,"Utilities","Keyboard shortcuts","Earnings details key","binding shortcut hold expand crop money income hud breakdown backtick grave accent"),
         new Entry(6,"Utilities","Keyboard shortcuts","Fullbright key","fullbright lighting toggle binding shortcut key")
     );
     public static List<Entry> find(String query){return ENTRIES.stream().filter(e->e.matches(query)).toList();}

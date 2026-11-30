@@ -5,6 +5,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.screen.v1.*;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.*;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
@@ -19,6 +20,7 @@ public final class ToolkitMod implements ClientModInitializer {
     public static KeyMapping blackoutKey;
     public static KeyMapping sellAllKey;
     public static KeyMapping fullBrightKey;
+    public static KeyMapping earningsDetailsKey;
     public static String fishingLabel(){
         var cfg=FISHING.settings();long now=System.currentTimeMillis();String window=cfg.earningsWindow==300?"5m":"60s";
         if(!cfg.hasPrices())return "";
@@ -40,6 +42,11 @@ public final class ToolkitMod implements ClientModInitializer {
             }
         } catch (Throwable ignored) {}
     }
+    public static boolean earningsDetailsHeld(Minecraft mc) {
+        return mc.gui.screen() == null && !BlackoutManager.isActive()
+                && earningsDetailsKey != null && !earningsDetailsKey.isUnbound() && earningsDetailsKey.isDown();
+    }
+
     @Override public void onInitializeClient(){
         ToolkitConfig.get();
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(mc->ItemStatsTracker.shutdown());
@@ -53,6 +60,7 @@ public final class ToolkitMod implements ClientModInitializer {
         blackoutKey=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.skyblocktoolkit.blackout",GLFW.GLFW_KEY_F6,CATEGORY));
         sellAllKey=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.skyblocktoolkit.sellall",GLFW.GLFW_KEY_UNKNOWN,CATEGORY));
         fullBrightKey=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.skyblocktoolkit.fullbright",GLFW.GLFW_KEY_B,CATEGORY));
+        earningsDetailsKey=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.skyblocktoolkit.earnings_details",GLFW.GLFW_KEY_GRAVE_ACCENT,CATEGORY));
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message,overlay)->{
             var mc=net.minecraft.client.Minecraft.getInstance();if(!overlay&&mc.level!=null&&mc.player!=null){
                 if(mc.level!=previousLevel){FISHING_EARNINGS.reset();previousLevel=mc.level;}
@@ -115,6 +123,7 @@ public final class ToolkitMod implements ClientModInitializer {
             boolean blackoutClicked=false;while(blackoutKey.consumeClick())blackoutClicked=true;
             boolean sellClicked=false;while(sellAllKey.consumeClick())sellClicked=true;
             boolean fbClicked=false;while(fullBrightKey.consumeClick())fbClicked=true;
+            while(earningsDetailsKey.consumeClick()) {} // This binding reads only its held state.
             if(fbClicked&&mc.player!=null&&mc.gui.screen()==null){
                 var cfg=ToolkitConfig.get();
                 cfg.fullBright=!cfg.fullBright;

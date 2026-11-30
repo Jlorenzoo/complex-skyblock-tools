@@ -3,5 +3,6 @@
   "key.skyblocktoolkit.menu": "Open Complexify Menu",
   "key.skyblocktoolkit.blackout": "Toggle Black Screen",
   "key.skyblocktoolkit.sellall": "Sell All (/sellall)",
-  "key.skyblocktoolkit.fullbright": "Toggle Fullbright"
+  "key.skyblocktoolkit.fullbright": "Toggle Fullbright",
+  "key.skyblocktoolkit.earnings_details": "Show Crop Earnings Details (Hold)"
 }

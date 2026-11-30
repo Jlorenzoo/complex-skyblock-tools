@@ -1,6 +1,10 @@
 package com.moneybooster;
 
 import com.skyblocktoolkit.CompactMoney;
+import com.skyblocktoolkit.CropHarvestTracker;
+import com.skyblocktoolkit.GoldShardTracker;
+import com.skyblocktoolkit.ToolkitConfig;
+import com.skyblocktoolkit.VoteKeyTracker;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
@@ -32,30 +36,44 @@ public class BoosterStatsManager {
     }
 
     static double voteKeyHourlyValue(long now) {
-        return com.skyblocktoolkit.ToolkitConfig.get().includeVoteKeys
-                ? com.skyblocktoolkit.VoteKeyTracker.hourlyValue(now) : 0;
+        return ToolkitConfig.get().includeVoteKeys ? VoteKeyTracker.hourlyValue(now) : 0;
     }
 
-    public static String averageLabel() {
-        var config = com.skyblocktoolkit.ToolkitConfig.get();
-        long now = System.currentTimeMillis();
+    record CropIncome(boolean rounded, boolean cashReady, boolean boosted, boolean shardsReady,
+                      double cash, double baseCash, double shards, double keys, double realmCrops) {
+        double total() {
+            return cash + shards + keys + realmCrops;
+        }
+
+        String label() {
+            if (!cashReady && !shardsReady && keys <= 0 && realmCrops <= 0) {
+                return "Earning: " + (rounded ? "waiting" : "--/h");
+            }
+            boolean estimate = rounded || boosted || shardsReady || keys > 0 || realmCrops > 0;
+            return "Earning: " + (estimate ? "~" : "") + formatMoney(total()) + "/h";
+        }
+    }
+
+    static CropIncome cropIncome(long now) {
+        var config = ToolkitConfig.get();
         boolean rounded = isBalanceRounded();
         boolean cashReady = isCashReady(now);
         boolean boosted = ModConfig.getInstance().includesBoostersInAverage();
-        boolean shardsReady = config.includeGoldShards && com.skyblocktoolkit.GoldShardTracker.ready();
-        double keyRate = voteKeyHourlyValue(now);
-        boolean keysReady = keyRate > 0;
-        double realmCropRate = com.skyblocktoolkit.CropHarvestTracker.realmCropHourlyValue(now);
-        boolean realmCropReady = realmCropRate > 0;
-        if (!shardsReady) shardDisplay.reset();
-        if (!cashReady && !shardsReady && !keysReady && !realmCropReady) return "Earning: " + (rounded ? "waiting" : "--/h");
+        boolean shardsReady = config.includeGoldShards && config.goldShardPrice > 0 && GoldShardTracker.ready(now);
+        double shards = 0;
+        if (shardsReady) {
+            shards = shardDisplay.update(GoldShardTracker.hourlyCount(now), now) * config.goldShardPrice;
+        } else {
+            shardDisplay.reset();
+        }
+        double baseCash = cashReady ? baseAverageRate : 0;
+        double cash = cashReady && boosted ? averageRate : baseCash;
+        return new CropIncome(rounded, cashReady, boosted, shardsReady, cash, baseCash, shards,
+                voteKeyHourlyValue(now), CropHarvestTracker.realmCropHourlyValue(now));
+    }
 
-        double rate = cashReady ? (boosted ? averageRate : baseAverageRate) : 0;
-        if (shardsReady) rate += shardDisplay.update(com.skyblocktoolkit.GoldShardTracker.hourlyValue(), now);
-        rate += keyRate;
-        if (realmCropReady) rate += realmCropRate;
-        String estimate = rounded || boosted || shardsReady || keysReady || realmCropReady ? "~" : "";
-        return "Earning: " + estimate + formatMoney(rate) + "/h";
+    public static String averageLabel() {
+        return cropIncome(System.currentTimeMillis()).label();
     }
     private static double lastKnownBalance = -1;
     private static double balanceResolution = 0.01;

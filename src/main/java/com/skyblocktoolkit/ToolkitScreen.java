@@ -28,7 +28,7 @@ public final class ToolkitScreen extends Screen {
     private int highlighted,firstOption;
     private int page,scroll,contentHeight,dragging,soundReturnPage=2,hudReturnPage=1;
     private double grabX,grabY;
-    private int bindingTarget; // 0=none, 1=menu, 2=blackout, 3=sellall, 4=fullbright
+    private int bindingTarget; // 0=none, 1=menu, 2=blackout, 3=sellall, 4=fullbright, 5=earnings details
     private boolean fishEarnings;
     private String statsProfileId,statsSessionId;
     private int statsSessionScroll;
@@ -707,9 +707,10 @@ public final class ToolkitScreen extends Screen {
             sellAllBinding(40);
             setting("Wake key",64,()->ToolkitMod.blackoutKey.getTranslatedKeyMessage().getString(),()->bindingTarget=2);
             setting("Fullbright key",88,()->ToolkitMod.fullBrightKey.getTranslatedKeyMessage().getString(),()->bindingTarget=4);
-            label("Copy tooltip text",119);
-            hint("Hold Tab to pin tooltip text and copy colors with Ctrl+C.",133);
-            hint("Add Shift to copy plain text.",146);
+            setting("Earnings details key",112,()->ToolkitMod.earningsDetailsKey.getTranslatedKeyMessage().getString(),()->bindingTarget=5);
+            label("Copy tooltip text",143);
+            hint("Hold Tab to pin tooltip text and copy colors with Ctrl+C.",157);
+            hint("Add Shift to copy plain text.",170);
         }
     }
     private void thresholdField(int top){
@@ -895,7 +896,7 @@ public final class ToolkitScreen extends Screen {
 
         if(bindingTarget>0){
             ToolkitTheme.rounded(g,x,y,w,h,6,ToolkitTheme.palette().panel());
-            g.centeredText(font,Component.literal(switch(bindingTarget){case 1->"Press your menu key";case 2->"Press your black screen key";case 4->"Press your fullbright key";default->"Press your sell all key";}),x+w/2,y+h/2-12,com.skyblocktoolkit.ToolkitTheme.palette().text());
+            g.centeredText(font,Component.literal(switch(bindingTarget){case 1->"Press your menu key";case 2->"Press your black screen key";case 4->"Press your fullbright key";case 5->"Press your earnings details key";default->"Press your sell all key";}),x+w/2,y+h/2-12,com.skyblocktoolkit.ToolkitTheme.palette().text());
             g.centeredText(font,Component.literal("Escape cancels · Delete clears"),x+w/2,y+h/2+8,ToolkitTheme.palette().muted());
         }
         if(VisualAlertOverlay.isActive()){
@@ -986,7 +987,13 @@ public final class ToolkitScreen extends Screen {
         if(bindingTarget>0){
             if(event.key()!=GLFW.GLFW_KEY_ESCAPE){
                 int key=event.key()==GLFW.GLFW_KEY_DELETE||event.key()==GLFW.GLFW_KEY_BACKSPACE?GLFW.GLFW_KEY_UNKNOWN:event.key();
-                KeyMapping target=bindingTarget==1?ToolkitMod.menuKey:bindingTarget==2?ToolkitMod.blackoutKey:bindingTarget==3?ToolkitMod.sellAllKey:ToolkitMod.fullBrightKey;
+                KeyMapping target=switch(bindingTarget){
+                    case 1 -> ToolkitMod.menuKey;
+                    case 2 -> ToolkitMod.blackoutKey;
+                    case 4 -> ToolkitMod.fullBrightKey;
+                    case 5 -> ToolkitMod.earningsDetailsKey;
+                    default -> ToolkitMod.sellAllKey;
+                };
                 target.setKey(InputConstants.Type.KEYSYM.getOrCreate(key));
                 KeyMapping.resetMapping();
                 Minecraft.getInstance().options.save();

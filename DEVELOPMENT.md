@@ -104,6 +104,13 @@ short tests and booster-boundary estimates remain limited by the printed balance
 resolution. Longer samples covering several balance changes are more useful.
 Tracking reads received data only and sends no balance queries or gameplay actions.
 
+Hold the **backtick** key while the crop earnings HUD is visible to reveal its income
+breakdown. The total and breakdown share the same rates. Base cash and the
+boosted estimate appear when measured. Valued gold shards, Vote Keys and Realm
+crops show the hourly quantity and price used. Release the key to collapse the
+HUD. **Utilities → Keyboard shortcuts → Earnings details key** and Minecraft's
+Controls screen can both change the binding.
+
 Money tracking also preserves received sidebar components and checks their text
 hover for an unabridged balance within the visible balance's rounding bucket.
 This can improve precision only when the server actually includes that value.

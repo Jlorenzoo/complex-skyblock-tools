@@ -326,6 +326,110 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         BoosterStatsManager.checkScoreboardLine("Balance: $2.34B");
         Files.writeString(output.resolve("rounded-income.txt"),"PASS: billion sidebar parsing, precision rebasing, waiting label and farming visibility without a balance change\n");
     }
+    private void checkEarningsDetailsKey(Minecraft mc) throws Exception {
+        var key = ToolkitMod.earningsDetailsKey;
+        var original = net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper.getBoundKeyOf(key);
+        if (System.getProperty("toolkit.migrationOptions") == null)
+            check(key.saveString().equals("key.keyboard.grave.accent"), "Earnings details defaults to backtick");
+        mc.setScreenAndShow(new ToolkitScreen(null, 6));
+        search(mc, "earnings details key");
+        press(mc, "Utilities / Earnings details key");
+        press(mc, "Earnings details key:");
+        mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_F10, 0, 0));
+        check(key.saveString().equals("key.keyboard.f10"), "Earnings details key can be rebound");
+        check(Files.readString(mc.gameDirectory.toPath().resolve("options.txt"))
+                .contains("key_key.skyblocktoolkit.earnings_details:key.keyboard.f10"), "Earnings details key persists");
+        var bound = com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_F10);
+        var screenField = java.util.Arrays.stream(Minecraft.class.getDeclaredFields())
+                .filter(field -> field.getType() == Screen.class).findFirst().orElseThrow();
+        screenField.setAccessible(true);
+        var screen = mc.gui.screen();
+        try {
+            net.minecraft.client.KeyMapping.set(bound, true);
+            check(!ToolkitMod.earningsDetailsHeld(mc), "A held earnings key is ignored in menus");
+            screenField.set(mc, null);
+            check(ToolkitMod.earningsDetailsHeld(mc), "The newly bound key expands while held in gameplay");
+            net.minecraft.client.KeyMapping.set(bound, false);
+            check(!ToolkitMod.earningsDetailsHeld(mc), "Releasing the key collapses the breakdown");
+        } finally {
+            key.setDown(false);
+            screenField.set(mc, screen);
+        }
+        press(mc, "Earnings details key:");
+        mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_DELETE, 0, 0));
+        check(key.isUnbound(), "The earnings details shortcut can be cleared");
+        key.setKey(original);
+        net.minecraft.client.KeyMapping.resetMapping();
+        mc.options.save();
+    }
+
+    private void earningsDetailsPreview(Minecraft mc, int step) throws Exception {
+        int sample = step / 2;
+        if (step % 2 == 1) {
+            capture(mc, "earnings-details-" + sample);
+            return;
+        }
+        long now = System.currentTimeMillis();
+        BoosterStatsManager.resetConnection();
+        BoosterManager.reset();
+        CropHarvestTracker.reset();
+        GoldShardTracker.reset();
+        VoteKeyTracker.reset();
+        var config = ToolkitConfig.get();
+        config.lightMode = sample % 2 == 1;
+        config.includeVoteKeys = true;
+        config.voteKeyPrice = 100_000;
+        config.includeGoldShards = true;
+        config.goldShardPrice = 125_000;
+        config.realmCropIncome = true;
+        config.realmMoneyPerMillionCrops = 500_000;
+        var money = ModConfig.getInstance();
+        if (!money.includesBoostersInAverage()) money.toggleAverageBoosters();
+        BoosterStatsManager.checkScoreboardLine("Balance: $2.34B");
+        BoosterManager.onChatMessage("⚡ You will now receive +50% Shop Money.");
+        BoosterManager.onChatMessage("⚡ Your Booster will end in: 5 minutes.");
+        var settled = BoosterStatsManager.class.getDeclaredMethod("onSettled", MoneyLedger.Receipt.class);
+        settled.setAccessible(true);
+        settled.invoke(null, new MoneyLedger.Receipt(100_000, 0, -1, -1, now-20000, now-10000, true));
+        settled.invoke(null, new MoneyLedger.Receipt(100_000, 0, -1, -1, now-10000, now, true));
+        BoosterStatsManager.tick();
+
+        var shardField = GoldShardTracker.class.getDeclaredField("earnings");
+        shardField.setAccessible(true);
+        var shards = (GoldShardEarnings) shardField.get(null);
+        shards.reset(now - 20000);
+        shards.chat(2, now - 10000, -1);
+        var keyField = VoteKeyTracker.class.getDeclaredField("earnings");
+        keyField.setAccessible(true);
+        var keys = (RollingEarnings) keyField.get(null);
+        keys.reset(now - 10000);
+        keys.add(1, now - 5001, now - 5000);
+        CropHarvestTracker.updateLocation(ItemStatsLocation.REALM);
+        CropHarvestTracker.observe(0, now - 1000);
+        CropHarvestTracker.observe(3_000, now - 250);
+        check(BoosterStatsManager.isCashReady() && CropHarvestTracker.realmCropHourlyValue(now) > 0, "Cash and Realm harvest are ready in the breakdown preview");
+        double originalPrice = config.goldShardPrice;
+        String originalTotal = BoosterStatsManager.averageLabel();
+        config.goldShardPrice *= 2;
+        String repricedTotal = BoosterStatsManager.averageLabel();
+        config.goldShardPrice = originalPrice;
+        check(!repricedTotal.equals(originalTotal) && BoosterStatsManager.averageLabel().equals(originalTotal),
+                "Changing the shard price immediately reprices the displayed rate");
+
+        boolean compact = sample >= 2;
+        mc.getWindow().setWindowed(compact ? 1000 : 1280, 800);
+        mc.options.guiScale().set(compact ? 3 : 2);
+        mc.resizeGui();
+        money.setAveragePosition(sample % 2 == 0 ? 12 : mc.getWindow().getGuiScaledWidth() - 35,
+                sample % 2 == 0 ? 18 : mc.getWindow().getGuiScaledHeight() - 20);
+        mc.setScreenAndShow(new Screen(Component.literal("Earnings breakdown preview")) {
+            @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float tick) {
+                g.fill(0, 0, width, height, 0xFF363C36);
+                BoosterHudOverlay.renderAverage(g, mc, true);
+            }
+        });
+    }
+
     private void roundedPreview(net.minecraft.client.Minecraft mc) throws Exception {
         if(stage==432){
             if(!Files.exists(output.resolve("screenshots/rounded-3-light-compact.png")))return;
@@ -611,6 +715,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 if(stage==-1){capture(mc,"voicechat-onboarding");stage++;return;}
                 if(stage==0){
                     checkShardSettings(mc);checkTreasureSettings(mc);checkPassiveIncome(mc);checkRoundedIncome();checkVoidRod();
+                    checkEarningsDetailsKey(mc);
                     if(Boolean.getBoolean("toolkit.testStartupConnect")){
                         check("skyblock.mc-complex.com:25565".equals(System.getProperty("toolkit.startupProbeAddress")),"Startup reaches vanilla connection with the configured host and port");
                         check("ENABLED".equals(System.getProperty("toolkit.startupProbePackStatus")),"Complex startup accepts the server resource pack");
@@ -1454,7 +1559,10 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     stage++;return;
                 }
                 if(stage>=311 && stage<327){itemCopyPreview(mc,stage++-311);return;}
-                if(stage==327){
+                if(stage>=327 && stage<335){earningsDetailsPreview(mc,stage++-327);return;}
+                if(stage==335){
+                    check(Files.exists(output.resolve("screenshots/earnings-details-3.png")), "Earnings breakdown rendered at the compact bottom edge");
+                    Files.writeString(output.resolve("EARNINGS-DETAILS-PASS.txt"),"PASS: default and rebound held key, persistence, release, menu exclusion, unbind, repricing and four layouts\n");
                     Files.writeString(output.resolve("AUDIO-PASS.txt"),"PASS: all bundled sound events preloaded and started through the sound engine. Fishing choices, all alert preview routes, independent selection, persistence and four Sound Library layouts.\n");
                     Files.writeString(output.resolve("STATS-PASS.txt"),"PASS: reward-gated automatic Stats; no unused tools, storage or legacy armor rows; real named-stack eligibility; no registration/start controls; Overworld/Realm filters, session history and details in both themes and compact/full layouts\n");
                     for(int sample=0;sample<16;sample++)check(Files.exists(output.resolve("screenshots/booster-toast-"+sample+".png")),"Booster toast rendered: "+sample);
