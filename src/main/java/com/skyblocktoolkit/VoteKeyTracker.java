@@ -23,6 +23,6 @@ public final class VoteKeyTracker {
 
     public static double hourlyValue(long now) {
         double rate = earnings.perHourWindow(now);
-        return earnings.ready(now) ? rate * ToolkitConfig.get().voteKeyPrice : 0;
+        return earnings.ready(now) ? rate * ToolkitConfig.get().voteKeyIgm() : 0;
     }
 }

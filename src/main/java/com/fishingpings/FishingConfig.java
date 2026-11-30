@@ -1,6 +1,7 @@
 package com.fishingpings;
 import com.google.gson.*;
 import com.skyblocktoolkit.ToolkitConfig;
+import com.skyblocktoolkit.PriceSettings.Item;
 import net.fabricmc.loader.api.FabricLoader;
 import java.nio.file.*;
 public final class FishingConfig {
@@ -24,28 +25,33 @@ public final class FishingConfig {
     public BiteSound biteSound=BiteSound.PEBBLE;
     public boolean oniEnergyAlert=true;
     public double target=30;
-    public double codPrice,salmonPrice,pufferPrice,tropicalPrice;
     public int earningsWindow=60;
-    public double averageFishPrice(){return FishingEarnings.weightedPrice(codPrice,salmonPrice,pufferPrice,tropicalPrice);}
+    public double averageFishPrice(){
+        return FishingEarnings.weightedPrice(oniPrice(OniEarnings.Reward.COD),oniPrice(OniEarnings.Reward.SALMON),
+                oniPrice(OniEarnings.Reward.PUFFERFISH),oniPrice(OniEarnings.Reward.TROPICAL_FISH));
+    }
     public boolean hasPrices(){return averageFishPrice()>0;}
     public boolean hasOniPrices(){
         var toolkit=ToolkitConfig.get();
-        return hasPrices()||toolkit.goldShardPrice>0||toolkit.voteKeyPrice>0;
+        return hasPrices()||toolkit.goldShardIgm()>0||toolkit.voteKeyIgm()>0;
     }
     double oniPrice(OniEarnings.Reward reward){
+        var toolkit=ToolkitConfig.get();
         return switch(reward){
-            case COD -> codPrice;
-            case SALMON -> salmonPrice;
-            case PUFFERFISH -> pufferPrice;
-            case TROPICAL_FISH -> tropicalPrice;
-            case GOLD_SHARD -> ToolkitConfig.get().goldShardPrice;
-            case VOTE_KEY -> ToolkitConfig.get().voteKeyPrice;
+            case COD -> toolkit.prices.inIgm(Item.COD,toolkit.codPrice);
+            case SALMON -> toolkit.prices.inIgm(Item.SALMON,toolkit.salmonPrice);
+            case PUFFERFISH -> toolkit.prices.inIgm(Item.PUFFERFISH,toolkit.pufferPrice);
+            case TROPICAL_FISH -> toolkit.prices.inIgm(Item.TROPICAL_FISH,toolkit.tropicalPrice);
+            case GOLD_SHARD -> toolkit.goldShardIgm();
+            case VOTE_KEY -> toolkit.voteKeyIgm();
         };
     }
     private final Path path=FabricLoader.getInstance().getConfigDir().resolve("fishingpings.json");
+    private JsonObject originalSettings = new JsonObject();
     public FishingConfig(){
         if(Files.exists(path))try{
             var json=JsonParser.parseString(Files.readString(path)).getAsJsonObject();
+            originalSettings=json;
             if(json.has("depthEnabled"))depthEnabled=json.get("depthEnabled").getAsBoolean();
             if(json.has("snapEnabled"))snapEnabled=json.get("snapEnabled").getAsBoolean();
             if(json.has("warningEnabled"))warningEnabled=json.get("warningEnabled").getAsBoolean();
@@ -61,10 +67,6 @@ public final class FishingConfig {
                 try{biteSound=choice.equals("LOW_PING")?BiteSound.WATER_DROP:BiteSound.valueOf(choice);}
                 catch(IllegalArgumentException ignored){}
             }
-            for(String key:new String[]{"codPrice","salmonPrice","pufferPrice","tropicalPrice"}){
-                if(!json.has(key))continue;double v=json.get(key).getAsDouble();if(!Double.isFinite(v)||v<0||v>1e12)continue;
-                switch(key){case "codPrice"->codPrice=v;case "salmonPrice"->salmonPrice=v;case "pufferPrice"->pufferPrice=v;case "tropicalPrice"->tropicalPrice=v;}
-            }
             if(json.has("earningsWindow"))earningsWindow=json.get("earningsWindow").getAsInt()==300?300:60;
             if(json.has("target")){double v=json.get("target").getAsDouble();if(Double.isFinite(v))target=Math.clamp(v,1,1000);}
         }catch(Exception e){System.err.println("[FishingPings] Could not load settings: "+e.getMessage());}
@@ -73,7 +75,8 @@ public final class FishingConfig {
         Path temporary=null;
         try{
             Files.createDirectories(path.getParent());temporary=Files.createTempFile(path.getParent(),"fishingpings-",".tmp");
-            var json=new JsonObject();json.addProperty("depthEnabled",depthEnabled);json.addProperty("warningEnabled",warningEnabled);json.addProperty("snapEnabled",snapEnabled);json.addProperty("volume",volume);json.addProperty("target",target);json.addProperty("codPrice",codPrice);json.addProperty("salmonPrice",salmonPrice);json.addProperty("pufferPrice",pufferPrice);json.addProperty("tropicalPrice",tropicalPrice);json.addProperty("earningsWindow",earningsWindow);
+            // Keep old price keys available until the toolkit settings have been saved.
+            var json=originalSettings.deepCopy();json.addProperty("depthEnabled",depthEnabled);json.addProperty("warningEnabled",warningEnabled);json.addProperty("snapEnabled",snapEnabled);json.addProperty("volume",volume);json.addProperty("target",target);json.addProperty("earningsWindow",earningsWindow);
             json.addProperty("biteSoundVolume",biteSoundVolume);
             json.addProperty("biteSound",biteSound.name());
             json.addProperty("oniEnergyAlert",oniEnergyAlert);

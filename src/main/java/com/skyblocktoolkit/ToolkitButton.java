@@ -47,7 +47,7 @@ public final class ToolkitButton extends Button {
         ItemStack icon=new ItemStack(switch(title){
             case "Booster timers" -> Items.CLOCK;
             case "Coconut alerts" -> Items.COCOA_BEANS;
-            case "Earnings & statistics", "Item prices" -> Items.GOLD_INGOT;
+            case "Earnings & statistics" -> Items.GOLD_INGOT;
             case "Farming" -> Items.WHEAT;
             case "Fishing" -> Items.FISHING_ROD;
             case "Mining & XP" -> Items.EXPERIENCE_BOTTLE;
@@ -129,7 +129,7 @@ public final class ToolkitButton extends Button {
                 ToolkitTheme.rounded(g,x,y,w,h,3,ToolkitTheme.palette().accentSurface());
                 g.fill(x,y+4,x+2,y+h-4,ToolkitTheme.palette().brand());
             }else if(hover)ToolkitTheme.rounded(g,x,y,w,h,4,ToolkitTheme.palette().surface());
-            int pad=w<70?4:8;
+            int pad=w<44?3:w<70?4:8;
             String clipped=ToolkitTheme.clipText(font,getMessage(),w-pad*2);
             ToolkitTheme.text(g,font,clipped,x+pad,y+(h-8)/2,selected?ToolkitTheme.palette().accent():ToolkitTheme.palette().muted());return;
         }

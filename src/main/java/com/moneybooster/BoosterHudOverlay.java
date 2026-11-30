@@ -11,6 +11,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.network.chat.Component;
 import java.util.ArrayList;
 import com.skyblocktoolkit.CropHarvestTracker;
+import com.skyblocktoolkit.CompactMoney;
 import com.skyblocktoolkit.ToolkitMod;
 import com.skyblocktoolkit.ToolkitConfig;
 import com.skyblocktoolkit.ToolkitTheme;
@@ -274,14 +275,16 @@ public class BoosterHudOverlay implements HudElement {
             double bonus = income.cash() - income.baseCash();
             if (bonus > 0) lines.add(new IncomeLine(BOOSTER_ICON, "Booster estimate", bonus, ""));
         }
-        if (income.shards() > 0 && config.goldShardPrice > 0) {
-            lines.add(itemIncomeLine(SHARD_ICON, "Gold shards", income.shards(), config.goldShardPrice, 1));
+        if (income.shards() > 0 && config.goldShardIgm() > 0) {
+            lines.add(itemIncomeLine(SHARD_ICON, "Gold shards", income.shards(), config.goldShardIgm(), 1));
         }
         if (income.keys() > 0) {
-            lines.add(itemIncomeLine(KEY_ICON, "Vote Keys", income.keys(), config.voteKeyPrice, 1));
+            lines.add(itemIncomeLine(KEY_ICON, "Vote Keys", income.keys(), config.voteKeyIgm(), 1));
         }
         if (income.realmCrops() > 0) {
-            lines.add(itemIncomeLine(HOE_ICON, "Realm payment", income.realmCrops(), config.realmMoneyPerMillionCrops, 1_000_000));
+            int batch = config.prices.realmBatch();
+            double batchPrice = config.realmIgmPerMillion() * batch / 1_000_000;
+            lines.add(itemIncomeLine(HOE_ICON, "Realm payment", income.realmCrops(), batchPrice, batch));
         }
 
         int preferredWidth = 164;
@@ -340,7 +343,7 @@ public class BoosterHudOverlay implements HudElement {
     private static IncomeLine itemIncomeLine(Identifier icon, String label, double rate, double price, int per) {
         double quantity = rate / price * per;
         String formula = CropHarvestTracker.format(quantity) + "/h × " + BoosterStatsManager.formatMoney(price)
-                + (per == 1 ? "" : " / 1M");
+                + (per == 1 ? "" : " / " + CompactMoney.price(per));
         return new IncomeLine(icon, label, rate, formula);
     }
 

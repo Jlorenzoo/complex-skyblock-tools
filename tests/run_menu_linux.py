@@ -105,7 +105,7 @@ def main():
         config.write_text(json.dumps(values), encoding='utf-8')
         (game / "options.txt").write_text("onboardAccessibility:false\nshowMusicToast:false\nmaxFps:30\nrenderDistance:2\npauseOnLostFocus:false\n")
         args = ["-Xmx1G", "-Dtoolkit.preview=" + str(output), "-Dfabric.log.disableAnsi=true",
-                "-Dtoolkit.menuTickInterval=10",
+                "-Dtoolkit.menuTickInterval=7",
                 "-Dtoolkit.testStartupConnect=true",
                 "-cp", os.pathsep.join(map(str, [*libraries, client])), profile["mainClass"],
                 "--gameDir", str(game), "--assetsDir", str(install / "assets"),

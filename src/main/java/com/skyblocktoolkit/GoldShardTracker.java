@@ -33,7 +33,7 @@ public final class GoldShardTracker {
         RateTracker.onShardGain(gain.count(),gain.at(),gain.testId());
         ItemStatsTracker.shards(gain.count(),gain.at());
     }}
-    public static double value(long count){var c=ToolkitConfig.get();return c.includeGoldShards?count*c.goldShardPrice:0;}
+    public static double value(long count){var c=ToolkitConfig.get();return c.includeGoldShards?count*c.goldShardIgm():0;}
     public static double hourlyCount(long now){return earnings.perHour(now);}
     public static String label(){return "Gold shards: "+earnings.total()+" · "+CropHarvestTracker.format(earnings.perHour(System.currentTimeMillis()))+"/h";}
 }

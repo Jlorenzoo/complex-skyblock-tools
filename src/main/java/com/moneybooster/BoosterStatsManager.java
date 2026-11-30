@@ -58,8 +58,8 @@ public class BoosterStatsManager {
         boolean rounded = isBalanceRounded();
         boolean cashReady = isCashReady(now);
         boolean boosted = ModConfig.getInstance().includesBoostersInAverage();
-        double shards = config.includeGoldShards && config.goldShardPrice > 0
-                ? GoldShardTracker.hourlyCount(now) * config.goldShardPrice : 0;
+        double shards = config.includeGoldShards && config.goldShardIgm() > 0
+                ? GoldShardTracker.hourlyCount(now) * config.goldShardIgm() : 0;
         double baseCash = cashReady ? baseAverageRate : 0;
         double cash = cashReady && boosted ? averageRate : baseCash;
         return new CropIncome(rounded, cashReady, boosted, cash, baseCash, shards,

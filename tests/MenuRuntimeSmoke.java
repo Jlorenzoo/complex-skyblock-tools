@@ -652,8 +652,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         press(mc,"Include gold shards in income");
         check(cfg.includeGoldShards!=enabled,"Shard inclusion widget works");
         search(mc,"gold shard value");
-        var field=mc.gui.screen().children().stream().filter(c->c instanceof net.minecraft.client.gui.components.EditBox e&&e.getMessage().getString().equals("Gold shard value ($ each)"))
-            .map(c->(net.minecraft.client.gui.components.EditBox)c).findFirst().orElseThrow();
+        var field=priceInput(mc,"Gold shard");
         field.setValue("125k");check(cfg.goldShardPrice==125000,"Shard price accepts suffix");
         field.setValue("-2");check(cfg.goldShardPrice==125000,"Invalid shard price preserves value");
         cfg.save();var ctor=ToolkitConfig.class.getDeclaredConstructor();ctor.setAccessible(true);
@@ -1256,7 +1255,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     });stage++;return;
                 }
                 if(stage>=161&&stage<230){
-                    String[][] destinations={{"1","Booster timers"},{"1","Coconut alerts"},{"1","Earnings & statistics"},{"2","Farming"},{"2","Fishing"},{"2","Item prices"},{"2","Mining & XP"},{"4","Active HUD elements"},{"4","Layout & positioning"},{"4","Treasure chests"},{"6","Keyboard shortcuts"},{"6","Chat selection & copy"},{"6","Auction notifications"},{"6","Display & visuals"},{"6","Blackout (AFK)"},{"3","Void Rod"},{"3","Bone Leggings"}};
+                    String[][] destinations={{"1","Booster timers"},{"1","Coconut alerts"},{"1","Earnings & statistics"},{"2","Farming"},{"2","Fishing"},{"2","Mining & XP"},{"4","Active HUD elements"},{"4","Layout & positioning"},{"4","Treasure chests"},{"6","Keyboard shortcuts"},{"6","Chat selection & copy"},{"6","Auction notifications"},{"6","Display & visuals"},{"6","Blackout (AFK)"},{"3","Void Rod"},{"3","Bone Leggings"}};
                     int index=stage-161;
                     if(index>0){capture(mc,"topic-"+(index-1));assertControls(mc);scrollBottom(mc);assertControls(mc);}
                     if(index==destinations.length*4){stage=230;return;}
@@ -1290,7 +1289,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         mc.setScreenAndShow(new ToolkitScreen(null,2));pressTopic(mc,"Farming");
                     }else if(step==1){
                         capture(mc,"focused-farming-"+sample);assertControls(mc);
-                        check(mc.gui.screen().children().stream().noneMatch(c->c instanceof AbstractWidget w&&matchesSetting(w,"Gold shard value ($ each)")),"Secondary shard fields start hidden");
+                        check(mc.gui.screen().children().stream().noneMatch(c->c instanceof EditBox e&&e.getMessage().getString().equals("Gold shard")),"Secondary shard fields start hidden");
                         pressTopic(mc,"Gold shards & income");
                         check(mc.gui.screen().getFocused() instanceof Button b&&b.getMessage().getString().startsWith("Gold shards & income:"),"Disclosure retains keyboard focus after expanding");
                     }else if(step==2){
@@ -1300,7 +1299,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         int backY=back.getY();scrollBottom(mc);
                         check(back.visible&&back.getY()==backY,"Topic breadcrumb stays visible while scrolling");
                         press(mc,"< All ");
-                        check(screen.children().stream().noneMatch(c->c instanceof net.minecraft.client.gui.components.EditBox e&&e.getMessage().getString().equals("Gold shard value ($ each)")),"Fixed Back returns to overview");
+                        check(screen.children().stream().noneMatch(c->c instanceof net.minecraft.client.gui.components.EditBox e&&e.getMessage().getString().equals("Gold shard")),"Fixed Back returns to overview");
                         search(mc,"chat opacity");
                         double opacity=mc.options.chatOpacity().get();
                         clickWidget(mc,"Chat opacity");
@@ -1321,8 +1320,8 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     }else{
                         capture(mc,"focused-seasonal-"+sample);assertControls(mc);scrollBottom(mc);assertControls(mc);
                         check(mc.gui.screen().children().stream().anyMatch(c->c instanceof Button b&&b.visible&&b.getMessage().getString().startsWith("< All Seasonals")),"Seasonal Back remains visible");
-                        mc.setScreenAndShow(new ToolkitScreen(null,2));pressTopic(mc,"Fishing");pressTopic(mc,"Item prices");
-                        check(mc.gui.screen().children().stream().anyMatch(c->c instanceof net.minecraft.client.gui.components.EditBox e&&e.getMessage().getString().equals("Cod · 60%")),"Fishing links directly to its price topic");
+                        mc.setScreenAndShow(new ToolkitScreen(null,2));pressTopic(mc,"Fishing");pressTopic(mc,"Edit prices");
+                        check(mc.gui.screen().children().stream().anyMatch(c->c instanceof net.minecraft.client.gui.components.EditBox e&&e.getMessage().getString().equals("Cod · 60%")),"Fishing links directly to the Prices tab");
                     }
                     stage++;return;
                 }
@@ -1445,43 +1444,18 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         fishingConfig.oniEnergyAlert=chimeEnabled;
                         check(mc.gui.screen().children().stream().noneMatch(c->c instanceof net.minecraft.client.gui.components.EditBox e&&e.getMessage().getString().endsWith("price")),"Seasonal settings have no price fields");
                         var config=ToolkitConfig.get();
-                        double keyPrice=config.voteKeyPrice,shardPrice=config.goldShardPrice,codPrice=fishingConfig.codPrice;
+                        double keyPrice=config.voteKeyPrice,shardPrice=config.goldShardPrice,codPrice=config.codPrice;
                         config.voteKeyPrice=2_000_000_000;
                         config.goldShardPrice=125_000;
-                        fishingConfig.codPrice=1_250_000.25;
-                        pressTopic(mc,"Item prices");
-                        for(var child:mc.gui.screen().children()){
-                            if(child instanceof net.minecraft.client.gui.components.EditBox field){
-                                switch(field.getMessage().getString()){
-                                    case "Vote Key price" -> check(field.getValue().equals("2B"),"Billions display without trailing zeros");
-                                    case "Gold shard value ($ each)" -> check(field.getValue().equals("125K"),"Thousands display as K");
-                                    case "Cod · 60%" -> check(field.getValue().equals("1.25000025M"),"Compact price preserves fractional coins");
-                                }
-                            }
-                        }
-                        capture(mc,"item-prices-"+sample);assertControls(mc);
-                        scrollBottom(mc);capture(mc,"item-prices-scrolled-"+sample);assertControls(mc);
-                        if(sample==0){
-                            for(var child:mc.gui.screen().children()){
-                                if(child instanceof net.minecraft.client.gui.components.EditBox field){
-                                    if(field.getMessage().getString().equals("Vote Key price")){
-                                        field.setFocused(true);
-                                        field.setValue("500000");
-                                        field.setFocused(false);
-                                        check(field.getValue().equals("500K"),"Price reformats when editing finishes");
-                                    }
-                                    if(field.getMessage().getString().equals("Gold shard value ($ each)"))field.setValue("12.5k");
-                                }
-                            }
-                            check(config.voteKeyPrice==500_000&&config.goldShardPrice==12_500,"Shared fields accept abbreviated prices");
-                            config.save();
-                            var constructor=ToolkitConfig.class.getDeclaredConstructor();
-                            constructor.setAccessible(true);
-                            var reloaded=constructor.newInstance();
-                            check(reloaded.voteKeyPrice==500_000&&reloaded.goldShardPrice==12_500,"Shared prices survive reload");
-                        }
+                        config.codPrice=1_250_000.25;
+                        pressTopic(mc,"Edit prices");
+                        check(priceInput(mc,"Vote Key").getValue().equals("2B"),"Billions display without trailing zeros");
+                        check(priceInput(mc,"Gold shard").getValue().equals("125K"),"Thousands display as K");
+                        check(priceInput(mc,"Cod · 60%").getValue().equals("1.25000025M"),"Compact price preserves fractional coins");
+                        if(sample==0)checkPriceSettings(mc);
+                        assertControls(mc);scrollBottom(mc);assertControls(mc);
                         config.voteKeyPrice=keyPrice;config.goldShardPrice=shardPrice;config.save();
-                        fishingConfig.codPrice=codPrice;
+                        config.codPrice=codPrice;
                         mc.setScreenAndShow(new ToolkitScreen(null,2));pressTopic(mc,"Fishing");
                     }else{
                         capture(mc,"fishing-bite-sound-"+sample);assertControls(mc);
@@ -1602,7 +1576,33 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 }
                 if(stage>=311 && stage<327){itemCopyPreview(mc,stage++-311);return;}
                 if(stage>=327 && stage<335){earningsDetailsPreview(mc,stage++-327);return;}
-                if(stage==335){
+                if(stage>=335&&stage<347&&!Boolean.getBoolean("toolkit.earningsPreviewOnly")){
+                    int sample=(stage-335)/3,step=(stage-335)%3;
+                    if(step==0){
+                        ToolkitConfig.get().lightMode=sample%2==1;
+                        mc.getWindow().setWindowed(sample>=2?1000:1280,800);
+                        mc.options.guiScale().set(sample>=2?3:2);mc.resizeGui();
+                        mc.setScreenAndShow(new ToolkitScreen(null,2));press(mc,"Prices");
+                        priceInput(mc,"1 GC in IGM").setValue("80m");
+                        priceInput(mc,"Realm crops").setValue("50m");
+                        priceInput(mc,"Gold shard").setValue("120k");
+                        priceInput(mc,"Vote Key").setValue("40m");
+                        switchPriceUnit(mc,priceInput(mc,"Vote Key"),"IGM");
+                        if(sample>=2)switchPriceUnit(mc,priceInput(mc,"Realm crops"),"per 1M");
+                        priceInput(mc,"Cod · 60%").setValue("2m");
+                        priceInput(mc,"Salmon · 25%").setValue("3m");
+                        priceInput(mc,"Pufferfish · 13%").setValue("5m");
+                        priceInput(mc,"Tropical fish · 2%").setValue("8m");
+                    }else if(step==1){
+                        capture(mc,"prices-"+sample);assertControls(mc);scrollBottom(mc);
+                    }else{
+                        capture(mc,"prices-scrolled-"+sample);assertControls(mc);
+                        switchPriceUnit(mc,priceInput(mc,"Vote Key"),"GC");
+                        if(sample>=2)switchPriceUnit(mc,priceInput(mc,"Realm crops"),"per 100K");
+                    }
+                    stage++;return;
+                }
+                if(stage==347||stage==335&&Boolean.getBoolean("toolkit.earningsPreviewOnly")){
                     check(Files.exists(output.resolve("screenshots/earnings-details-3.png")), "Earnings breakdown rendered at the compact bottom edge");
                     Files.writeString(output.resolve("EARNINGS-DETAILS-PASS.txt"),"PASS: default and rebound held key, persistence, release, menu exclusion, unbind, repricing and four layouts\n");
                     if(Boolean.getBoolean("toolkit.earningsPreviewOnly")){
@@ -1619,6 +1619,101 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             }catch(Throwable e){e.printStackTrace();System.exit(1);}
         });
     }
+    private EditBox priceInput(Minecraft mc,String name){
+        return mc.gui.screen().children().stream()
+            .filter(c->c instanceof EditBox e&&e.getMessage().getString().equals(name))
+            .map(c->(EditBox)c).findFirst().orElseThrow();
+    }
+
+    private void switchPriceUnit(Minecraft mc,EditBox field,String unit){
+        var button=mc.gui.screen().children().stream()
+            .filter(c->c instanceof Button b&&b.getMessage().getString().equals(unit)&&b.getY()==field.getY()-5)
+            .map(c->(Button)c).findFirst().orElseThrow();
+        button.onPress(null);
+    }
+
+    private void checkPriceSettings(Minecraft mc) throws Exception {
+        var cfg=ToolkitConfig.get();
+        var rate=priceInput(mc,"1 GC in IGM");
+        var shard=priceInput(mc,"Gold shard");
+        var key=priceInput(mc,"Vote Key");
+        var crops=priceInput(mc,"Realm crops");
+        var cod=priceInput(mc,"Cod · 60%");
+        double previousRate=cfg.prices.cashPerGc();
+        double previousCrops=cfg.realmMoneyPerMillionCrops;
+        boolean previousInclusion=cfg.includeGoldShards;
+        var defaults=new PriceSettings();
+        check(defaults.cashPerGc()==80_000_000&&defaults.realmBatch()==1_000_000
+              &&!defaults.usesGc(PriceSettings.Item.GOLD_SHARD),"Prices default to IGM, 80M per GC and 1M crops");
+
+        rate.setValue("80m");
+        rate.setValue("0");
+        check(cfg.prices.cashPerGc()==80_000_000,"Invalid conversion keeps the last positive rate");
+        rate.setValue("80m");
+        key.setFocused(true);
+        key.setValue("500000");
+        key.setFocused(false);
+        check(key.getValue().equals("500K"),"Price reformats when editing finishes");
+        shard.setValue("40m");
+        switchPriceUnit(mc,shard,"IGM");
+        check(shard.getValue().equals("0.5")&&cfg.goldShardIgm()==40_000_000&&cfg.voteKeyIgm()==500_000,
+                "Switching currency preserves IGM value and only affects the selected item");
+        shard.setValue("1.25");
+        cfg.includeGoldShards=true;
+        check(GoldShardTracker.value(2)==200_000_000,"Farming income values fractional GC");
+
+        crops.setValue("50m");
+        switchPriceUnit(mc,crops,"per 1M");
+        check(crops.getValue().equals("5M")&&cfg.realmIgmPerMillion()==50_000_000,"Crop batch switch preserves price");
+        crops.setValue("8m");
+        switchPriceUnit(mc,crops,"IGM");
+        check(crops.getValue().equals("0.1")&&cfg.realmIgmPerMillion()==80_000_000,"100K batches also accept GC");
+        switchPriceUnit(mc,cod,"IGM");
+        cod.setValue("0.25");
+        double fishEstimate=ToolkitMod.FISHING.settings().averageFishPrice();
+        rate.setValue("100m");
+        check(GoldShardTracker.value(2)==250_000_000&&cfg.realmIgmPerMillion()==100_000_000
+              &&ToolkitMod.FISHING.settings().averageFishPrice()-fishEstimate==3_000_000
+              &&cfg.voteKeyIgm()==500_000,"Exchange rates reprice only GC quotes across earnings trackers");
+
+        cfg.save();
+        var constructor=ToolkitConfig.class.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        var reloaded=constructor.newInstance();
+        check(reloaded.prices.cashPerGc()==100_000_000&&reloaded.prices.realmBatch()==100_000
+              &&reloaded.prices.usesGc(PriceSettings.Item.GOLD_SHARD)&&reloaded.prices.usesGc(PriceSettings.Item.COD)
+              &&reloaded.goldShardIgm()==125_000_000&&reloaded.voteKeyPrice==500_000&&reloaded.codPrice==0.25,
+              "Amounts, GC rate, currencies and batch size persist together");
+
+        var toolkitPath=mc.gameDirectory.toPath().resolve("config/skyblocktoolkit.json");
+        var fishingPath=toolkitPath.resolveSibling("fishingpings.json");
+        String toolkitSettings=Files.readString(toolkitPath);
+        String fishingSettings=Files.exists(fishingPath)?Files.readString(fishingPath):null;
+        try{
+            Files.writeString(toolkitPath,"{\"realmMoneyPerMillionCrops\":1234567}");
+            Files.writeString(fishingPath,"{\"codPrice\":150000,\"tropicalPrice\":230000,\"oniVoteKeyPrice\":42000,\"oniShardPrice\":123000}");
+            var legacy=constructor.newInstance();
+            check(legacy.codPrice==150_000&&legacy.tropicalPrice==230_000&&legacy.voteKeyIgm()==42_000
+                  &&legacy.goldShardIgm()==123_000&&legacy.realmIgmPerMillion()==1_234_567
+                  &&legacy.prices.realmBatch()==1_000_000&&!legacy.prices.usesGc(PriceSettings.Item.COD),
+                  "Old fishing and Realm prices retain their IGM value");
+        }finally{
+            Files.writeString(toolkitPath,toolkitSettings);
+            if(fishingSettings==null)Files.deleteIfExists(fishingPath);
+            else Files.writeString(fishingPath,fishingSettings);
+        }
+
+        switchPriceUnit(mc,cod,"GC");
+        switchPriceUnit(mc,shard,"GC");
+        switchPriceUnit(mc,crops,"GC");
+        switchPriceUnit(mc,crops,"per 100K");
+        cfg.realmMoneyPerMillionCrops=previousCrops;
+        cfg.prices.setCashPerGc(previousRate);
+        cfg.includeGoldShards=previousInclusion;
+        mc.setScreenAndShow(new ToolkitScreen(null,ToolkitScreen.PRICES_PAGE));
+        Files.writeString(outputPath().resolve("prices.txt"),"PASS: direct Prices tab, legacy data, independent denominations, exchange and batch conversion, invalid inputs, earnings and persistence\n");
+    }
+
     net.minecraft.client.gui.components.EditBox searchField(net.minecraft.client.Minecraft mc){
         return mc.gui.screen().children().stream().filter(c->c instanceof net.minecraft.client.gui.components.EditBox)
             .map(c->(net.minecraft.client.gui.components.EditBox)c).filter(c->c.getMessage().getString().equals("Search all settings")).findFirst().orElseThrow();

@@ -151,14 +151,14 @@ public final class CropHarvestTracker {
 
     public static double realmCropHourlyValue(long now) {
         var cfg = ToolkitConfig.get();
-        if (!cfg.realmCropIncome || !isInRealm() || cfg.realmMoneyPerMillionCrops <= 0) return 0;
+        if (!cfg.realmCropIncome || !isInRealm() || cfg.realmIgmPerMillion() <= 0) return 0;
         if (!isReady(now)) return 0;
-        return (getRatePerHour(now) / 1_000_000.0) * cfg.realmMoneyPerMillionCrops;
+        return (getRatePerHour(now) / 1_000_000.0) * cfg.realmIgmPerMillion();
     }
 
     public static double cropValue(long count) {
         var cfg = ToolkitConfig.get();
-        return (cfg.realmCropIncome && isInRealm()) ? (count / 1_000_000.0) * cfg.realmMoneyPerMillionCrops : 0;
+        return (cfg.realmCropIncome && isInRealm()) ? (count / 1_000_000.0) * cfg.realmIgmPerMillion() : 0;
     }
 
     public static String realmIncomeLabel() {

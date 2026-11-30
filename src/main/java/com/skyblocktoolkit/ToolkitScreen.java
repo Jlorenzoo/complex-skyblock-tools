@@ -2,6 +2,7 @@ package com.skyblocktoolkit;
 
 import com.moneybooster.*;
 import com.fishingpings.FishingConfig.BiteSound;
+import com.fishingpings.FishingEarnings;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -22,6 +23,7 @@ import org.lwjgl.glfw.GLFW;
 public final class ToolkitScreen extends Screen {
     private static final Identifier LOGO=Identifier.fromNamespaceAndPath("skyblocktoolkit","textures/gui/logo.png");
     private final Screen parent;
+    static final int PRICES_PAGE=14;
     private static final int OPTION_HEIGHT=16;
     private record Dropdown(Button anchor,List<String> labels,int selected,IntConsumer choose){}
     private Dropdown dropdown;
@@ -46,7 +48,7 @@ public final class ToolkitScreen extends Screen {
     private record Topic(String title,String summary){}
     private List<Topic> topics(){return switch(page){
         case 1->List.of(new Topic("Booster timers","Money & XP timers, activation and ending alerts"),new Topic("Coconut alerts","Sound, banners and minimum boost"),new Topic("Earnings & statistics","History, rate tests and crop averages"));
-        case 2->List.of(new Topic("Farming","Crop visibility, earnings and gold shards"),new Topic("Fishing","Bite volume, depleted areas and earnings window"),new Topic("Item prices","Sell values for fish, Vote Keys and Gold Shards"),new Topic("Mining & XP","XP per hour and booster accounting"));
+        case 2->List.of(new Topic("Farming","Crop visibility, earnings and gold shards"),new Topic("Fishing","Bite volume, depleted areas and earnings window"),new Topic("Mining & XP","XP per hour and booster accounting"));
         case 3->SeasonalRegistry.ITEMS.stream().map(item->new Topic(item.name(),item.subtitle())).toList();
         case 4->List.of(new Topic("Active HUD elements","Choose which displays appear in-game"),new Topic("Layout & positioning","Move displays or restore their positions"),new Topic("Treasure chests","Discovery details, estimates and appearance"),new Topic("Voice & music","See your microphone and music broadcast state"));
         case 6->List.of(new Topic("Keyboard shortcuts","Menu, sell all, blackout and fullbright keys"),new Topic("Startup","Auto-join and server resource packs"),new Topic("Chat selection & copy","Text selection and chat appearance"),new Topic("Auction notifications","Sale sounds, volume and previews"),new Topic("Sound Library","Choose and preview every Toolkit alert"),new Topic("Display & visuals","Fullbright and lighting"),new Topic("Blackout (AFK)","Screen dimming and wake controls"));
@@ -106,7 +108,6 @@ public final class ToolkitScreen extends Screen {
     private EditBox searchBox;
     private Button clearSearch;
     private int savedScroll,layoutReturnPage=1;
-    private final List<EditBox> priceFields=new ArrayList<>();
     private final List<EditBox> settingFields=new ArrayList<>();
     private ToolkitLayout layout;
     private final List<Control> controls=new ArrayList<>();
@@ -118,7 +119,7 @@ public final class ToolkitScreen extends Screen {
         Label {top=ToolkitLayout.settingY(top);scale*=ToolkitTheme.MENU_TEXT_SCALE;}
         Label(Supplier<String> text,int top,int color,float scale){this(text,top,color,scale,0);}
     }
-    private static final String[] PAGES={"Boosters","Boosters","Skills","Seasonals","HUD & Overlays","HUD layout","Utilities","","","","","","","Stats"};
+    private static final String[] PAGES={"Boosters","Boosters","Skills","Seasonals","HUD & Overlays","HUD layout","Utilities","","","","","","","Stats","Prices"};
     private static final String[] DESCRIPTIONS={
         "",
         "Timers, coconut alerts & session statistics",
@@ -127,7 +128,8 @@ public final class ToolkitScreen extends Screen {
         "On-screen displays & layout configuration",
         "Interactive HUD placement canvas",
         "Chat selection, auction sales & blackout mode","","","","","","",
-        "Individual items, earnings & past sessions"
+        "Individual items, earnings & past sessions",
+        "Item values used by earnings estimates"
     };
     public ToolkitScreen(Screen parent,int page){super(Component.literal("Complexify"));this.parent=parent;this.page=routePage(page);}
     private static int routePage(int p){
@@ -138,21 +140,21 @@ public final class ToolkitScreen extends Screen {
             case 4,8->4;
             case 5->5;
             case 6,7,10->6;
-            case 13->13;
+            case 13,PRICES_PAGE->p;
             default->Math.clamp(p,1,6);
         };
     }
     @Override protected void init(){
         dropdown=null;
-        layout=ToolkitLayout.hub(width,height);topicBack=null;controls.clear();statsItemTooltips.clear();labels.clear();priceFields.clear();settingFields.clear();contentHeight=0;
+        layout=ToolkitLayout.hub(width,height);topicBack=null;controls.clear();statsItemTooltips.clear();labels.clear();settingFields.clear();contentHeight=0;
         if(page==5){initLayout();return;}
         int x=layout.x(),y=layout.y(),w=layout.width();
         addThemeButton(x,y,w);
-        int[] targets={1,2,3,13,4,6};String[] names={"Boosters","Skills","Seasonals","Stats","HUD & Overlays","Utilities"};
-        String[] compactNames={"Boost","Skills","Season","Stats","HUD","Utils"};
+        int[] targets={1,2,3,13,PRICES_PAGE,4,6};String[] names={"Boosters","Skills","Seasonals","Stats","Prices","HUD & Overlays","Utilities"};
+        String[] compactNames={"Boost","Skills","Season","Stats","Prices","HUD","Utils"};
         for(int i=0;i<targets.length;i++){
             final int target=targets[i];int bx=layout.compact()?x+6+i*((w-12)/targets.length):x+12;
-            int by=layout.compact()?y+40:y+82+i*30,bw=layout.compact()?(w-12)/targets.length-2:112;
+            int by=layout.compact()?y+40:y+82+i*27,bw=layout.compact()?(w-12)/targets.length-2:112;
             var nav=addRenderableWidget(ToolkitButton.nav(layout.compact()?compactNames[i]:names[i],button->go(target),bx,by,bw,20,page==target));
             nav.setTooltip(Tooltip.create(Component.literal(names[i])));
         }
@@ -208,12 +210,13 @@ public final class ToolkitScreen extends Screen {
             if(getFocused()==control.widget())setFocused(null);
             removeWidget(control.widget());
         }
-        controls.clear();statsItemTooltips.clear();labels.clear();priceFields.clear();settingFields.clear();contentHeight=0;
+        controls.clear();statsItemTooltips.clear();labels.clear();settingFields.clear();contentHeight=0;
     }
     private void buildBody(){
         layout=ToolkitLayout.hub(width,height);
         topicOffset=0;
         if(!query.isBlank())buildSearchResults();
+        else if(page==PRICES_PAGE)prices();
         else if(page==13)stats();
         else if(!selectedTopics.containsKey(page))topicOverview();
         else {
@@ -231,6 +234,7 @@ public final class ToolkitScreen extends Screen {
             case 4->hudOverlays();
             case 6->utilities();
             case 13->currentItemButton();
+            case PRICES_PAGE->prices();
         }
     }
     private void buildSearchResults(){
@@ -403,11 +407,11 @@ public final class ToolkitScreen extends Screen {
     }
     private static String statsDate(long ms){return java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("dd MMM HH:mm"));}
     private static String statsMoney(double cash){return BoosterStatsManager.formatMoney(cash);}
-    private static double statsCropPrice(){var config=ToolkitConfig.get();return config.realmCropIncome?config.realmMoneyPerMillionCrops:0;}
+    private static double statsCropPrice(){var config=ToolkitConfig.get();return config.realmCropIncome?config.realmIgmPerMillion():0;}
     private static boolean statsWithBoosters(){return ModConfig.getInstance().includesBoostersInAverage();}
     private static double statsIncome(ItemStatsHistory.Totals totals){
         var config=ToolkitConfig.get();
-        return totals.income(!statsWithBoosters(),config.includeGoldShards,config.goldShardPrice,statsCropPrice());
+        return totals.income(!statsWithBoosters(),config.includeGoldShards,config.goldShardIgm(),statsCropPrice());
     }
     private static String statsRate(ItemStatsHistory.Totals totals,double value){return statsMoney(totals.hourly(value))+"/h";}
     private static String statsRate(ItemStatsHistory.Totals totals){return statsRate(totals,statsIncome(totals));}
@@ -428,7 +432,7 @@ public final class ToolkitScreen extends Screen {
         var config=ToolkitConfig.get();
         double cash=statsWithBoosters()?totals.cash():totals.baseCash();
         double cropValue=totals.realmCropValue(statsCropPrice());
-        double shardValue=config.includeGoldShards?totals.shards()*config.goldShardPrice:0;
+        double shardValue=config.includeGoldShards?totals.shards()*config.goldShardIgm():0;
         label(()->profile.title(),28,palette.text(),1);
         label(statsDate(session.started)+" · "+statsTime(totals.elapsed())+" · "+session.location.label()+" · "+session.status,42);
         int top=statsCard("Income per hour",statsRate(totals),statsMoney(statsIncome(totals))+" total · "+(statsWithBoosters()?"With boosters":"Without boosters"),Items.GOLD_INGOT,58,true);
@@ -540,16 +544,15 @@ public final class ToolkitScreen extends Screen {
             toggle("Harvest per hour HUD",row+24,()->toolkit.cropHarvestHud,()->toolkit.cropHarvestHud=!toolkit.cropHarvestHud);
             toggle("Include boosters in crop average",row+48,money::includesBoostersInAverage,money::toggleAverageBoosters);
             label(CropHarvestTracker::averageLabel,row+72,ToolkitTheme.palette().accent(),1);
-            int next=row+124;
-            if(details("Gold shards & income",row+96)){
-                toggle("Include gold shards in income","Silent farming drops need a held hoe.",row+124,()->toolkit.includeGoldShards,()->toolkit.includeGoldShards=!toolkit.includeGoldShards);
-                toggle("Include Vote Keys in earnings HUD",row+156,()->toolkit.includeVoteKeys,()->toolkit.includeVoteKeys=!toolkit.includeVoteKeys);
-                toggle("Money per million crops in Realm","Add harvest rate to earnings only in Realm.",row+180,()->toolkit.realmCropIncome,()->toolkit.realmCropIncome=!toolkit.realmCropIncome);
-                priceField("Money per million crops harvested",row+212,()->toolkit.realmMoneyPerMillionCrops,v->toolkit.realmMoneyPerMillionCrops=v);
-                link("Item prices",row+236,2,"Item prices");
-                label(GoldShardTracker::label,row+260,ToolkitTheme.palette().accent(),1);
-                label(CropHarvestTracker::realmIncomeLabel,row+280,ToolkitTheme.palette().accent(),1);
-                next=row+310;
+            pricesLink(row+88);
+            int next=row+148;
+            if(details("Gold shards & income",row+120)){
+                toggle("Include gold shards in income","Silent farming drops need a held hoe.",row+148,()->toolkit.includeGoldShards,()->toolkit.includeGoldShards=!toolkit.includeGoldShards);
+                toggle("Include Vote Keys in earnings HUD",row+180,()->toolkit.includeVoteKeys,()->toolkit.includeVoteKeys=!toolkit.includeVoteKeys);
+                toggle("Include Realm crop payments","Add harvest rate to earnings only in Realm.",row+204,()->toolkit.realmCropIncome,()->toolkit.realmCropIncome=!toolkit.realmCropIncome);
+                label(GoldShardTracker::label,row+238,ToolkitTheme.palette().accent(),1);
+                label(CropHarvestTracker::realmIncomeLabel,row+258,ToolkitTheme.palette().accent(),1);
+                next=row+284;
             }
             button("Compare income: Rate tests",next,()->{toolkit.rateTestXp=false;Minecraft.getInstance().setScreenAndShow(new BoosterStatsScreen(this,true));});
         }
@@ -561,22 +564,10 @@ public final class ToolkitScreen extends Screen {
             slider("Fishing volume",116,fishCfg.volume,3,v->fishCfg.volume=(float)v);
             button("Preview depleted warning",140,fishing::previewWarning);
             link("Oni Rod settings",168,3,"Oni Rod");
-            link("Item prices",192,2,"Item prices");
+            pricesLink(192);
             link("Void Rod settings (Seasonal)",216,3,"Void Rod");
             setting("Earnings window",240,()->fishCfg.earningsWindow==60?"60 seconds":"5 minutes",()->fishCfg.earningsWindow=fishCfg.earningsWindow==60?300:60);
             label(()->fishCfg.hasPrices()?ToolkitMod.fishingLabel():"Set fish prices to estimate earnings.",268,ToolkitTheme.palette().text(),1);
-        }
-        if(topic("Item prices",0)){
-            label("Sell price per item ($ each, accepts K, M or B)",16);
-            priceField("Vote Key price",32,()->toolkit.voteKeyPrice,v->toolkit.voteKeyPrice=v);
-            priceField("Gold shard value ($ each)",56,()->toolkit.goldShardPrice,v->toolkit.goldShardPrice=v);
-            priceField("Money per million crops harvested",80,()->toolkit.realmMoneyPerMillionCrops,v->toolkit.realmMoneyPerMillionCrops=v);
-            priceField("Cod · 60%",104,()->fishCfg.codPrice,v->fishCfg.codPrice=v);
-            priceField("Salmon · 25%",128,()->fishCfg.salmonPrice,v->fishCfg.salmonPrice=v);
-            priceField("Puffer · 13%",152,()->fishCfg.pufferPrice,v->fishCfg.pufferPrice=v);
-            priceField("Tropical · 2%",176,()->fishCfg.tropicalPrice,v->fishCfg.tropicalPrice=v);
-            label(()->"Weighted value / fish: "+BoosterStatsManager.formatMoney(fishCfg.averageFishPrice()),208,ToolkitTheme.palette().accent(),1);
-            label("Unpriced drops contribute $0.",224);
         }
         if(topic("Mining & XP",0)){
             toggle("XP per hour HUD","Appears while you collect XP.",16,()->toolkit.xpEarningsHud,()->toolkit.xpEarningsHud=!toolkit.xpEarningsHud);
@@ -625,7 +616,7 @@ public final class ToolkitScreen extends Screen {
         button("Preview full energy",top+56,()->fishing.previewOniCue(com.fishingpings.FishingSignals.OniCue.FULL));
         top+=56;
         toggle("Fishing earnings",top+34,()->toolkit.fishEarningsHud,()->toolkit.fishEarningsHud=!toolkit.fishEarningsHud);
-        link("Item prices",top+58,2,"Item prices");
+        pricesLink(top+58);
         label("Fishing HUD uses up to 1 hour of Oni rewards.",top+88);
         return top+104;
     }
@@ -865,26 +856,101 @@ public final class ToolkitScreen extends Screen {
         long now=System.currentTimeMillis();var timers=BoosterManager.timers;var clock=timers.clock(type);
         return type.label+": "+(clock.active(now)?"+"+timers.percentage(type)+"% · "+BoosterTimers.formatTime(clock.remaining(now),clock.hasTimer(now)):"Inactive");
     }
-    private void priceField(String name,int top,DoubleSupplier read,DoubleConsumer write){
-        top=settingTop(name,top,20);
+    private void pricesLink(int top){
+        button("Edit prices",top,()->go(PRICES_PAGE));
+    }
+
+    private void prices(){
+        var config=ToolkitConfig.get();
+        var prices=config.prices;
+        int gcTop=settingTop("1 GC in IGM",0,24);
+        if(gcTop>=0)priceField("1 GC in IGM",gcTop,prices::cashPerGc,prices::setCashPerGc,true);
+        label("Amounts accept K, M and B. Enter 0 to clear an item price.",21);
+        priceHeading("Farming & rewards",35);
+        priceRow("Realm crops",PriceSettings.Item.REALM_CROPS,47,()->config.realmMoneyPerMillionCrops,v->config.realmMoneyPerMillionCrops=v);
+        priceRow("Gold shard",PriceSettings.Item.GOLD_SHARD,71,()->config.goldShardPrice,v->config.goldShardPrice=v);
+        priceRow("Vote Key",PriceSettings.Item.VOTE_KEY,95,()->config.voteKeyPrice,v->config.voteKeyPrice=v);
+        priceHeading("Fish · estimated catch mix",117);
+        priceRow("Cod · 60%",PriceSettings.Item.COD,130,()->config.codPrice,v->config.codPrice=v);
+        priceRow("Salmon · 25%",PriceSettings.Item.SALMON,154,()->config.salmonPrice,v->config.salmonPrice=v);
+        priceRow("Pufferfish · 13%",PriceSettings.Item.PUFFERFISH,178,()->config.pufferPrice,v->config.pufferPrice=v);
+        priceRow("Tropical fish · 2%",PriceSettings.Item.TROPICAL_FISH,202,()->config.tropicalPrice,v->config.tropicalPrice=v);
+        label(()->"Weighted value / fish: "+BoosterStatsManager.formatMoney(ToolkitMod.FISHING.settings().averageFishPrice()),
+                226,ToolkitTheme.palette().muted(),1);
+    }
+
+    private void priceHeading(String name,int top){
+        if(searchTopic!=null)return;
+        labels.add(new Label(()->name,top,ToolkitTheme.palette().accent(),1,6));
+    }
+
+    private void priceRow(String name,PriceSettings.Item item,int top,DoubleSupplier read,DoubleConsumer write){
+        top=settingTop(name,top,24);
         if(top<0)return;
+        var prices=ToolkitConfig.get().prices;
+        boolean realm=item==PriceSettings.Item.REALM_CROPS;
+        DoubleSupplier batchFactor=()->realm ? prices.realmBatch()/1_000_000.0 : 1;
+        DoubleSupplier shownPrice=()->read.getAsDouble()*batchFactor.getAsDouble();
+        EditBox field=priceField(name,top,shownPrice,value->write.accept(value/batchFactor.getAsDouble()),false);
+        int right=layout.bodyWidth();
+        priceUnitButton(()->prices.usesGc(item)?"GC":"IGM",name+" currency · click to switch between IGM and GC",
+                top,right-119,36,()->{
+                    write.accept(prices.switchCurrency(item,read.getAsDouble()));
+                    field.setValue(CompactMoney.price(shownPrice.getAsDouble()));
+                });
+        if(realm){
+            priceUnitButton(()->prices.realmBatch()==100_000?"per 100K":"per 1M","Realm crops per price · click to switch between 100K and 1M",
+                    top,right-179,54,()->{
+                        prices.toggleRealmBatch();
+                        field.setValue(CompactMoney.price(shownPrice.getAsDouble()));
+                    });
+        }
+    }
+
+    private void priceUnitButton(Supplier<String> text,String hint,int top,int offset,int width,Runnable change){
+        var control=addRenderableWidget(ToolkitButton.action(text.get(),b->{
+            change.run();
+            b.setMessage(Component.literal(text.get()));
+            ToolkitConfig.get().save();
+        },layout.bodyX()+offset,layout.bodyY(),width,20));
+        control.setTooltip(Tooltip.create(Component.literal(hint)));
+        controls.add(new Control(control,top,20));
+        contentHeight=Math.max(contentHeight,top+20);
+    }
+
+    private EditBox priceField(String name,int top,DoubleSupplier read,DoubleConsumer write,boolean gcRate){
         labels.add(new Label(()->name,top+5,ToolkitTheme.palette().text(),1,6));
-        int maxLength=24;
-        EditBox field=addRenderableWidget(new EditBox(font,layout.bodyX()+layout.bodyWidth()-94,layout.bodyY()+top+5-scroll,88,14,Component.literal(name)){
+        int maxLength=32;
+        EditBox field=addRenderableWidget(new EditBox(font,layout.bodyX()+layout.bodyWidth()-71,layout.bodyY(),65,14,Component.literal(name)){
             @Override public void setFocused(boolean focused){
                 boolean lostFocus=isFocused()&&!focused;
                 super.setFocused(focused);
-                if(lostFocus&&Double.isFinite(com.fishingpings.FishingEarnings.price(getValue()))){
+                if(lostFocus&&Double.isFinite(FishingEarnings.price(getValue()))){
                     String compact=CompactMoney.price(read.getAsDouble());
                     if(compact.length()<=maxLength&&!compact.equals(getValue()))setValue(compact);
                 }
             }
         });
-        field.setBordered(false);field.setTextShadow(false);field.setMaxLength(maxLength);field.setValue(CompactMoney.price(read.getAsDouble()));
+        field.setBordered(false);
+        field.setTextShadow(false);
+        field.setMaxLength(maxLength);
+        field.setValue(CompactMoney.price(read.getAsDouble()));
         field.setTextColor(ToolkitTheme.palette().text());
-        field.setTooltip(Tooltip.create(Component.literal("Enter a dollar amount. K, M and B suffixes are accepted.")));
-        field.setResponder(text->{double value=com.fishingpings.FishingEarnings.price(text);field.setTextColor(Double.isFinite(value)?com.skyblocktoolkit.ToolkitTheme.palette().text():com.skyblocktoolkit.ToolkitTheme.palette().error());if(Double.isFinite(value))write.accept(value);});
-        priceFields.add(field);controls.add(new Control(field,top+5,14));contentHeight=Math.max(contentHeight,top+22);
+        field.setTooltip(Tooltip.create(Component.literal(gcRate
+                ? "IGM for 1 GC · enter a positive amount such as 80M"
+                : name+" · accepts K, M and B")));
+        field.setResponder(input->{
+            // Switching units refreshes the field from the stored amount without rounding it again.
+            boolean unchanged=input.equals(CompactMoney.price(read.getAsDouble()));
+            double value=FishingEarnings.price(input);
+            boolean valid=unchanged||Double.isFinite(value)&&(!gcRate||value>0);
+            field.setTextColor(valid?ToolkitTheme.palette().text():ToolkitTheme.palette().error());
+            if(valid&&!unchanged)write.accept(value);
+        });
+        settingFields.add(field);
+        controls.add(new Control(field,top+4,15));
+        contentHeight=Math.max(contentHeight,top+20);
+        return field;
     }
     private void initLayout(){} // Only the HUD elements and their eye controls live on this canvas.
     private int eyeX(int x,int elementWidth){return x+elementWidth+15<=width?x+elementWidth+5:Math.max(1,x-14);}
@@ -938,7 +1004,6 @@ public final class ToolkitScreen extends Screen {
             g.text(font,clipped,0,0,label.color(),false);g.pose().popMatrix();
         }
         for(var field:settingFields)if(field.visible)ToolkitTheme.rounded(g,field.getX()-6,field.getY()-4,field.getWidth()+12,20,3,field.isFocused()?ToolkitTheme.palette().hover():ToolkitTheme.palette().surface());
-        for(var field:priceFields)if(field.visible)ToolkitTheme.rounded(g,field.getX()-6,field.getY()-4,field.getWidth()+12,20,3,field.isFocused()?ToolkitTheme.palette().hover():ToolkitTheme.palette().surface());
         g.disableScissor();
         if(layout.maxScroll(contentHeight)>0){int track=layout.viewport(),thumb=Math.max(12,track*track/contentHeight),ty=layout.bodyY()+scroll*(track-thumb)/layout.maxScroll(contentHeight);g.fill(x+w-5,ty,x+w-3,ty+thumb,com.skyblocktoolkit.ToolkitTheme.palette().muted());}
         super.extractRenderState(g,mx,my,tick);

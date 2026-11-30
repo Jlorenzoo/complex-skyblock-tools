@@ -22,6 +22,8 @@ public final class ToolkitConfig {
     public boolean cropHarvestHud=true;
     public boolean includeGoldShards=false,includeVoteKeys=false,realmCropIncome=false;
     public double goldShardPrice,voteKeyPrice,realmMoneyPerMillionCrops;
+    public double codPrice,salmonPrice,pufferPrice,tropicalPrice;
+    public final PriceSettings prices = new PriceSettings();
     public int cropHarvestHudX=12,cropHarvestHudY=90;
     public boolean fishEarningsHud=com.moneybooster.ModConfig.getInstance().isAverageEnabled(),rateTestHud=true;
     public boolean clearHarvest=true;
@@ -57,7 +59,7 @@ public final class ToolkitConfig {
             }
         } catch (Throwable ignored) {}
         this.path = p;
-        boolean sharedPricesSaved=false;
+        boolean sharedPricesSaved=false,fishPricesSaved=false;
         if(path!=null&&Files.exists(path))try{
             var j=JsonParser.parseString(Files.readString(path)).getAsJsonObject();
             if(j.has("boosterHud"))boosterHud=j.get("boosterHud").getAsBoolean();
@@ -88,6 +90,9 @@ public final class ToolkitConfig {
             sharedPricesSaved=j.has("voteKeyPrice");
             voteKeyPrice=readPrice(j,"voteKeyPrice");
             realmMoneyPerMillionCrops=readPrice(j,"realmMoneyPerMillionCrops");
+            prices.load(j);
+            fishPricesSaved=j.has("codPrice");
+            readFishPrices(j);
             if(j.has("cropHarvestHud"))cropHarvestHud=j.get("cropHarvestHud").getAsBoolean();
             if(j.has("cropHarvestHudX"))cropHarvestHudX=Math.clamp(j.get("cropHarvestHudX").getAsInt(),0,10000);
             if(j.has("cropHarvestHudY"))cropHarvestHudY=Math.clamp(j.get("cropHarvestHudY").getAsInt(),0,10000);
@@ -129,20 +134,35 @@ public final class ToolkitConfig {
             if(j.has("startupServer")&&!j.get("startupServer").isJsonNull())startupServer=j.get("startupServer").getAsString().trim();
             if(j.has("startupServerPacks"))startupServerPacks=j.get("startupServerPacks").getAsBoolean();
         }catch(Exception e){System.err.println("[SkyblockToolkit] Settings could not be read: "+e.getMessage());}
-        if(path!=null&&!sharedPricesSaved){
+        if(path!=null&&(!sharedPricesSaved||!fishPricesSaved)){
             Path legacy=path.resolveSibling("fishingpings.json");
             if(Files.exists(legacy))try{
                 var prices=JsonParser.parseString(Files.readString(legacy)).getAsJsonObject();
-                if(goldShardPrice==0)goldShardPrice=readPrice(prices,"oniShardPrice");
-                voteKeyPrice=readPrice(prices,"oniVoteKeyPrice");
+                if(!sharedPricesSaved){
+                    if(goldShardPrice==0)goldShardPrice=readPrice(prices,"oniShardPrice");
+                    voteKeyPrice=readPrice(prices,"oniVoteKeyPrice");
+                }
+                if(!fishPricesSaved)readFishPrices(prices);
             }catch(Exception e){System.err.println("[SkyblockToolkit] Legacy item prices could not be read: "+e.getMessage());}
         }
     }
     private static double readPrice(JsonObject json,String key){
-        if(!json.has(key))return 0;
-        double value=json.get(key).getAsDouble();
-        return Double.isFinite(value)&&value>=0&&value<=1e12?value:0;
+        var element=json.get(key);
+        if(element==null||!element.isJsonPrimitive())return 0;
+        try{
+            double value=element.getAsDouble();
+            return Double.isFinite(value)&&value>=0?value:0;
+        }catch(NumberFormatException ignored){return 0;}
     }
+    private void readFishPrices(JsonObject json){
+        codPrice=readPrice(json,"codPrice");
+        salmonPrice=readPrice(json,"salmonPrice");
+        pufferPrice=readPrice(json,"pufferPrice");
+        tropicalPrice=readPrice(json,"tropicalPrice");
+    }
+    public double goldShardIgm(){return prices.inIgm(PriceSettings.Item.GOLD_SHARD,goldShardPrice);}
+    public double voteKeyIgm(){return prices.inIgm(PriceSettings.Item.VOTE_KEY,voteKeyPrice);}
+    public double realmIgmPerMillion(){return prices.inIgm(PriceSettings.Item.REALM_CROPS,realmMoneyPerMillionCrops);}
     public int highlightColor(){int[] colors={0x0078D7,0x89BBA0,0xC0C8D0};return ((int)(highlightOpacity*255)<<24)|colors[highlight];}
     private static double readGain(JsonObject json,String key){
         if(!json.has(key))return 1.9;
@@ -192,6 +212,9 @@ public final class ToolkitConfig {
             j.addProperty("includeGoldShards",includeGoldShards);j.addProperty("includeVoteKeys",includeVoteKeys);j.addProperty("realmCropIncome",realmCropIncome);j.addProperty("goldShardPrice",goldShardPrice);
             j.addProperty("voteKeyPrice",voteKeyPrice);
             j.addProperty("realmMoneyPerMillionCrops",realmMoneyPerMillionCrops);
+            j.addProperty("codPrice",codPrice);j.addProperty("salmonPrice",salmonPrice);
+            j.addProperty("pufferPrice",pufferPrice);j.addProperty("tropicalPrice",tropicalPrice);
+            j.add("priceSettings",prices.toJson());
             j.addProperty("cropHarvestHudX",cropHarvestHudX);
             j.addProperty("cropHarvestHudY",cropHarvestHudY);
             j.addProperty("fishEarningsHud",fishEarningsHud);j.addProperty("rateTestHud",rateTestHud);
