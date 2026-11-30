@@ -35,6 +35,5 @@ public final class GoldShardTracker {
     }}
     public static double value(long count){var c=ToolkitConfig.get();return c.includeGoldShards?count*c.goldShardPrice:0;}
     public static double hourlyCount(long now){return earnings.perHour(now);}
-    public static boolean ready(long now){return earnings.ready(now);}
     public static String label(){return "Gold shards: "+earnings.total()+" · "+CropHarvestTracker.format(earnings.perHour(System.currentTimeMillis()))+"/h";}
 }

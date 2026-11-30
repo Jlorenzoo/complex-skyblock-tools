@@ -18,7 +18,7 @@ public final class GoldShardEarnings {
     }
     private final ArrayDeque<Receipt> chats=new ArrayDeque<>(), inventory=new ArrayDeque<>();
     private final List<Gain> gains=new ArrayList<>();
-    private final RollingEarnings rolling=new RollingEarnings();
+    private final RollingEarnings rolling=new RollingEarnings(60_000, 0);
     private long baseline=-1, total;
     public static long parseReward(String text) {
         if(text==null)return 0;
@@ -26,7 +26,11 @@ public final class GoldShardEarnings {
         if(!m.matches())return 0;
         try{return Long.parseLong(m.group(1).replace(",",""));}catch(NumberFormatException e){return 0;}
     }
-    public void reset(long now){chats.clear();inventory.clear();gains.clear();rolling.reset(now);baseline=-1;total=0;}
+    public void reset(long now){
+        chats.clear();inventory.clear();gains.clear();
+        rolling.reset(now-1); // A point receipt occupies the millisecond ending at its timestamp.
+        baseline=-1;total=0;
+    }
     private void credit(long count,long at,int id){if(count>0){total+=count;rolling.add(count,at-1,at);gains.add(new Gain(count,at,id));}}
     public void chat(long count,long now,int id){
         if(count<=0)return;
@@ -60,5 +64,4 @@ public final class GoldShardEarnings {
     public List<Gain> drain(){var result=List.copyOf(gains);gains.clear();return result;}
     public long total(){return total;}
     public double perHour(long now){return rolling.perHourWindow(now);}
-    public boolean ready(long now){return rolling.ready(now);}
 }

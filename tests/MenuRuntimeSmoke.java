@@ -385,7 +385,15 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         config.realmMoneyPerMillionCrops = 500_000;
         var money = ModConfig.getInstance();
         if (!money.includesBoostersInAverage()) money.toggleAverageBoosters();
+        var shardField = GoldShardTracker.class.getDeclaredField("earnings");
+        shardField.setAccessible(true);
+        var shards = (GoldShardEarnings) shardField.get(null);
+        shards.reset(now);
         BoosterStatsManager.checkScoreboardLine("Balance: $2.34B");
+        shards.chat(1, now, -1);
+        check(BoosterStatsManager.averageLabel().equals("Earning: ~$7.5M/h"), "The HUD shows the first confirmed shard immediately");
+        shards.chat(1, now, -1);
+        check(BoosterStatsManager.averageLabel().equals("Earning: ~$15M/h"), "The HUD jumps to the new rolling rate with the next shard");
         BoosterManager.onChatMessage("⚡ You will now receive +50% Shop Money.");
         BoosterManager.onChatMessage("⚡ Your Booster will end in: 5 minutes.");
         var settled = BoosterStatsManager.class.getDeclaredMethod("onSettled", MoneyLedger.Receipt.class);
@@ -394,11 +402,6 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         settled.invoke(null, new MoneyLedger.Receipt(100_000, 0, -1, -1, now-10000, now, true));
         BoosterStatsManager.tick();
 
-        var shardField = GoldShardTracker.class.getDeclaredField("earnings");
-        shardField.setAccessible(true);
-        var shards = (GoldShardEarnings) shardField.get(null);
-        shards.reset(now - 20000);
-        shards.chat(2, now - 10000, -1);
         var keyField = VoteKeyTracker.class.getDeclaredField("earnings");
         keyField.setAccessible(true);
         var keys = (RollingEarnings) keyField.get(null);

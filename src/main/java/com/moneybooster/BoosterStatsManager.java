@@ -24,8 +24,7 @@ public class BoosterStatsManager {
     private static double averageRate, baseAverageRate;
     private static final SmoothedRate cashDisplay = new SmoothedRate(SmoothedRate.RESPONSIVE_TAU_MS);
     private static final SmoothedRate baseDisplay = new SmoothedRate(SmoothedRate.RESPONSIVE_TAU_MS);
-    private static final SmoothedRate shardDisplay = new SmoothedRate();
-    public static void resetAverage() { baseAverage.reset(System.currentTimeMillis()); earningsActivity.reset();averageUpdated=0;averageRate=baseAverageRate=0;cashDisplay.reset();baseDisplay.reset();shardDisplay.reset(); }
+    public static void resetAverage() { baseAverage.reset(System.currentTimeMillis()); earningsActivity.reset();averageUpdated=0;averageRate=baseAverageRate=0;cashDisplay.reset();baseDisplay.reset(); }
     public static boolean isCashReady() {
         return isCashReady(System.currentTimeMillis());
     }
@@ -39,17 +38,17 @@ public class BoosterStatsManager {
         return ToolkitConfig.get().includeVoteKeys ? VoteKeyTracker.hourlyValue(now) : 0;
     }
 
-    record CropIncome(boolean rounded, boolean cashReady, boolean boosted, boolean shardsReady,
+    record CropIncome(boolean rounded, boolean cashReady, boolean boosted,
                       double cash, double baseCash, double shards, double keys, double realmCrops) {
         double total() {
             return cash + shards + keys + realmCrops;
         }
 
         String label() {
-            if (!cashReady && !shardsReady && keys <= 0 && realmCrops <= 0) {
+            if (!cashReady && shards <= 0 && keys <= 0 && realmCrops <= 0) {
                 return "Earning: " + (rounded ? "waiting" : "--/h");
             }
-            boolean estimate = rounded || boosted || shardsReady || keys > 0 || realmCrops > 0;
+            boolean estimate = rounded || boosted || shards > 0 || keys > 0 || realmCrops > 0;
             return "Earning: " + (estimate ? "~" : "") + formatMoney(total()) + "/h";
         }
     }
@@ -59,16 +58,11 @@ public class BoosterStatsManager {
         boolean rounded = isBalanceRounded();
         boolean cashReady = isCashReady(now);
         boolean boosted = ModConfig.getInstance().includesBoostersInAverage();
-        boolean shardsReady = config.includeGoldShards && config.goldShardPrice > 0 && GoldShardTracker.ready(now);
-        double shards = 0;
-        if (shardsReady) {
-            shards = shardDisplay.update(GoldShardTracker.hourlyCount(now), now) * config.goldShardPrice;
-        } else {
-            shardDisplay.reset();
-        }
+        double shards = config.includeGoldShards && config.goldShardPrice > 0
+                ? GoldShardTracker.hourlyCount(now) * config.goldShardPrice : 0;
         double baseCash = cashReady ? baseAverageRate : 0;
         double cash = cashReady && boosted ? averageRate : baseCash;
-        return new CropIncome(rounded, cashReady, boosted, shardsReady, cash, baseCash, shards,
+        return new CropIncome(rounded, cashReady, boosted, cash, baseCash, shards,
                 voteKeyHourlyValue(now), CropHarvestTracker.realmCropHourlyValue(now));
     }
 
