@@ -94,7 +94,7 @@ appears while recognized Vote Key rewards contribute value to the displayed rate
 Enable Vote Keys in Farming → Gold shards &
 income and set their value in Skills → Item prices. The Vote Key estimate uses
 personal Cursed Spirits reward messages. Before a measurable rounded balance
-gain, the HUD shows `waiting` or marks cash as unavailable alongside item value. Changing the balance's displayed
+gain, the HUD shows `waiting` or displays a crossed wheat icon when crop money is not registered alongside item value. Changing the balance's displayed
 precision establishes a fresh baseline. Hidden digits cannot be reconstructed;
 short tests and booster-boundary estimates remain limited by the printed balance
 resolution. Longer samples covering several balance changes are more useful.

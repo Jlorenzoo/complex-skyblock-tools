@@ -156,7 +156,13 @@ public class BoosterHudOverlay implements HudElement {
     private static final Identifier SHARD_ICON = Identifier.withDefaultNamespace("textures/item/gold_nugget.png");
     private static final Identifier KEY_ICON = Identifier.withDefaultNamespace("textures/block/tripwire_hook.png");
     private static final Identifier HOE_ICON = Identifier.withDefaultNamespace("textures/item/golden_hoe.png");
+    private static final Identifier WHEAT_ICON = Identifier.withDefaultNamespace("textures/item/wheat.png");
     private static final int EARNINGS_ICON_STEP = 10;
+
+    public static boolean isCropMoneyRegistered() {
+        return BoosterStatsManager.isCashReady()
+                || (ToolkitConfig.get().realmCropIncome && com.skyblocktoolkit.CropHarvestTracker.realmCropHourlyValue() > 0);
+    }
 
     private static boolean showVoteKeyIcon() {
         return BoosterStatsManager.voteKeyHourlyValue(System.currentTimeMillis()) > 0;
@@ -164,7 +170,9 @@ public class BoosterHudOverlay implements HudElement {
 
     public static int averageWidth(Minecraft mc, String label) {
         var config = ToolkitConfig.get();
-        return mc.font.width(label) + (config.includeGoldShards ? EARNINGS_ICON_STEP : 0)
+        return mc.font.width(label)
+                + (!isCropMoneyRegistered() ? EARNINGS_ICON_STEP : 0)
+                + (config.includeGoldShards ? EARNINGS_ICON_STEP : 0)
                 + (showVoteKeyIcon() ? EARNINGS_ICON_STEP : 0)
                 + (config.realmCropIncome ? EARNINGS_ICON_STEP : 0);
     }
@@ -193,6 +201,10 @@ public class BoosterHudOverlay implements HudElement {
         g.text(mc.font, label, x, y, 0xFFFFFFFF, true);
         var config = ToolkitConfig.get();
         int iconX = x + mc.font.width(label) + 2;
+        if (!isCropMoneyRegistered()) {
+            renderUnregisteredCropIcon(g, iconX, y);
+            iconX += EARNINGS_ICON_STEP;
+        }
         if (config.includeGoldShards) {
             renderEarningsIcon(g, SHARD_ICON, iconX, y);
             iconX += EARNINGS_ICON_STEP;
@@ -202,6 +214,15 @@ public class BoosterHudOverlay implements HudElement {
             iconX += EARNINGS_ICON_STEP;
         }
         if (config.realmCropIncome) renderEarningsIcon(g, HOE_ICON, iconX, y);
+    }
+
+    private static void renderUnregisteredCropIcon(GuiGraphicsExtractor g, int x, int y) {
+        renderEarningsIcon(g, WHEAT_ICON, x, y);
+        int red = 0xFFE5254A;
+        for (int i = 1; i <= 6; i++) {
+            g.fill(x + i, y + i, x + i + 1, y + i + 1, red);
+            g.fill(x + 7 - i, y + i, x + 8 - i, y + i + 1, red);
+        }
     }
 
     private static void renderEarningsIcon(GuiGraphicsExtractor g, Identifier texture, int x, int y) {

@@ -364,7 +364,8 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 var earnings=(GoldShardEarnings)field.get(null);earnings.reset(now-20000);
                 earnings.chat(1,now-10000,-1);
                 check(BoosterStatsManager.averageLabel().startsWith("Earning: ~$7.5M/h")
-                        &&BoosterStatsManager.averageLabel().contains("cash --"),
+                        && !BoosterStatsManager.averageLabel().contains("cash --")
+                        && !BoosterHudOverlay.isCropMoneyRegistered(),
                         "Shard value cannot make unmeasured cash appear ready");
                 var keysField=VoteKeyTracker.class.getDeclaredField("earnings");keysField.setAccessible(true);
                 var keys=(RollingEarnings)keysField.get(null);keys.reset(now-10000);
@@ -376,7 +377,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 keys.add(2,now-65001,now-65000);
                 String label=BoosterStatsManager.averageLabel();
                 int widthWithoutKey=BoosterHudOverlay.averageWidth(mc,label)-mc.font.width(label);
-                check(widthWithoutKey==10,"Expired keys leave room only for the shard icon");
+                check(widthWithoutKey==20,"Expired keys leave room for unregistered crop and shard icons");
                 keys.add(2,now-5001,now-5000);
                 cfg.voteKeyPrice=0;
                 check(BoosterHudOverlay.averageWidth(mc,label)-mc.font.width(label)==widthWithoutKey,
@@ -388,7 +389,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         "Contributing keys reserve icon space");
             }else{
                 String label=BoosterStatsManager.averageLabel();
-                check(BoosterHudOverlay.averageWidth(mc,label)==mc.font.width(label),
+                check(BoosterHudOverlay.averageWidth(mc,label)==mc.font.width(label)+(BoosterHudOverlay.isCropMoneyRegistered()?0:10),
                         "Enabled keys with no recognized rewards leave no icon space");
             }
             mc.getWindow().setWindowed(compact?1000:1280,800);mc.options.guiScale().set(compact?3:2);mc.resizeGui();

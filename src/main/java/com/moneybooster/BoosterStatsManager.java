@@ -22,6 +22,14 @@ public class BoosterStatsManager {
     private static final SmoothedRate baseDisplay = new SmoothedRate(SmoothedRate.RESPONSIVE_TAU_MS);
     private static final SmoothedRate shardDisplay = new SmoothedRate();
     public static void resetAverage() { baseAverage.reset(System.currentTimeMillis()); earningsActivity.reset();averageUpdated=0;averageRate=baseAverageRate=0;cashDisplay.reset();baseDisplay.reset();shardDisplay.reset(); }
+    public static boolean isCashReady() {
+        return isCashReady(System.currentTimeMillis());
+    }
+
+    public static boolean isCashReady(long now) {
+        boolean rounded = isBalanceRounded();
+        return rounded ? baseAverage.estimatedReady(now) : baseAverage.ready(now);
+    }
 
     static double voteKeyHourlyValue(long now) {
         return com.skyblocktoolkit.ToolkitConfig.get().includeVoteKeys
@@ -32,7 +40,7 @@ public class BoosterStatsManager {
         var config = com.skyblocktoolkit.ToolkitConfig.get();
         long now = System.currentTimeMillis();
         boolean rounded = isBalanceRounded();
-        boolean cashReady = rounded ? baseAverage.estimatedReady(now) : baseAverage.ready(now);
+        boolean cashReady = isCashReady(now);
         boolean boosted = ModConfig.getInstance().includesBoostersInAverage();
         boolean shardsReady = config.includeGoldShards && com.skyblocktoolkit.GoldShardTracker.ready();
         double keyRate = voteKeyHourlyValue(now);
@@ -47,7 +55,7 @@ public class BoosterStatsManager {
         rate += keyRate;
         if (realmCropReady) rate += realmCropRate;
         String estimate = rounded || boosted || shardsReady || keysReady || realmCropReady ? "~" : "";
-        return "Earning: " + estimate + formatMoney(rate) + "/h" + (cashReady ? "" : " (cash --)");
+        return "Earning: " + estimate + formatMoney(rate) + "/h";
     }
     private static double lastKnownBalance = -1;
     private static double balanceResolution = 0.01;
