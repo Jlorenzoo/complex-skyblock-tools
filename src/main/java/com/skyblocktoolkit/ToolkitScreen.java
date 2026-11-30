@@ -623,6 +623,22 @@ public final class ToolkitScreen extends Screen {
         }
         addHaulAmount(top+4,value.partial()?"Total (partial)":"Total",CompactMoney.display(value.igm())+" IGM",ItemStack.EMPTY,true,0);
         top+=23;
+        if(total.fish()>0){
+            var players=total.playerShops(config);
+            double boosted=CurrentHaul.boostedSell(value);
+            double cost=CurrentHaul.boosterCost(config);
+            double net=CurrentHaul.boosterNet(value,players,config);
+            addHaulAmount(top,"335% /sell",CompactMoney.display(boosted)+" IGM",ItemStack.EMPTY,true,0);
+            top+=19;
+            addHaulAmount(top,players.partial()?"Player shops (partial)":"Player shops (no Artisan)",CompactMoney.display(players.igm())+" IGM",ItemStack.EMPTY,true,0);
+            top+=19;
+            label("Sell booster: "+CompactMoney.display(cost)+" IGM (15 GC) · 335% minus booster minus player shops: "
+                    +(net>=0?"+":"")+CompactMoney.display(net)+" IGM",top);
+            top+=12;
+            label(net>=0?"Booster beats player shops — buy the 200% sell booster for this haul."
+                    :"Player shops beat boosted /sell — skip the booster for this haul.",top);
+            top+=14;
+        }
         int entries=haul.entries().size();
         label(entries+" saved "+(entries==1?"scan":"scans")+" · /sell prices",top);
         top+=12;

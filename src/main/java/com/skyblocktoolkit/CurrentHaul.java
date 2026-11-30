@@ -128,6 +128,45 @@ final class CurrentHaul {
             }
             return new Value(igm, unpriced, unknownBoxes);
         }
+
+        /** Selling to players pays no Artisan bonus: every fish counts at its plain price. */
+        Value playerShops(ToolkitConfig config) {
+            double igm = 0;
+            long unpriced = 0;
+            for (var fish : Fish.values()) {
+                double unit = playerUnitPrice(fish, config);
+                if (unit == 0) { unpriced += count(fish) + artisanCount(fish); continue; }
+                igm += (count(fish) + artisanCount(fish)) * unit;
+            }
+            return new Value(igm, unpriced, unknownBoxes);
+        }
+
+        private long artisanCount(Fish fish) {
+            return artisan.stream().filter(a -> a.variant.fish() == fish).mapToLong(ArtisanCount::count).sum();
+        }
+
+        private static double playerUnitPrice(Fish fish, ToolkitConfig config) {
+            // ponytail: cooked fish have no /pw quote; fall back to their /sell base (no Artisan).
+            return switch (fish) {
+                case COD -> config.playerFishIgm(fish.priceKey, config.codPrice);
+                case SALMON -> config.playerFishIgm(fish.priceKey, config.salmonPrice);
+                case PUFFERFISH -> config.playerFishIgm(fish.priceKey, config.pufferPrice);
+                case TROPICAL_FISH -> config.playerFishIgm(fish.priceKey, config.tropicalPrice);
+                case COOKED_COD, COOKED_SALMON -> config.shopFishPrice(fish.priceKey);
+            };
+        }
+    }
+
+    /** 100% base + 200% money + 20% pharaoh + 15% island mission = 335% of normal value. */
+    static final double BOOSTED_TOTAL = 3.35;
+    /** Sell booster cost in GC; converted with the configured 1 GC in IGM rate. */
+    static final double SELL_BOOSTER_GC = 15;
+
+    static double boostedSell(Value sell) { return sell.igm() * BOOSTED_TOTAL; }
+    static double boosterCost(ToolkitConfig config) { return SELL_BOOSTER_GC * config.prices.cashPerGc(); }
+    /** Net gain of boosted /sell over player shops after paying for the booster. */
+    static double boosterNet(Value sell, Value players, ToolkitConfig config) {
+        return boostedSell(sell) - boosterCost(config) - players.igm();
     }
 
     record FishLine(Fish fish, String label, long count, double unitPrice, int color) {

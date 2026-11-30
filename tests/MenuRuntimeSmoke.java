@@ -98,6 +98,18 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 var value = expected.value(ToolkitConfig.get());
                 check(value.igm() == 1_186_800 && value.unpricedFish() == 2 && value.partial(),
                         "Current Haul applies Artisan grades to /sell prices while fishing uses /pw");
+                var playerShops = expected.playerShops(ToolkitConfig.get());
+                check(playerShops.igm() == 1_873_000 && playerShops.unpricedFish() == 0,
+                        "Player shops ignore Artisan bonuses and use /pw prices");
+                ToolkitConfig.get().fishSaleSource = ToolkitConfig.FishSaleSource.SERVER_SHOP;
+                check(expected.playerShops(ToolkitConfig.get()).igm() == 1_873_000,
+                        "Player shops keep /pw prices when fishing estimates use /sell");
+                ToolkitConfig.get().fishSaleSource = ToolkitConfig.FishSaleSource.PLAYER_WARP;
+                check(Math.abs(CurrentHaul.boostedSell(value) - 3_975_780) < 0.001
+                        && CurrentHaul.BOOSTED_TOTAL == 3.35,
+                        "335% total is 100 plus 200 money plus 20 pharaoh plus 15 island");
+                check(CurrentHaul.boosterNet(value, playerShops, ToolkitConfig.get()) < 0,
+                        "The 15 GC booster does not pay for itself on a small haul");
                 var reopened = new CurrentHaul(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("complexify-haul.json"));
                 check(reopened.entries().equals(haul.entries()), "Saved scans survive reopening the local store");
                 if (sample == 0) {
