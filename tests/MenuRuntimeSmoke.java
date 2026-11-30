@@ -27,6 +27,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemLore;
+import net.minecraft.world.item.component.ItemContainerContents;
 import com.moneybooster.*;
 import java.nio.file.*;
 import org.lwjgl.glfw.GLFW;
@@ -42,6 +43,151 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
     private static final String LAST_LORE = "❖ Ascended by JLORENZOO \uE123";
     private static final String FORMATTED_NAME = "&f✥ Void &5Hoe ✥";
     private static final String FORMATTED_LORE = "&c✦ &#54ACD2&lGreedy &nGreens &r&#54ACD2XVI";
+
+    private void haulPreview(Minecraft mc, int step) throws Exception {
+        var haul = CurrentHaul.get();
+        int sample = step / 6;
+        boolean compact = sample >= 2;
+        String suffix = (sample % 2 == 0 ? "dark" : "light") + (compact ? "-compact" : "");
+        var key = new KeyEvent(GLFW.GLFW_KEY_GRAVE_ACCENT, 0, 0);
+        switch (step % 6) {
+            case 0 -> {
+                haul.reset();
+                var config = ToolkitConfig.get();
+                config.lightMode = sample % 2 == 1;
+                config.liveFishPrices = false;
+                for (var fish : new PriceSettings.Item[]{PriceSettings.Item.COD, PriceSettings.Item.SALMON,
+                        PriceSettings.Item.PUFFERFISH, PriceSettings.Item.TROPICAL_FISH}) {
+                    if (config.prices.usesGc(fish)) config.prices.switchCurrency(fish, 1);
+                }
+                config.codPrice = 1000;
+                config.salmonPrice = 2000;
+                config.pufferPrice = 3000;
+                config.tropicalPrice = 0;
+                mc.getWindow().setWindowed(compact ? 1000 : 1280, compact ? 720 : 800);
+                mc.options.guiScale().set(compact ? 3 : 2);
+                mc.resizeGui();
+                mc.setScreenAndShow(new HaulPreview(compact, 10));
+            }
+            case 1 -> {
+                var chest = ((HaulPreview) mc.gui.screen()).chest;
+                var click = chest.haulClick();
+                var clicks = ScreenMouseEvents.allowMouseClick(chest).invoker();
+                check(clicks.allowMouseClick(chest, click), "The chest action is hidden until the details key is held");
+                check(!ScreenKeyboardEvents.allowKeyPress(chest).invoker().allowKeyPress(chest, key), "Details key is handled in the open chest");
+                chest.getMenu().setCarried(new ItemStack(Items.COD));
+                check(clicks.allowMouseClick(chest, click) && haul.entries().isEmpty(), "No haul action while carrying items");
+                chest.getMenu().setCarried(ItemStack.EMPTY);
+            }
+            case 2 -> {
+                var chest = ((HaulPreview) mc.gui.screen()).chest;
+                capture(mc, "haul-chest-" + suffix);
+                var click = chest.haulClick();
+                var clicks = ScreenMouseEvents.allowMouseClick(chest).invoker();
+                check(!clicks.allowMouseClick(chest, click), "The Add to Haul action consumes the vanilla click");
+                check(!ScreenKeyboardEvents.allowKeyRelease(chest).invoker().allowKeyRelease(chest, key), "Release hides the haul action");
+                check(!ScreenMouseEvents.allowMouseRelease(chest).invoker().allowMouseRelease(chest, click), "The release stays captured after the key is released");
+                ScreenKeyboardEvents.allowKeyPress(chest).invoker().allowKeyPress(chest, key);
+                check(!clicks.allowMouseClick(chest, click) && haul.entries().size() == 1, "Repeated clicks leave one scan");
+                check(chest.getMenu().getSlot(0).getItem().getCount() == 10, "The scan leaves the chest unchanged");
+                var expected = new CurrentHaul.Contents(13, 8, 4, 2, 1);
+                check(haul.totals().equals(expected), "Counts loose fish and the full mixed shulker, excludes inventory and tracks unavailable boxes");
+                var value = expected.value(CurrentHaul.Prices.current(ToolkitConfig.get()));
+                check(value.igm() == 41_000 && value.unpricedFish() == 2 && value.partial(), "Prices actual species counts and reports missing values");
+                var reopened = new CurrentHaul(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("complexify-haul.json"));
+                check(reopened.entries().equals(haul.entries()), "Saved scans survive reopening the local store");
+                mc.setScreenAndShow(new ToolkitScreen(null, 2));
+                pressTopic(mc, "Current Haul");
+            }
+            case 3 -> {
+                assertControls(mc);
+                capture(mc, "haul-summary-" + suffix);
+                scrollHaul(mc, -100);
+            }
+            case 4 -> {
+                assertControls(mc);
+                capture(mc, "haul-list-" + suffix);
+                press(mc, "Update");
+                check(haul.pendingId() == 1, "Update selects the saved listing");
+                var preview = new HaulPreview(compact, 20);
+                mc.setScreenAndShow(preview);
+                var chest = preview.chest;
+                ScreenKeyboardEvents.allowKeyPress(chest).invoker().allowKeyPress(chest, key);
+                check(!ScreenMouseEvents.allowMouseClick(chest).invoker().allowMouseClick(chest, chest.haulClick()), "Update consumes the chest click");
+                check(haul.entries().size() == 1 && haul.pendingId() == 0 && haul.totals().cod() == 23, "Rescanning replaces the selected entry");
+                check(haul.capture("Second chest", new CurrentHaul.Contents(2, 0, 0, 0, 0))
+                        && haul.totals().cod() == 25, "Multiple captures produce a combined total");
+                mc.setScreenAndShow(new ToolkitScreen(null, 2));
+                pressTopic(mc, "Current Haul");
+                scrollHaul(mc, -100);
+            }
+            case 5 -> {
+                press(mc, "Remove");
+                check(haul.entries().size() == 1, "Remove deletes one listing");
+                scrollHaul(mc, 100);
+                scrollHaul(mc, -3);
+                press(mc, "Reset haul");
+                press(mc, "Cancel");
+                check(haul.entries().size() == 1, "Cancel keeps the current haul");
+                press(mc, "Reset haul");
+                press(mc, "Confirm reset");
+                check(haul.entries().isEmpty(), "Reset clears the current haul after confirmation");
+            }
+            default -> throw new AssertionError(step);
+        }
+    }
+
+    private static void scrollHaul(Minecraft mc, int steps) {
+        var screen = mc.gui.screen();
+        var layout = ToolkitLayout.hub(screen.width, screen.height);
+        screen.mouseScrolled(layout.bodyX() + 12, layout.footerY() - 4, 0, steps);
+    }
+
+    private static final class HaulPreview extends Screen {
+        private final HaulChest chest;
+
+        HaulPreview(boolean large, int looseCod) {
+            super(Component.literal("Current Haul fixture"));
+            chest = new HaulChest(large, looseCod);
+        }
+
+        // Render the real container without its player-dependent tick in this offline fixture.
+        @Override protected void init() { chest.init(width, height); }
+
+        @Override public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float tick) {
+            chest.extractBackground(g, mouseX, mouseY, tick);
+            chest.extractRenderState(g, mouseX, mouseY, tick);
+        }
+    }
+
+    private static final class HaulChest extends ContainerScreen {
+        HaulChest(boolean large, int looseCod) {
+            this(new Inventory(null, null) {
+                @Override public Component getDisplayName() { return Component.translatable("container.inventory"); }
+            }, large, looseCod);
+        }
+
+        private HaulChest(Inventory inventory, boolean large, int looseCod) {
+            super(large ? ChestMenu.sixRows(1, inventory) : ChestMenu.threeRows(1, inventory), inventory,
+                    Component.literal(large ? "Large Fishing Chest" : "Fishing Chest"));
+            getMenu().getSlot(0).set(new ItemStack(Items.COD, looseCod));
+            var box = new ItemStack(Items.BLUE_SHULKER_BOX);
+            box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(java.util.List.of(
+                    new ItemStack(Items.COD, 3), new ItemStack(Items.SALMON, 8), new ItemStack(Items.STICK),
+                    new ItemStack(Items.SAND), new ItemStack(Items.PUFFERFISH, 4), new ItemStack(Items.TROPICAL_FISH, 2))));
+            getMenu().getSlot(1).set(box);
+            getMenu().getSlot(2).set(new ItemStack(Items.SHULKER_BOX));
+            getMenu().getSlot(getMenu().getRowCount() * 9).set(new ItemStack(Items.SALMON, 64));
+        }
+
+        MouseButtonEvent haulClick() {
+            int below = topPos + imageHeight + 4;
+            int above = topPos - 22;
+            int x = (below + 18 <= height || above >= 0) ? width / 2 : leftPos + imageWidth + 20;
+            int y = below + 18 <= height ? below + 9 : above >= 0 ? above + 9 : topPos + imageHeight / 2;
+            return new MouseButtonEvent(x, y, new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_LEFT, 0));
+        }
+    }
 
     private void extendedTooltipPreview(Minecraft mc, int step) throws Exception {
         int sample = step / 6;
@@ -688,6 +834,15 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             try{
                 if(mc.gui.overlay()!=null||++ticks<100)return;
                 if(ticks%Integer.getInteger("toolkit.menuTickInterval",20)!=0)return;
+                if(Boolean.getBoolean("toolkit.haulPreviewOnly")) {
+                    mc.setWindowActive(true);
+                    if(stage < 24) haulPreview(mc, stage++);
+                    else if(Files.exists(output.resolve("screenshots/haul-list-light-compact.png"))) {
+                        Files.writeString(output.resolve("PASS.txt"), "PASS: real chest input, mixed shulkers, private persistence, current prices, update, combined totals, removal, confirmation and four layouts\n");
+                        System.exit(0);
+                    }
+                    return;
+                }
                 if(Boolean.getBoolean("toolkit.extendedTooltipPreviewOnly")) {
                     if(stage < 24) extendedTooltipPreview(mc, stage++);
                     else if(Files.exists(output.resolve("screenshots/extended-tooltip-light-compact.png"))) {

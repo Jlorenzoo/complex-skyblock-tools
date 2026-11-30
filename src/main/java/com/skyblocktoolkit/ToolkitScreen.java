@@ -32,6 +32,7 @@ public final class ToolkitScreen extends Screen {
     private double grabX,grabY;
     private int bindingTarget; // 0=none, 1=menu, 2=blackout, 3=sellall, 4=fullbright, 5=earnings details
     private boolean fishEarnings;
+    private boolean confirmingHaulReset;
     private boolean openingPrices;
     private String statsProfileId,statsSessionId;
     private int statsSessionScroll;
@@ -49,7 +50,7 @@ public final class ToolkitScreen extends Screen {
     private record Topic(String title,String summary){}
     private List<Topic> topics(){return switch(page){
         case 1->List.of(new Topic("Booster timers","Money & XP timers, activation and ending alerts"),new Topic("Coconut alerts","Sound, banners and minimum boost"),new Topic("Earnings & statistics","History, rate tests and crop averages"));
-        case 2->List.of(new Topic("Farming","Crop visibility, earnings and gold shards"),new Topic("Fishing","Bite volume, depleted areas and earnings window"),new Topic("Mining & XP","XP per hour and booster accounting"));
+        case 2->List.of(new Topic("Farming","Crop visibility, earnings and gold shards"),new Topic("Fishing","Bite volume, depleted areas and earnings window"),new Topic("Mining & XP","XP per hour and booster accounting"),new Topic("Current Haul","Saved chests and the estimated value of their fish"));
         case 3->SeasonalRegistry.ITEMS.stream().map(item->new Topic(item.name(),item.subtitle())).toList();
         case 4->List.of(new Topic("Active HUD elements","Choose which displays appear in-game"),new Topic("Layout & positioning","Move displays or restore their positions"),new Topic("Treasure chests","Discovery details, estimates and appearance"),new Topic("Voice & music","See your microphone and music broadcast state"));
         case 6->List.of(new Topic("Keyboard shortcuts","Menu, sell all, blackout and fullbright keys"),new Topic("Startup","Auto-join and server resource packs"),new Topic("Chat selection & copy","Text selection and chat appearance"),new Topic("Auction notifications","Sale sounds, volume and previews"),new Topic("Sound Library","Choose and preview every Toolkit alert"),new Topic("Display & visuals","Fullbright and lighting"),new Topic("Blackout (AFK)","Screen dimming and wake controls"));
@@ -76,10 +77,12 @@ public final class ToolkitScreen extends Screen {
         }
     }
     private void openTopic(String title){
+        confirmingHaulReset=false;
         selectedTopics.put(page,title);scroll=0;bindingTarget=0;clearBody();buildBody();
         if(!controls.isEmpty())setFocused(controls.getFirst().widget());
     }
     private void backToTopics(){
+        confirmingHaulReset=false;
         String previous=selectedTopics.remove(page);scroll=0;bindingTarget=0;clearBody();buildBody();
         for(var row:controls)if(row.widget().getMessage().getString().equals(previous)){
             scroll=row.top();updateControls();setFocused(row.widget());break;
@@ -190,7 +193,7 @@ public final class ToolkitScreen extends Screen {
         if(next==5)layoutReturnPage=page==5?1:page;
         page=next==0?1:next;
         openingPrices=page==PRICES_PAGE;
-        scroll=0;dragging=0;bindingTarget=0;fishEarnings=false;query="";
+        scroll=0;dragging=0;bindingTarget=0;fishEarnings=false;confirmingHaulReset=false;query="";
         rebuildWidgets();
     }
     private void initSearch(){
@@ -593,7 +596,64 @@ public final class ToolkitScreen extends Screen {
             label(XpTracker::averageLabel,76,ToolkitTheme.palette().xpText(),1);
             button("Measure XP: Rate tests",108,()->{toolkit.rateTestXp=true;Minecraft.getInstance().setScreenAndShow(new BoosterStatsScreen(this,true));});
         }
+        if(topic("Current Haul",0))haul();
     }
+
+    private void haul(){
+        if(searchTopic!=null){
+            button("Open Current Haul",16,()->{go(2);openTopic("Current Haul");});
+            return;
+        }
+        var haul=CurrentHaul.get();
+        var total=haul.totals();
+        var colors=ToolkitTheme.palette();
+        label(()->total.value(CurrentHaul.Prices.current(ToolkitConfig.get())).display(),16,colors.text(),1.15f);
+        int entries=haul.entries().size();
+        label(entries+" saved "+(entries==1?"scan":"scans")+" · "+total.fish()+" fish",29);
+        label("Cod "+total.cod()+"  ·  Salmon "+total.salmon()+"  ·  Puffer "+total.pufferfish()+"  ·  Tropical "+total.tropicalFish(),40);
+        label(()->{
+            var value=total.value(CurrentHaul.Prices.current(ToolkitConfig.get()));
+            var missing=new ArrayList<String>(2);
+            if(value.unpricedFish()>0)missing.add(value.unpricedFish()+" unpriced fish");
+            if(value.unknownBoxes()>0)missing.add(value.unknownBoxes()+" shulker"+(value.unknownBoxes()==1?"":"s")+" without data");
+            return String.join(" · ",missing);
+        },51,colors.muted(),1);
+        int top=66;
+        if(!haul.error().isEmpty()){
+            label(haul::error,top,colors.error(),1);
+            top+=14;
+        }
+        if(haul.pendingId()!=0){
+            label("Open the chest and hold the details key to update #"+haul.pendingId()+".",top);
+            button("Cancel update",top+14,()->{haul.armUpdate(0);refreshHaul();});
+            top+=40;
+        }else{
+            var key=ToolkitMod.earningsDetailsKey;
+            label(key.isUnbound()?"Set the earnings details key in Keyboard shortcuts."
+                    :"Hold "+key.getTranslatedKeyMessage().getString()+" in an open chest to add it.",top);
+            top+=17;
+        }
+        if(confirmingHaulReset){
+            pair(()->"Confirm reset",()->{haul.reset();confirmingHaulReset=false;scroll=0;refreshHaul();},
+                    ()->"Cancel",()->{confirmingHaulReset=false;refreshHaul();},top);
+        }else if(entries>0){
+            pair(()->"Edit prices",()->go(PRICES_PAGE),()->"Reset haul",()->{confirmingHaulReset=true;refreshHaul();},top);
+        }else pricesLink(top);
+        top+=30;
+        for(var entry:haul.entries().reversed()){
+            label(entry::name,top,colors.text(),1);
+            label(()->entry.time()+" · "+entry.contents().fish()+" fish · "
+                    +entry.contents().value(CurrentHaul.Prices.current(ToolkitConfig.get())).display(),top+11,colors.muted(),1);
+            pair(()->haul.pendingId()==entry.id()?"Update selected":"Update",()->{haul.armUpdate(entry.id());scroll=0;refreshHaul();},
+                    ()->"Remove",()->{haul.remove(entry.id());refreshHaul();},top+23);
+            top+=53;
+        }
+    }
+
+    private void refreshHaul(){
+        clearBody();buildBody();
+    }
+
     private void seasonals(){
         String selected=searchTopic==null?selectedTopics.get(page):searchTopic.section();
         for(var item:SeasonalRegistry.ITEMS)if(item.name().equals(selected)){

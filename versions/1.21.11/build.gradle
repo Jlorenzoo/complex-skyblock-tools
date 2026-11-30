@@ -30,6 +30,7 @@ def portSource = { String source ->
         'method = "extractTooltip"': 'method = "renderTooltip"',
         'void extractText(GuiGraphics': 'void renderText(GuiGraphics',
         'vanilla.extractText(': 'vanilla.renderText(',
+        'nonEmptyItemCopyStream()': 'nonEmptyStream()',
         'setScreenAndShow': 'setScreen',
         'ClientCommands': 'ClientCommandManager',
         'net.minecraft.client.multiplayer.chat.GuiMessage': 'net.minecraft.client.GuiMessage',

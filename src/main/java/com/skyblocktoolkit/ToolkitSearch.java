@@ -59,6 +59,7 @@ public final class ToolkitSearch {
         new Entry(ToolkitScreen.PRICES_PAGE,"Prices","Item values","Pufferfish · 13%","puffer sell price earnings calculate fish value fishing piece stack shulker"),
         new Entry(ToolkitScreen.PRICES_PAGE,"Prices","Item values","Tropical fish · 2%","tropical sell price earnings calculate fish value fishing piece stack shulker"),
         new Entry(2,"Skills","Fishing","Earnings window","fishing earnings window 60s 5m calculate fish value"),
+        new Entry(2,"Skills","Current Haul","Open Current Haul","chest shulker fish contents saved total estimate valuation"),
         new Entry(2,"Skills","Mining & XP","XP per hour HUD","experience earnings visibility xp per hour hud mining"),
         new Entry(2,"Skills","Mining & XP","Include XP boosters","experience base average include xp boosters mining"),
         new Entry(3,"Seasonals","Void Rod","Ready to reel","depth alert enabled ready reel sound audio void rod seasonal fishing"),

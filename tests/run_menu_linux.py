@@ -28,6 +28,7 @@ def fetch(url, path, sha1=None):
 def main():
     parser = argparse.ArgumentParser(description="Render and exercise the 1.21.11 menus in an isolated Linux client")
     parser.add_argument('--profile', type=Path, help='Copy the configured pack into the disposable offline client')
+    parser.add_argument('--haul', action='store_true', help='Exercise Current Haul and capture its four layouts')
     parser.add_argument('--output', type=Path, default=ROOT / 'artifacts/menu-preview-linux', help='Separate output directory for screenshots and runtime evidence')
     cli = parser.parse_args()
     PRISM = Path.home() / ".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher"
@@ -105,6 +106,7 @@ def main():
         config.write_text(json.dumps(values), encoding='utf-8')
         (game / "options.txt").write_text("onboardAccessibility:false\nshowMusicToast:false\nmaxFps:30\nrenderDistance:2\npauseOnLostFocus:false\n")
         args = ["-Xmx1G", "-Dtoolkit.preview=" + str(output), "-Dfabric.log.disableAnsi=true",
+                "-Dtoolkit.haulPreviewOnly=" + str(cli.haul).lower(),
                 "-Dtoolkit.menuTickInterval=7",
                 "-Dtoolkit.testStartupConnect=true",
                 "-cp", os.pathsep.join(map(str, [*libraries, client])), profile["mainClass"],

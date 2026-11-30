@@ -53,7 +53,7 @@ public final class ToolkitButton extends Button {
             case "Mining & XP" -> Items.EXPERIENCE_BOTTLE;
             case "Active HUD elements" -> Items.SPYGLASS;
             case "Layout & positioning" -> Items.COMPASS;
-            case "Treasure chests" -> Items.CHEST;
+            case "Treasure chests", "Current Haul" -> Items.CHEST;
             case "Startup" -> Items.COMPASS;
             case "Keyboard shortcuts" -> Items.REPEATER;
             case "Chat selection & copy" -> Items.WRITABLE_BOOK;
