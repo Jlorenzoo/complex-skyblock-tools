@@ -117,7 +117,7 @@ public final class ToolkitScreen extends Screen {
     private final List<Control> controls=new ArrayList<>();
     private final List<Label> labels=new ArrayList<>();
     private final List<HaulAmount> haulAmounts=new ArrayList<>();
-    private record HaulAmount(int top, String title, String amount, ItemStack icon, boolean total){}
+    private record HaulAmount(int top, String title, String amount, ItemStack icon, boolean total, int color){}
     private record Control(AbstractWidget widget,int top,int rowHeight){
         Control {top=ToolkitLayout.settingY(top);}
     }
@@ -614,14 +614,14 @@ public final class ToolkitScreen extends Screen {
         int top=16;
         for(var row:total.breakdown(config)){
             String amount=row.unitPrice()==0?"Value missing":CompactMoney.display(row.igm())+" IGM";
-            addHaulAmount(top,String.format(Locale.ROOT,"%,d %s",row.count(),row.label()),amount,new ItemStack(row.fish().icon),false);
+            addHaulAmount(top,String.format(Locale.ROOT,"%,d %s",row.count(),row.label()),amount,new ItemStack(row.fish().icon),false,row.color());
             top+=14;
         }
         if(total.fish()==0){
             label("No fish scanned yet.",top);
             top+=14;
         }
-        addHaulAmount(top+4,value.partial()?"Total (partial)":"Total",CompactMoney.display(value.igm())+" IGM",ItemStack.EMPTY,true);
+        addHaulAmount(top+4,value.partial()?"Total (partial)":"Total",CompactMoney.display(value.igm())+" IGM",ItemStack.EMPTY,true,0);
         top+=23;
         int entries=haul.entries().size();
         label(entries+" saved "+(entries==1?"scan":"scans")+" · /sell prices",top);
@@ -664,9 +664,9 @@ public final class ToolkitScreen extends Screen {
         }
     }
 
-    private void addHaulAmount(int top,String title,String amount,ItemStack icon,boolean total){
+    private void addHaulAmount(int top,String title,String amount,ItemStack icon,boolean total,int color){
         top-=topicOffset;
-        haulAmounts.add(new HaulAmount(ToolkitLayout.settingY(top),title,amount,icon,total));
+        haulAmounts.add(new HaulAmount(ToolkitLayout.settingY(top),title,amount,icon,total,color));
         contentHeight=Math.max(contentHeight,top+16);
     }
 
@@ -681,7 +681,7 @@ public final class ToolkitScreen extends Screen {
             int amountX=right-ToolkitTheme.textWidth(font,row.amount());
             int titleX=row.total()?left:left+22;
             String title=ToolkitTheme.clipText(font,Component.literal(row.title()),amountX-titleX-8);
-            ToolkitTheme.text(g,font,title,titleX,y+5,colors.text());
+            ToolkitTheme.text(g,font,title,titleX,y+5,row.color()!=0?row.color():colors.text());
             ToolkitTheme.text(g,font,row.amount(),amountX,y+5,row.total()?colors.accent():colors.text());
         }
     }

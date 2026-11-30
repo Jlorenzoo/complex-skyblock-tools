@@ -16,8 +16,28 @@ final class ArtisanFish {
         }
 
         String label() {
-            return "Artisan " + fish.label + (grade.isEmpty() ? "" : " · " + grade)
-                    + (sellPercent == 0 ? "" : " (" + sellPercent + "%)");
+            if (sellPercent == 0 || sellPercent == 100) return "Artisan " + fish.label;
+            return String.format(Locale.ROOT, "Artisan %s (%+d%%)", fish.label, sellPercent - 100);
+        }
+
+        int color(ToolkitPalette palette) {
+            boolean light = palette == ToolkitPalette.LIGHT;
+            return switch (grade.toLowerCase(Locale.ROOT)) {
+                case "crude" -> light ? 0xFF596171 : 0xFFAAAAAA;
+                case "common" -> palette.text();
+                case "uncommon" -> light ? 0xFF1E7A34 : 0xFF55FF55;
+                case "rare" -> light ? 0xFF0E7A9B : 0xFF55FFFF;
+                case "epic", "legendary" -> light ? 0xFF7B2D8E : 0xFFFF55FF;
+                case "mythic", "mythical" -> light ? 0xFF9A6B00 : 0xFFFFAA00;
+                default -> switch (sellPercent) {
+                    case 50 -> light ? 0xFF596171 : 0xFFAAAAAA;
+                    case 120 -> light ? 0xFF1E7A34 : 0xFF55FF55;
+                    case 140 -> light ? 0xFF0E7A9B : 0xFF55FFFF;
+                    case 160 -> light ? 0xFF7B2D8E : 0xFFFF55FF;
+                    case 200 -> light ? 0xFF9A6B00 : 0xFFFFAA00;
+                    default -> palette.text();
+                };
+            };
         }
     }
 

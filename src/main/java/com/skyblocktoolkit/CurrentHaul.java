@@ -105,13 +105,15 @@ final class CurrentHaul {
 
         List<FishLine> breakdown(ToolkitConfig config) {
             var rows = new ArrayList<FishLine>();
+            var palette = ToolkitPalette.of(config.lightMode);
             for (var fish : Fish.values()) {
                 double basePrice = config.shopFishPrice(fish.priceKey);
                 long count = count(fish);
-                if (count > 0) rows.add(new FishLine(fish, fish.label, count, basePrice));
+                if (count > 0) rows.add(new FishLine(fish, fish.label, count, basePrice, 0));
                 for (var grade : artisan) {
                     if (grade.variant.fish() == fish)
-                        rows.add(new FishLine(fish, grade.variant.label(), grade.count, basePrice * grade.variant.sellPercent() / 100));
+                        rows.add(new FishLine(fish, grade.variant.label(), grade.count,
+                                basePrice * grade.variant.sellPercent() / 100, grade.variant.color(palette)));
                 }
             }
             return rows;
@@ -128,7 +130,7 @@ final class CurrentHaul {
         }
     }
 
-    record FishLine(Fish fish, String label, long count, double unitPrice) {
+    record FishLine(Fish fish, String label, long count, double unitPrice, int color) {
         double igm() { return count * unitPrice; }
     }
 
