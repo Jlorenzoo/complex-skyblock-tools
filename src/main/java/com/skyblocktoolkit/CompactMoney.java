@@ -14,6 +14,11 @@ public final class CompactMoney {
         return format(amount, false);
     }
 
+    public static String plain(double amount) {
+        if (!Double.isFinite(amount)) return Double.toString(amount);
+        return BigDecimal.valueOf(amount).stripTrailingZeros().toPlainString();
+    }
+
     static String batchPrice(double unitPrice, double quoteUnits) {
         double amount = unitPrice * quoteUnits;
         if (quoteUnits != 1 && Double.isFinite(amount)) {

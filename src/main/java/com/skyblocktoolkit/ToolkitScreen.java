@@ -1020,7 +1020,7 @@ public final class ToolkitScreen extends Screen {
         top=settingTop(name,top,24);
         if(top<0)return;
         var config=ToolkitConfig.get();
-        var field=priceField(name,top,()->CompactMoney.price(config.shopFishPrice(item)),amount->config.setShopFishPrice(item,amount),false);
+        var field=priceField(name,top,()->CompactMoney.plain(config.shopFishPrice(item)),amount->config.setShopFishPrice(item,amount),false);
         field.setTooltip(Tooltip.create(Component.literal("IGM paid by /sell for one fish")));
     }
 
