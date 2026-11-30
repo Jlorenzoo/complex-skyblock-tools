@@ -12,7 +12,9 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
@@ -45,16 +47,41 @@ final class CurrentHaul {
             this.icon = icon;
             this.priceKey = priceKey;
         }
+
+        private static final Fish[] TYPES = values();
+
+        static Fish of(Item item) {
+            for (var fish : TYPES) if (fish.icon == item) return fish;
+            return null;
+        }
+    }
+
+    record ArtisanCount(ArtisanFish.Variant variant, long count) {
+        ArtisanCount {
+            if (variant == null || count <= 0) throw new IllegalArgumentException("Invalid Artisan fish count");
+        }
+    }
+
+    static List<ArtisanCount> artisanCounts(Map<ArtisanFish.Variant, Long> counts) {
+        return counts.entrySet().stream().map(entry -> new ArtisanCount(entry.getKey(), entry.getValue())).toList();
     }
 
     record Contents(long cod, long salmon, long pufferfish, long tropicalFish, long cookedCod, long cookedSalmon,
-                    long unknownBoxes) {
+                    long unknownBoxes, List<ArtisanCount> artisan) {
         Contents {
             if (cod < 0 || salmon < 0 || pufferfish < 0 || tropicalFish < 0 || cookedCod < 0 || cookedSalmon < 0 || unknownBoxes < 0)
                 throw new IllegalArgumentException("Haul counts must be nonnegative");
+            artisan = artisan == null ? List.of() : List.copyOf(artisan);
         }
 
-        long fish() { return cod + salmon + pufferfish + tropicalFish + cookedCod + cookedSalmon; }
+        Contents(long cod, long salmon, long pufferfish, long tropicalFish, long cookedCod, long cookedSalmon, long unknownBoxes) {
+            this(cod, salmon, pufferfish, tropicalFish, cookedCod, cookedSalmon, unknownBoxes, List.of());
+        }
+
+        long fish() {
+            return cod + salmon + pufferfish + tropicalFish + cookedCod + cookedSalmon
+                    + artisan.stream().mapToLong(ArtisanCount::count).sum();
+        }
 
         long count(Fish fish) {
             return switch (fish) {
@@ -68,22 +95,41 @@ final class CurrentHaul {
         }
 
         Contents plus(Contents other) {
+            var graded = new LinkedHashMap<ArtisanFish.Variant, Long>();
+            for (var entry : artisan) graded.merge(entry.variant, entry.count, Long::sum);
+            for (var entry : other.artisan) graded.merge(entry.variant, entry.count, Long::sum);
             return new Contents(cod + other.cod, salmon + other.salmon, pufferfish + other.pufferfish,
                     tropicalFish + other.tropicalFish, cookedCod + other.cookedCod, cookedSalmon + other.cookedSalmon,
-                    unknownBoxes + other.unknownBoxes);
+                    unknownBoxes + other.unknownBoxes, artisanCounts(graded));
+        }
+
+        List<FishLine> breakdown(ToolkitConfig config) {
+            var rows = new ArrayList<FishLine>();
+            for (var fish : Fish.values()) {
+                double basePrice = config.shopFishPrice(fish.priceKey);
+                long count = count(fish);
+                if (count > 0) rows.add(new FishLine(fish, fish.label, count, basePrice));
+                for (var grade : artisan) {
+                    if (grade.variant.fish() == fish)
+                        rows.add(new FishLine(fish, grade.variant.label(), grade.count, basePrice * grade.variant.sellPercent() / 100));
+                }
+            }
+            return rows;
         }
 
         Value value(ToolkitConfig config) {
             double igm = 0;
             long unpriced = 0;
-            for (var fish : Fish.values()) {
-                long count = count(fish);
-                double price = config.shopFishPrice(fish.priceKey);
-                igm += count * price;
-                if (price == 0) unpriced += count;
+            for (var row : breakdown(config)) {
+                igm += row.igm();
+                if (row.unitPrice == 0) unpriced += row.count;
             }
             return new Value(igm, unpriced, unknownBoxes);
         }
+    }
+
+    record FishLine(Fish fish, String label, long count, double unitPrice) {
+        double igm() { return count * unitPrice; }
     }
 
     record Value(double igm, long unpricedFish, long unknownBoxes) {

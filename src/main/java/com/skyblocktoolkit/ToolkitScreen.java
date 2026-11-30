@@ -612,12 +612,9 @@ public final class ToolkitScreen extends Screen {
         var value=total.value(config);
         var colors=ToolkitTheme.palette();
         int top=16;
-        for(var fish:CurrentHaul.Fish.values()){
-            long count=total.count(fish);
-            if(count==0)continue;
-            double unitPrice=config.shopFishPrice(fish.priceKey);
-            String amount=unitPrice==0?"Price missing":CompactMoney.display(count*unitPrice)+" IGM";
-            addHaulAmount(top,String.format(Locale.ROOT,"%,d %s",count,fish.label),amount,new ItemStack(fish.icon),false);
+        for(var row:total.breakdown(config)){
+            String amount=row.unitPrice()==0?"Value missing":CompactMoney.display(row.igm())+" IGM";
+            addHaulAmount(top,String.format(Locale.ROOT,"%,d %s",row.count(),row.label()),amount,new ItemStack(row.fish().icon),false);
             top+=14;
         }
         if(total.fish()==0){
@@ -629,7 +626,7 @@ public final class ToolkitScreen extends Screen {
         int entries=haul.entries().size();
         label(entries+" saved "+(entries==1?"scan":"scans")+" · /sell prices",top);
         top+=12;
-        if(value.unpricedFish()>0){label(value.unpricedFish()+" fish missing /sell prices",top);top+=12;}
+        if(value.unpricedFish()>0){label(value.unpricedFish()+" fish missing /sell values",top);top+=12;}
         if(value.unknownBoxes()>0){
             long boxes=value.unknownBoxes();
             label(boxes+" shulker"+(boxes==1?"":"s")+" without data",top);
@@ -1011,8 +1008,8 @@ public final class ToolkitScreen extends Screen {
         fishPriceRow("Tropical fish · 2%",PriceSettings.Item.TROPICAL_FISH,firstFish+3*spacing,()->config.tropicalPrice,v->config.tropicalPrice=v);
         int shopTop=firstFish+4*spacing+4;
         priceHeading("Server shop prices · IGM per fish",shopTop);
-        shopFishPriceRow("Cod /sell",PriceSettings.Item.COD,shopTop+13);
-        shopFishPriceRow("Salmon /sell",PriceSettings.Item.SALMON,shopTop+37);
+        shopFishPriceRow("Raw cod /sell",PriceSettings.Item.COD,shopTop+13);
+        shopFishPriceRow("Raw salmon /sell",PriceSettings.Item.SALMON,shopTop+37);
         shopFishPriceRow("Pufferfish /sell",PriceSettings.Item.PUFFERFISH,shopTop+61);
         shopFishPriceRow("Tropical fish /sell",PriceSettings.Item.TROPICAL_FISH,shopTop+85);
         shopFishPriceRow("Cooked cod /sell",PriceSettings.Item.COOKED_COD,shopTop+109);

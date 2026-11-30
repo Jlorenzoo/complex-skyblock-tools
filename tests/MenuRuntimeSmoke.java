@@ -90,13 +90,20 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 ScreenKeyboardEvents.allowKeyPress(chest).invoker().allowKeyPress(chest, key);
                 check(!clicks.allowMouseClick(chest, click) && haul.entries().size() == 1, "Repeated clicks leave one scan");
                 check(chest.getMenu().getSlot(0).getItem().getCount() == 10, "The scan leaves the chest unchanged");
-                var expected = new CurrentHaul.Contents(13, 8, 4, 2, 5, 7, 1);
+                var expected = new CurrentHaul.Contents(13, 8, 4, 2, 5, 7, 1, java.util.List.of(
+                        new CurrentHaul.ArtisanCount(new ArtisanFish.Variant(CurrentHaul.Fish.PUFFERFISH, "Rare", 140), 128),
+                        new CurrentHaul.ArtisanCount(new ArtisanFish.Variant(CurrentHaul.Fish.COOKED_SALMON, "Rare", 140), 64),
+                        new CurrentHaul.ArtisanCount(new ArtisanFish.Variant(CurrentHaul.Fish.COD, "Uncommon", 120), 3)));
                 check(haul.totals().equals(expected), "Counts loose fish and the full mixed shulker, excludes inventory and tracks unavailable boxes");
                 var value = expected.value(ToolkitConfig.get());
-                check(value.igm() == 108_000 && value.unpricedFish() == 2 && value.partial(), "Current Haul uses /sell even when fishing uses /pw and never fills a missing /sell price with a /pw quote");
+                check(value.igm() == 1_186_800 && value.unpricedFish() == 2 && value.partial(),
+                        "Current Haul applies Artisan grades to /sell prices while fishing uses /pw");
                 var reopened = new CurrentHaul(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("complexify-haul.json"));
                 check(reopened.entries().equals(haul.entries()), "Saved scans survive reopening the local store");
                 if (sample == 0) {
+                    var epic = HaulChest.artisan(Items.SALMON, 1, "Salmon", "Epic", ChatFormatting.DARK_PURPLE, 160);
+                    check(ArtisanFish.read(epic, CurrentHaul.Fish.SALMON).sellPercent() == 160,
+                            "The scanner reads other grades from their actual Sell Value line");
                     Path legacy = Files.createTempFile("haul-legacy-", ".json");
                     try {
                         Files.writeString(legacy, """
@@ -113,7 +120,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             case 3 -> {
                 assertControls(mc);
                 capture(mc, "haul-summary-" + suffix);
-                if (compact) scrollHaul(mc, -4);
+                if (compact) scrollHaul(mc, -6);
             }
             case 4 -> {
                 capture(mc, "haul-total-" + suffix);
@@ -207,11 +214,30 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             var box = new ItemStack(Items.BLUE_SHULKER_BOX);
             box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(java.util.List.of(
                     new ItemStack(Items.COD, 3), new ItemStack(Items.SALMON, 8), new ItemStack(Items.COOKED_COD, 5),
-                    new ItemStack(Items.SAND), new ItemStack(Items.PUFFERFISH, 4), new ItemStack(Items.TROPICAL_FISH, 2))));
+                    new ItemStack(Items.SAND), new ItemStack(Items.PUFFERFISH, 4), new ItemStack(Items.TROPICAL_FISH, 2),
+                    artisan(Items.PUFFERFISH, 64, "Pufferfish", "Rare", ChatFormatting.BLUE, 140),
+                    artisan(Items.PUFFERFISH, 64, "Pufferfish", "Rare", ChatFormatting.BLUE, 0))));
             getMenu().getSlot(1).set(box);
             getMenu().getSlot(2).set(new ItemStack(Items.SHULKER_BOX));
             getMenu().getSlot(3).set(new ItemStack(Items.COOKED_SALMON, 7));
+            getMenu().getSlot(4).set(artisan(Items.COOKED_SALMON, 64, "Cooked Salmon", "Rare", ChatFormatting.BLUE, 140));
+            getMenu().getSlot(5).set(artisan(Items.COD, 3, "Cod", "Uncommon", ChatFormatting.GREEN, 120));
             getMenu().getSlot(getMenu().getRowCount() * 9).set(new ItemStack(Items.SALMON, 64));
+        }
+
+        private static ItemStack artisan(net.minecraft.world.item.Item item, int count, String name, String grade,
+                                         ChatFormatting color, int percent) {
+            var stack = new ItemStack(item, count);
+            stack.set(DataComponents.CUSTOM_NAME, Component.literal("Artisan " + name + " ").withStyle(color)
+                    .append(Component.literal("[" + grade + "]").withStyle(ChatFormatting.GRAY)));
+            if (percent > 0) {
+                stack.set(DataComponents.LORE, new ItemLore(java.util.List.of(
+                        Component.literal("✦ Sell Value: ").withStyle(ChatFormatting.DARK_AQUA)
+                                .append(Component.literal(percent + "%").withStyle(color))
+                                .append(Component.literal(" of normal value").withStyle(ChatFormatting.GRAY)),
+                        Component.literal("Artisan Good"))));
+            }
+            return stack;
         }
 
         private void fillShulkers() {
@@ -884,7 +910,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     mc.setWindowActive(true);
                     if(stage < 28) haulPreview(mc, stage++);
                     else if(Files.exists(output.resolve("screenshots/haul-list-light-compact.png"))) {
-                        Files.writeString(output.resolve("PASS.txt"), "PASS: 20 full shulkers, cooked fish, distinct /sell pricing, legacy scans, per-fish icons, update, totals, removal, confirmation and four layouts\n");
+                        Files.writeString(output.resolve("PASS.txt"), "PASS: 20 full shulkers, Artisan grade multipliers, distinct raw and cooked /sell prices, legacy scans, per-fish icons, update, totals, removal, confirmation and four layouts\n");
                         System.exit(0);
                     }
                     return;
@@ -1847,8 +1873,8 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                                     "Fishing earnings use market prices per item");
                         }
                         scrollBottom(mc);
-                        priceInput(mc,"Cod /sell").setValue("100");
-                        priceInput(mc,"Salmon /sell").setValue("200");
+                        priceInput(mc,"Raw cod /sell").setValue("100");
+                        priceInput(mc,"Raw salmon /sell").setValue("200");
                         priceInput(mc,"Pufferfish /sell").setValue("300");
                         priceInput(mc,"Tropical fish /sell").setValue("400");
                     }else{

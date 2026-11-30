@@ -1,5 +1,6 @@
 package com.skyblocktoolkit;
 
+import java.util.LinkedHashMap;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
@@ -13,8 +14,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ShulkerBoxMenu;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import org.lwjgl.glfw.GLFW;
@@ -126,7 +126,7 @@ public final class ChestHaul {
         for (int slot = 0; slot < storageSlots(menu); slot++) {
             var stack = menu.getSlot(slot).getItem();
             if (!(stack.getItem() instanceof BlockItem block) || !(block.getBlock() instanceof ShulkerBoxBlock)) {
-                counts.add(stack.getItem(), stack.getCount());
+                counts.add(stack, stack.getCount());
                 continue;
             }
             var contents = stack.get(DataComponents.CONTAINER);
@@ -140,24 +140,36 @@ public final class ChestHaul {
             if (!items.hasNext()) counts.unknownBoxes += stack.getCount();
             while (items.hasNext()) {
                 var item = items.next();
-                counts.add(item.getItem(), (long) item.getCount() * stack.getCount());
+                counts.add(item, (long) item.getCount() * stack.getCount());
             }
         }
         return new CurrentHaul.Contents(counts.cod, counts.salmon, counts.pufferfish, counts.tropicalFish,
-                counts.cookedCod, counts.cookedSalmon, counts.unknownBoxes);
+                counts.cookedCod, counts.cookedSalmon, counts.unknownBoxes, CurrentHaul.artisanCounts(counts.artisan));
     }
 
     private static final class FishCounts {
         long cod, salmon, pufferfish, tropicalFish, cookedCod, cookedSalmon, unknownBoxes;
+        final LinkedHashMap<ArtisanFish.Variant, Long> artisan = new LinkedHashMap<>();
 
-        void add(Item item, long count) {
-            if (item == Items.COD) cod += count;
-            else if (item == Items.SALMON) salmon += count;
-            else if (item == Items.PUFFERFISH) pufferfish += count;
-            else if (item == Items.TROPICAL_FISH) tropicalFish += count;
-            else if (item == Items.COOKED_COD) cookedCod += count;
-            else if (item == Items.COOKED_SALMON) cookedSalmon += count;
-            else if (item instanceof BlockItem block && block.getBlock() instanceof ShulkerBoxBlock) unknownBoxes += count;
+        void add(ItemStack stack, long count) {
+            var fish = CurrentHaul.Fish.of(stack.getItem());
+            if (fish == null) {
+                if (stack.getItem() instanceof BlockItem block && block.getBlock() instanceof ShulkerBoxBlock) unknownBoxes += count;
+                return;
+            }
+            var variant = ArtisanFish.read(stack, fish);
+            if (variant != null) {
+                artisan.merge(variant, count, Long::sum);
+                return;
+            }
+            switch (fish) {
+                case COD -> cod += count;
+                case SALMON -> salmon += count;
+                case PUFFERFISH -> pufferfish += count;
+                case TROPICAL_FISH -> tropicalFish += count;
+                case COOKED_COD -> cookedCod += count;
+                case COOKED_SALMON -> cookedSalmon += count;
+            }
         }
     }
 }
