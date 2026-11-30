@@ -609,7 +609,7 @@ public final class ToolkitScreen extends Screen {
         var colors=ToolkitTheme.palette();
         label(()->total.value(CurrentHaul.Prices.current(ToolkitConfig.get())).display(),16,colors.text(),1.15f);
         int entries=haul.entries().size();
-        label(entries+" saved "+(entries==1?"scan":"scans")+" · "+total.fish()+" fish",29);
+        label(entries+" saved "+(entries==1?"scan":"scans")+" · "+total.fish()+" fish · "+ToolkitConfig.get().fishSaleSource.label,29);
         label("Cod "+total.cod()+"  ·  Salmon "+total.salmon()+"  ·  Puffer "+total.pufferfish()+"  ·  Tropical "+total.tropicalFish(),40);
         label(()->{
             var value=total.value(CurrentHaul.Prices.current(ToolkitConfig.get()));
@@ -949,24 +949,41 @@ public final class ToolkitScreen extends Screen {
         priceRow("Gold shard",PriceSettings.Item.GOLD_SHARD,71,()->config.goldShardPrice,v->config.goldShardPrice=v);
         priceRow("Vote Key",PriceSettings.Item.VOTE_KEY,95,()->config.voteKeyPrice,v->config.voteKeyPrice=v);
         priceHeading("Fish · estimated catch mix",117);
-        toggle("Use Fish Market prices",130,()->config.liveFishPrices,()->{
+        dropdown("Fish estimate source",130,()->config.fishSaleSource.label,anchor->openDropdown(anchor,
+                List.of(ToolkitConfig.FishSaleSource.values()),config.fishSaleSource,source->source.label,source->config.fishSaleSource=source));
+        label(()->"Weighted value / fish: "+BoosterStatsManager.formatMoney(ToolkitMod.FISHING.settings().averageFishPrice()),
+                153,ToolkitTheme.palette().muted(),1);
+        priceHeading("Player warp prices",169);
+        toggle("Use Fish Market prices",181,()->config.liveFishPrices,()->{
             config.liveFishPrices=!config.liveFishPrices;
             if(config.liveFishPrices)FishMarketPrices.INSTANCE.refresh(true);
             clearBody();buildBody();
         });
-        int firstFish=154;
+        int firstFish=205;
         int spacing=24;
         if(config.liveFishPrices){
-            label(ToolkitScreen::fishMarketStatus,154,ToolkitTheme.palette().muted(),1);
-            firstFish=168;
+            label(ToolkitScreen::fishMarketStatus,205,ToolkitTheme.palette().muted(),1);
+            firstFish=219;
             spacing=26;
         }
         fishPriceRow("Cod · 60%",PriceSettings.Item.COD,firstFish,()->config.codPrice,v->config.codPrice=v);
         fishPriceRow("Salmon · 25%",PriceSettings.Item.SALMON,firstFish+spacing,()->config.salmonPrice,v->config.salmonPrice=v);
         fishPriceRow("Pufferfish · 13%",PriceSettings.Item.PUFFERFISH,firstFish+2*spacing,()->config.pufferPrice,v->config.pufferPrice=v);
         fishPriceRow("Tropical fish · 2%",PriceSettings.Item.TROPICAL_FISH,firstFish+3*spacing,()->config.tropicalPrice,v->config.tropicalPrice=v);
-        label(()->"Weighted value / fish: "+BoosterStatsManager.formatMoney(ToolkitMod.FISHING.settings().averageFishPrice()),
-                firstFish+4*spacing,ToolkitTheme.palette().muted(),1);
+        int shopTop=firstFish+4*spacing+4;
+        priceHeading("Server shop prices · IGM per fish",shopTop);
+        shopFishPriceRow("Cod /sell",PriceSettings.Item.COD,shopTop+13);
+        shopFishPriceRow("Salmon /sell",PriceSettings.Item.SALMON,shopTop+37);
+        shopFishPriceRow("Pufferfish /sell",PriceSettings.Item.PUFFERFISH,shopTop+61);
+        shopFishPriceRow("Tropical fish /sell",PriceSettings.Item.TROPICAL_FISH,shopTop+85);
+    }
+
+    private void shopFishPriceRow(String name,PriceSettings.Item item,int top){
+        top=settingTop(name,top,24);
+        if(top<0)return;
+        var config=ToolkitConfig.get();
+        var field=priceField(name,top,()->CompactMoney.price(config.shopFishPrice(item)),amount->config.setShopFishPrice(item,amount),false);
+        field.setTooltip(Tooltip.create(Component.literal("IGM paid by /sell for one fish")));
     }
 
     private static String fishMarketStatus(){

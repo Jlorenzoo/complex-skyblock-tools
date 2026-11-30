@@ -58,6 +58,7 @@ final class CurrentHaul {
         }
 
         private static double price(ToolkitConfig config, FishMarketPrices.State market, PriceSettings.Item fish, double saved) {
+            if (config.fishSaleSource == ToolkitConfig.FishSaleSource.SERVER_SHOP) return config.shopFishPrice(fish);
             var quote = config.liveFishPrices && market.hasSnapshot() ? market.quotes().get(fish) : null;
             double value = quote == null ? config.prices.inIgm(fish, saved) : quote.pieceIgm();
             return Double.isFinite(value) && value > 0 ? value : 0;

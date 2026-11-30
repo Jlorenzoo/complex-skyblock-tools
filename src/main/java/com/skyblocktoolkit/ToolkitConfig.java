@@ -25,6 +25,14 @@ public final class ToolkitConfig {
     public double goldShardPrice,voteKeyPrice,realmMoneyPerMillionCrops;
     public double codPrice,salmonPrice,pufferPrice,tropicalPrice;
     boolean liveFishPrices=true;
+    enum FishSaleSource {
+        PLAYER_WARP("Player warp"), SERVER_SHOP("Server shop (/sell)");
+
+        final String label;
+        FishSaleSource(String label){this.label=label;}
+    }
+    FishSaleSource fishSaleSource=FishSaleSource.PLAYER_WARP;
+    private final EnumMap<PriceSettings.Item,Double> shopFishPrices=new EnumMap<>(PriceSettings.Item.class);
     public final PriceSettings prices = new PriceSettings();
     public int cropHarvestHudX=12,cropHarvestHudY=90;
     public boolean fishEarningsHud=com.moneybooster.ModConfig.getInstance().isAverageEnabled(),rateTestHud=true;
@@ -96,6 +104,16 @@ public final class ToolkitConfig {
             fishPricesSaved=j.has("codPrice");
             readFishPrices(j);
             if(j.get("liveFishPrices") instanceof JsonPrimitive live&&live.isBoolean())liveFishPrices=live.getAsBoolean();
+            if(j.get("fishSaleSource") instanceof JsonPrimitive source&&source.isString()){
+                try{fishSaleSource=FishSaleSource.valueOf(source.getAsString());}
+                catch(IllegalArgumentException ignored){}
+            }
+            if(j.get("shopFishPrices") instanceof JsonObject shop){
+                for(var fish:new PriceSettings.Item[]{PriceSettings.Item.COD,PriceSettings.Item.SALMON,
+                        PriceSettings.Item.PUFFERFISH,PriceSettings.Item.TROPICAL_FISH}){
+                    setShopFishPrice(fish,readPrice(shop,fish.name()));
+                }
+            }
             if(j.has("cropHarvestHud"))cropHarvestHud=j.get("cropHarvestHud").getAsBoolean();
             if(j.has("cropHarvestHudX"))cropHarvestHudX=Math.clamp(j.get("cropHarvestHudX").getAsInt(),0,10000);
             if(j.has("cropHarvestHudY"))cropHarvestHudY=Math.clamp(j.get("cropHarvestHudY").getAsInt(),0,10000);
@@ -166,7 +184,13 @@ public final class ToolkitConfig {
     public double goldShardIgm(){return prices.inIgm(PriceSettings.Item.GOLD_SHARD,goldShardPrice);}
     public double voteKeyIgm(){return prices.inIgm(PriceSettings.Item.VOTE_KEY,voteKeyPrice);}
     public double realmIgmPerMillion(){return prices.inIgm(PriceSettings.Item.REALM_CROPS,realmMoneyPerMillionCrops);}
+    double shopFishPrice(PriceSettings.Item fish){return shopFishPrices.getOrDefault(fish,0.0);}
+    void setShopFishPrice(PriceSettings.Item fish,double amount){
+        if(amount==0)shopFishPrices.remove(fish);
+        else shopFishPrices.put(fish,amount);
+    }
     public double fishIgm(PriceSettings.Item item,double savedPrice){
+        if(fishSaleSource==FishSaleSource.SERVER_SHOP)return shopFishPrice(item);
         var market=FishMarketPrices.INSTANCE.state();
         if(!liveFishPrices||!market.hasSnapshot())return prices.inIgm(item,savedPrice);
         var quote=market.quotes().get(item);
@@ -224,6 +248,10 @@ public final class ToolkitConfig {
             j.addProperty("codPrice",codPrice);j.addProperty("salmonPrice",salmonPrice);
             j.addProperty("pufferPrice",pufferPrice);j.addProperty("tropicalPrice",tropicalPrice);
             j.addProperty("liveFishPrices",liveFishPrices);
+            j.addProperty("fishSaleSource",fishSaleSource.name());
+            var shop=new JsonObject();
+            shopFishPrices.forEach((fish,amount)->shop.addProperty(fish.name(),amount));
+            j.add("shopFishPrices",shop);
             j.add("priceSettings",prices.toJson());
             j.addProperty("cropHarvestHudX",cropHarvestHudX);
             j.addProperty("cropHarvestHudY",cropHarvestHudY);
