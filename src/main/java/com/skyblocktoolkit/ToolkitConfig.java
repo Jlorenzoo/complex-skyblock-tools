@@ -21,6 +21,7 @@ public final class ToolkitConfig {
     public boolean cropEarningsHud=com.moneybooster.ModConfig.getInstance().isAverageEnabled();
     public boolean cropHarvestHud=true;
     public boolean includeGoldShards=false,includeVoteKeys=false,realmCropIncome=false;
+    // Amounts are stored per item (per million for Realm crops) in the selected currency.
     public double goldShardPrice,voteKeyPrice,realmMoneyPerMillionCrops;
     public double codPrice,salmonPrice,pufferPrice,tropicalPrice;
     public final PriceSettings prices = new PriceSettings();

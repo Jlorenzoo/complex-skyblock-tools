@@ -864,7 +864,7 @@ public final class ToolkitScreen extends Screen {
         var config=ToolkitConfig.get();
         var prices=config.prices;
         int gcTop=settingTop("1 GC in IGM",0,24);
-        if(gcTop>=0)priceField("1 GC in IGM",gcTop,prices::cashPerGc,prices::setCashPerGc,true);
+        if(gcTop>=0)priceField("1 GC in IGM",gcTop,()->CompactMoney.price(prices.cashPerGc()),prices::setCashPerGc,true);
         label("Amounts accept K, M and B. Enter 0 to clear an item price.",21);
         priceHeading("Farming & rewards",35);
         priceRow("Realm crops",PriceSettings.Item.REALM_CROPS,47,()->config.realmMoneyPerMillionCrops,v->config.realmMoneyPerMillionCrops=v);
@@ -889,22 +889,24 @@ public final class ToolkitScreen extends Screen {
         if(top<0)return;
         var prices=ToolkitConfig.get().prices;
         boolean realm=item==PriceSettings.Item.REALM_CROPS;
-        DoubleSupplier batchFactor=()->realm ? prices.realmBatch()/1_000_000.0 : 1;
-        DoubleSupplier shownPrice=()->read.getAsDouble()*batchFactor.getAsDouble();
+        DoubleSupplier batchFactor=()->prices.batchSize(item)/(realm ? 1_000_000.0 : 1.0);
+        Supplier<String> shownPrice=()->CompactMoney.batchPrice(read.getAsDouble(),batchFactor.getAsDouble());
         EditBox field=priceField(name,top,shownPrice,value->write.accept(value/batchFactor.getAsDouble()),false);
         int right=layout.bodyWidth();
         priceUnitButton(()->prices.usesGc(item)?"GC":"IGM",name+" currency · click to switch between IGM and GC",
                 top,right-119,36,()->{
                     write.accept(prices.switchCurrency(item,read.getAsDouble()));
-                    field.setValue(CompactMoney.price(shownPrice.getAsDouble()));
+                    field.setValue(shownPrice.get());
                 });
-        if(realm){
-            priceUnitButton(()->prices.realmBatch()==100_000?"per 100K":"per 1M","Realm crops per price · click to switch between 100K and 1M",
-                    top,right-179,54,()->{
-                        prices.toggleRealmBatch();
-                        field.setValue(CompactMoney.price(shownPrice.getAsDouble()));
-                    });
-        }
+        Supplier<String> unitLabel=realm
+                ? ()->prices.realmBatch()==100_000?"per 100K":"per 1M"
+                : ()->prices.itemUnit(item).label;
+        String unitHint=realm ? "Switch between 100K and 1M crops"
+                : "Switch between 1 piece, 64 per stack and 1,728 per shulker";
+        priceUnitButton(unitLabel,name+" · "+unitHint,top,right-179,54,()->{
+            prices.cycleBatch(item);
+            field.setValue(shownPrice.get());
+        });
     }
 
     private void priceUnitButton(Supplier<String> text,String hint,int top,int offset,int width,Runnable change){
@@ -918,7 +920,7 @@ public final class ToolkitScreen extends Screen {
         contentHeight=Math.max(contentHeight,top+20);
     }
 
-    private EditBox priceField(String name,int top,DoubleSupplier read,DoubleConsumer write,boolean gcRate){
+    private EditBox priceField(String name,int top,Supplier<String> read,DoubleConsumer write,boolean gcRate){
         labels.add(new Label(()->name,top+5,ToolkitTheme.palette().text(),1,6));
         int maxLength=32;
         EditBox field=addRenderableWidget(new EditBox(font,layout.bodyX()+layout.bodyWidth()-71,layout.bodyY(),65,14,Component.literal(name)){
@@ -926,7 +928,7 @@ public final class ToolkitScreen extends Screen {
                 boolean lostFocus=isFocused()&&!focused;
                 super.setFocused(focused);
                 if(lostFocus&&Double.isFinite(FishingEarnings.price(getValue()))){
-                    String compact=CompactMoney.price(read.getAsDouble());
+                    String compact=read.get();
                     if(compact.length()<=maxLength&&!compact.equals(getValue()))setValue(compact);
                 }
             }
@@ -934,14 +936,14 @@ public final class ToolkitScreen extends Screen {
         field.setBordered(false);
         field.setTextShadow(false);
         field.setMaxLength(maxLength);
-        field.setValue(CompactMoney.price(read.getAsDouble()));
+        field.setValue(read.get());
         field.setTextColor(ToolkitTheme.palette().text());
         field.setTooltip(Tooltip.create(Component.literal(gcRate
                 ? "IGM for 1 GC · enter a positive amount such as 80M"
                 : name+" · accepts K, M and B")));
         field.setResponder(input->{
             // Switching units refreshes the field from the stored amount without rounding it again.
-            boolean unchanged=input.equals(CompactMoney.price(read.getAsDouble()));
+            boolean unchanged=input.equals(read.get());
             double value=FishingEarnings.price(input);
             boolean valid=unchanged||Double.isFinite(value)&&(!gcRate||value>0);
             field.setTextColor(valid?ToolkitTheme.palette().text():ToolkitTheme.palette().error());

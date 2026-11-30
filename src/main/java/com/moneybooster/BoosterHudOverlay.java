@@ -12,6 +12,7 @@ import net.minecraft.network.chat.Component;
 import java.util.ArrayList;
 import com.skyblocktoolkit.CropHarvestTracker;
 import com.skyblocktoolkit.CompactMoney;
+import com.skyblocktoolkit.PriceSettings.Item;
 import com.skyblocktoolkit.ToolkitMod;
 import com.skyblocktoolkit.ToolkitConfig;
 import com.skyblocktoolkit.ToolkitTheme;
@@ -276,15 +277,16 @@ public class BoosterHudOverlay implements HudElement {
             if (bonus > 0) lines.add(new IncomeLine(BOOSTER_ICON, "Booster estimate", bonus, ""));
         }
         if (income.shards() > 0 && config.goldShardIgm() > 0) {
-            lines.add(itemIncomeLine(SHARD_ICON, "Gold shards", income.shards(), config.goldShardIgm(), 1));
+            lines.add(itemIncomeLine(SHARD_ICON, "Gold shards", income.shards(),
+                    config.goldShardIgm(), config.prices.batchSize(Item.GOLD_SHARD)));
         }
         if (income.keys() > 0) {
-            lines.add(itemIncomeLine(KEY_ICON, "Vote Keys", income.keys(), config.voteKeyIgm(), 1));
+            lines.add(itemIncomeLine(KEY_ICON, "Vote Keys", income.keys(),
+                    config.voteKeyIgm(), config.prices.batchSize(Item.VOTE_KEY)));
         }
         if (income.realmCrops() > 0) {
-            int batch = config.prices.realmBatch();
-            double batchPrice = config.realmIgmPerMillion() * batch / 1_000_000;
-            lines.add(itemIncomeLine(HOE_ICON, "Realm payment", income.realmCrops(), batchPrice, batch));
+            lines.add(itemIncomeLine(HOE_ICON, "Realm payment", income.realmCrops(),
+                    config.realmIgmPerMillion() / 1_000_000, config.prices.realmBatch()));
         }
 
         int preferredWidth = 164;
@@ -340,9 +342,9 @@ public class BoosterHudOverlay implements HudElement {
         g.pose().popMatrix();
     }
 
-    private static IncomeLine itemIncomeLine(Identifier icon, String label, double rate, double price, int per) {
-        double quantity = rate / price * per;
-        String formula = CropHarvestTracker.format(quantity) + "/h × " + BoosterStatsManager.formatMoney(price)
+    private static IncomeLine itemIncomeLine(Identifier icon, String label, double rate, double unitPrice, int per) {
+        double quantity = rate / unitPrice;
+        String formula = CropHarvestTracker.format(quantity) + "/h × " + BoosterStatsManager.formatMoney(unitPrice * per)
                 + (per == 1 ? "" : " / " + CompactMoney.price(per));
         return new IncomeLine(icon, label, rate, formula);
     }

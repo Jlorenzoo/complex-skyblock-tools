@@ -1593,11 +1593,20 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         priceInput(mc,"Salmon · 25%").setValue("3m");
                         priceInput(mc,"Pufferfish · 13%").setValue("5m");
                         priceInput(mc,"Tropical fish · 2%").setValue("8m");
+                        switchPriceUnit(mc,priceInput(mc,"Gold shard"),"Piece");
+                        switchPriceUnit(mc,priceInput(mc,"Gold shard"),"Stack");
+                        switchPriceUnit(mc,priceInput(mc,"Vote Key"),"Piece");
+                        switchPriceUnit(mc,priceInput(mc,"Tropical fish · 2%"),"Piece");
+                        switchPriceUnit(mc,priceInput(mc,"Tropical fish · 2%"),"Stack");
                     }else if(step==1){
                         capture(mc,"prices-"+sample);assertControls(mc);scrollBottom(mc);
                     }else{
                         capture(mc,"prices-scrolled-"+sample);assertControls(mc);
+                        switchPriceUnit(mc,priceInput(mc,"Gold shard"),"Shulker");
+                        switchPriceUnit(mc,priceInput(mc,"Vote Key"),"Stack");
+                        switchPriceUnit(mc,priceInput(mc,"Vote Key"),"Shulker");
                         switchPriceUnit(mc,priceInput(mc,"Vote Key"),"GC");
+                        switchPriceUnit(mc,priceInput(mc,"Tropical fish · 2%"),"Shulker");
                         if(sample>=2)switchPriceUnit(mc,priceInput(mc,"Realm crops"),"per 100K");
                     }
                     stage++;return;
@@ -1644,7 +1653,8 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         boolean previousInclusion=cfg.includeGoldShards;
         var defaults=new PriceSettings();
         check(defaults.cashPerGc()==80_000_000&&defaults.realmBatch()==1_000_000
-              &&!defaults.usesGc(PriceSettings.Item.GOLD_SHARD),"Prices default to IGM, 80M per GC and 1M crops");
+              &&!defaults.usesGc(PriceSettings.Item.GOLD_SHARD)
+              &&defaults.batchSize(PriceSettings.Item.GOLD_SHARD)==1,"Prices default to IGM, 80M per GC and single items");
 
         rate.setValue("80m");
         rate.setValue("0");
@@ -1676,14 +1686,45 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
               &&ToolkitMod.FISHING.settings().averageFishPrice()-fishEstimate==3_000_000
               &&cfg.voteKeyIgm()==500_000,"Exchange rates reprice only GC quotes across earnings trackers");
 
+        switchPriceUnit(mc,shard,"Piece");
+        check(shard.getValue().equals("80")&&cfg.goldShardIgm()==125_000_000,"A stack quote preserves the piece value");
+        shard.setValue("64");
+        switchPriceUnit(mc,shard,"Stack");
+        check(shard.getValue().equals("1.728K")&&cfg.goldShardIgm()==100_000_000,"A shulker equals 27 stacks");
+        shard.setValue("27");
+        check(GoldShardTracker.value(1728)==2_700_000_000.0,"Gold shard earnings normalize a GC shulker quote");
+        switchPriceUnit(mc,key,"Piece");
+        check(key.getValue().equals("32M")&&cfg.voteKeyIgm()==500_000,"Vote Key stack selection is independent");
+        key.setValue("64m");
+        check(cfg.voteKeyIgm()==1_000_000,"Vote Key earnings normalize an IGM stack quote");
+
+        switchPriceUnit(mc,cod,"Piece");
+        cod.setValue("64");
+        double codRepriced=ToolkitMod.FISHING.settings().averageFishPrice();
+        check(Math.abs(codRepriced-fishEstimate-48_000_000)<.01,"Fishing estimates normalize a GC stack quote");
+        for(String fish:new String[]{"Salmon · 25%","Pufferfish · 13%","Tropical fish · 2%"}){
+            var field=priceInput(mc,fish);
+            String piecePrice=field.getValue();
+            switchPriceUnit(mc,field,"Piece");
+            switchPriceUnit(mc,field,"Stack");
+            field.setValue("1728");
+            switchPriceUnit(mc,field,"Shulker");
+            check(field.getValue().equals("1"),fish+" supports shulker quotes and converts back to one piece");
+            field.setValue(piecePrice);
+        }
+
         cfg.save();
         var constructor=ToolkitConfig.class.getDeclaredConstructor();
         constructor.setAccessible(true);
         var reloaded=constructor.newInstance();
         check(reloaded.prices.cashPerGc()==100_000_000&&reloaded.prices.realmBatch()==100_000
               &&reloaded.prices.usesGc(PriceSettings.Item.GOLD_SHARD)&&reloaded.prices.usesGc(PriceSettings.Item.COD)
-              &&reloaded.goldShardIgm()==125_000_000&&reloaded.voteKeyPrice==500_000&&reloaded.codPrice==0.25,
-              "Amounts, GC rate, currencies and batch size persist together");
+              &&reloaded.prices.batchSize(PriceSettings.Item.GOLD_SHARD)==1728
+              &&reloaded.prices.batchSize(PriceSettings.Item.VOTE_KEY)==64
+              &&reloaded.prices.batchSize(PriceSettings.Item.COD)==64
+              &&reloaded.prices.batchSize(PriceSettings.Item.SALMON)==1
+              &&reloaded.goldShardIgm()==1_562_500&&reloaded.voteKeyIgm()==1_000_000&&reloaded.codPrice==1,
+              "Bulk units, normalized prices, currency choices and exchange rate persist together");
 
         var toolkitPath=mc.gameDirectory.toPath().resolve("config/skyblocktoolkit.json");
         var fishingPath=toolkitPath.resolveSibling("fishingpings.json");
@@ -1695,7 +1736,8 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             var legacy=constructor.newInstance();
             check(legacy.codPrice==150_000&&legacy.tropicalPrice==230_000&&legacy.voteKeyIgm()==42_000
                   &&legacy.goldShardIgm()==123_000&&legacy.realmIgmPerMillion()==1_234_567
-                  &&legacy.prices.realmBatch()==1_000_000&&!legacy.prices.usesGc(PriceSettings.Item.COD),
+                  &&legacy.prices.realmBatch()==1_000_000&&!legacy.prices.usesGc(PriceSettings.Item.COD)
+                  &&legacy.prices.batchSize(PriceSettings.Item.GOLD_SHARD)==1&&legacy.prices.batchSize(PriceSettings.Item.COD)==1,
                   "Old fishing and Realm prices retain their IGM value");
         }finally{
             Files.writeString(toolkitPath,toolkitSettings);
@@ -1703,6 +1745,15 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             else Files.writeString(fishingPath,fishingSettings);
         }
 
+        switchPriceUnit(mc,key,"Stack");
+        key.setFocused(true);
+        key.setValue("480m");
+        key.setFocused(false);
+        check(key.getValue().equals("480M"),"Shulker quotes hide floating-point conversion noise after editing");
+        switchPriceUnit(mc,key,"Shulker");
+        switchPriceUnit(mc,cod,"Stack");
+        switchPriceUnit(mc,cod,"Shulker");
+        switchPriceUnit(mc,shard,"Shulker");
         switchPriceUnit(mc,cod,"GC");
         switchPriceUnit(mc,shard,"GC");
         switchPriceUnit(mc,crops,"GC");
@@ -1711,7 +1762,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         cfg.prices.setCashPerGc(previousRate);
         cfg.includeGoldShards=previousInclusion;
         mc.setScreenAndShow(new ToolkitScreen(null,ToolkitScreen.PRICES_PAGE));
-        Files.writeString(outputPath().resolve("prices.txt"),"PASS: direct Prices tab, legacy data, independent denominations, exchange and batch conversion, invalid inputs, earnings and persistence\n");
+        Files.writeString(outputPath().resolve("prices.txt"),"PASS: direct Prices tab, legacy data, independent denominations, piece, stack and shulker quotes, exchange and batch conversion, invalid inputs, earnings and persistence\n");
     }
 
     net.minecraft.client.gui.components.EditBox searchField(net.minecraft.client.Minecraft mc){

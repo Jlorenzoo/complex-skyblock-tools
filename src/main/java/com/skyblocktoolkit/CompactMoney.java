@@ -1,15 +1,27 @@
 package com.skyblocktoolkit;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.math.RoundingMode;
 
 public final class CompactMoney {
     private static final String[] SUFFIXES = {"", "K", "M", "B"};
+    private static final MathContext QUOTE_PRECISION = new MathContext(15);
 
     private CompactMoney() {}
 
     public static String price(double amount) {
         return format(amount, false);
+    }
+
+    static String batchPrice(double unitPrice, double quoteUnits) {
+        double amount = unitPrice * quoteUnits;
+        if (quoteUnits != 1 && Double.isFinite(amount)) {
+            // Drop conversion noise only when the shorter quote still stores the same unit price.
+            double rounded = BigDecimal.valueOf(amount).round(QUOTE_PRECISION).doubleValue();
+            if (rounded / quoteUnits == unitPrice) amount = rounded;
+        }
+        return price(amount);
     }
 
     public static String display(double amount) {
