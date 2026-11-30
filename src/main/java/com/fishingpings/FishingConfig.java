@@ -38,10 +38,10 @@ public final class FishingConfig {
     double oniPrice(OniEarnings.Reward reward){
         var toolkit=ToolkitConfig.get();
         return switch(reward){
-            case COD -> toolkit.prices.inIgm(Item.COD,toolkit.codPrice);
-            case SALMON -> toolkit.prices.inIgm(Item.SALMON,toolkit.salmonPrice);
-            case PUFFERFISH -> toolkit.prices.inIgm(Item.PUFFERFISH,toolkit.pufferPrice);
-            case TROPICAL_FISH -> toolkit.prices.inIgm(Item.TROPICAL_FISH,toolkit.tropicalPrice);
+            case COD -> toolkit.fishIgm(Item.COD,toolkit.codPrice);
+            case SALMON -> toolkit.fishIgm(Item.SALMON,toolkit.salmonPrice);
+            case PUFFERFISH -> toolkit.fishIgm(Item.PUFFERFISH,toolkit.pufferPrice);
+            case TROPICAL_FISH -> toolkit.fishIgm(Item.TROPICAL_FISH,toolkit.tropicalPrice);
             case GOLD_SHARD -> toolkit.goldShardIgm();
             case VOTE_KEY -> toolkit.voteKeyIgm();
         };

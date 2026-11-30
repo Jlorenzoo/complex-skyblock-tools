@@ -1321,7 +1321,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         capture(mc,"focused-seasonal-"+sample);assertControls(mc);scrollBottom(mc);assertControls(mc);
                         check(mc.gui.screen().children().stream().anyMatch(c->c instanceof Button b&&b.visible&&b.getMessage().getString().startsWith("< All Seasonals")),"Seasonal Back remains visible");
                         mc.setScreenAndShow(new ToolkitScreen(null,2));pressTopic(mc,"Fishing");pressTopic(mc,"Edit prices");
-                        check(mc.gui.screen().children().stream().anyMatch(c->c instanceof net.minecraft.client.gui.components.EditBox e&&e.getMessage().getString().equals("Cod · 60%")),"Fishing links directly to the Prices tab");
+                        check(mc.gui.screen().children().stream().anyMatch(c->c instanceof AbstractWidget row&&matchesSetting(row,"Cod · 60%")),"Fishing links directly to the Prices tab");
                     }
                     stage++;return;
                 }
@@ -1445,17 +1445,20 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         check(mc.gui.screen().children().stream().noneMatch(c->c instanceof net.minecraft.client.gui.components.EditBox e&&e.getMessage().getString().endsWith("price")),"Seasonal settings have no price fields");
                         var config=ToolkitConfig.get();
                         double keyPrice=config.voteKeyPrice,shardPrice=config.goldShardPrice,codPrice=config.codPrice;
+                        boolean livePrices=config.liveFishPrices;
                         config.voteKeyPrice=2_000_000_000;
                         config.goldShardPrice=125_000;
                         config.codPrice=1_250_000.25;
                         pressTopic(mc,"Edit prices");
+                        if(livePrices)pressTopic(mc,"Use Fish Market prices");
                         check(priceInput(mc,"Vote Key").getValue().equals("2B"),"Billions display without trailing zeros");
                         check(priceInput(mc,"Gold shard").getValue().equals("125K"),"Thousands display as K");
                         check(priceInput(mc,"Cod · 60%").getValue().equals("1.25000025M"),"Compact price preserves fractional coins");
                         if(sample==0)checkPriceSettings(mc);
                         assertControls(mc);scrollBottom(mc);assertControls(mc);
-                        config.voteKeyPrice=keyPrice;config.goldShardPrice=shardPrice;config.save();
+                        config.voteKeyPrice=keyPrice;config.goldShardPrice=shardPrice;
                         config.codPrice=codPrice;
+                        config.liveFishPrices=livePrices;config.save();
                         mc.setScreenAndShow(new ToolkitScreen(null,2));pressTopic(mc,"Fishing");
                     }else{
                         capture(mc,"fishing-bite-sound-"+sample);assertControls(mc);
@@ -1580,9 +1583,11 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     int sample=(stage-335)/3,step=(stage-335)%3;
                     if(step==0){
                         ToolkitConfig.get().lightMode=sample%2==1;
+                        ToolkitConfig.get().liveFishPrices=true;
                         mc.getWindow().setWindowed(sample>=2?1000:1280,800);
                         mc.options.guiScale().set(sample>=2?3:2);mc.resizeGui();
                         mc.setScreenAndShow(new ToolkitScreen(null,2));press(mc,"Prices");
+                        pressTopic(mc,"Use Fish Market prices");
                         priceInput(mc,"1 GC in IGM").setValue("80m");
                         priceInput(mc,"Realm crops").setValue("50m");
                         priceInput(mc,"Gold shard").setValue("120k");
@@ -1611,7 +1616,39 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     }
                     stage++;return;
                 }
-                if(stage==347||stage==335&&Boolean.getBoolean("toolkit.earningsPreviewOnly")){
+                if(stage>=347&&stage<359){
+                    int sample=(stage-347)/3,step=(stage-347)%3;
+                    if(step==0){
+                        var cfg=ToolkitConfig.get();
+                        cfg.liveFishPrices=true;
+                        cfg.lightMode=sample%2==1;
+                        mc.getWindow().setWindowed(sample>=2?1000:1280,800);
+                        mc.options.guiScale().set(sample>=2?3:2);mc.resizeGui();
+                        mc.setScreenAndShow(new ToolkitScreen(null,ToolkitScreen.PRICES_PAGE));
+                        if(sample>=2){
+                            var screen=mc.gui.screen();
+                            screen.mouseScrolled(screen.width/2,screen.height/2,0,-5.7);
+                        }
+                    }else if(step==1){
+                        capture(mc,"fish-market-"+sample);assertControls(mc);scrollBottom(mc);
+                    }else{
+                        capture(mc,"fish-market-scrolled-"+sample);assertControls(mc);
+                        var tropical=mc.gui.screen().children().stream()
+                            .filter(c->c instanceof Button b&&b.visible&&matchesSetting(b,"Tropical fish · 2%"))
+                            .map(c->(Button)c).findFirst().orElseThrow();
+                        check(!tropical.active,"Fish Market quotes are read-only");
+                        var market=FishMarketPrices.INSTANCE.state();
+                        if(market.hasSnapshot()){
+                            var quote=market.quotes().get(PriceSettings.Item.TROPICAL_FISH);
+                            String amount=quote==null?"No offer":CompactMoney.price(quote.shulkerIgm())+" IGM / shulker";
+                            check(tropical.getMessage().getString().equals("Tropical fish · 2%: "+amount),"The visible quote matches the current market snapshot");
+                            check(ToolkitConfig.get().fishIgm(PriceSettings.Item.TROPICAL_FISH,1)==(quote==null?0:quote.pieceIgm()),
+                                    "Fishing earnings use market prices per item");
+                        }
+                    }
+                    stage++;return;
+                }
+                if(stage==359||stage==335&&Boolean.getBoolean("toolkit.earningsPreviewOnly")){
                     check(Files.exists(output.resolve("screenshots/earnings-details-3.png")), "Earnings breakdown rendered at the compact bottom edge");
                     Files.writeString(output.resolve("EARNINGS-DETAILS-PASS.txt"),"PASS: default and rebound held key, persistence, release, menu exclusion, unbind, repricing and four layouts\n");
                     if(Boolean.getBoolean("toolkit.earningsPreviewOnly")){
@@ -1718,6 +1755,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         constructor.setAccessible(true);
         var reloaded=constructor.newInstance();
         check(reloaded.prices.cashPerGc()==100_000_000&&reloaded.prices.realmBatch()==100_000
+              &&!reloaded.liveFishPrices
               &&reloaded.prices.usesGc(PriceSettings.Item.GOLD_SHARD)&&reloaded.prices.usesGc(PriceSettings.Item.COD)
               &&reloaded.prices.batchSize(PriceSettings.Item.GOLD_SHARD)==1728
               &&reloaded.prices.batchSize(PriceSettings.Item.VOTE_KEY)==64
@@ -1734,7 +1772,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             Files.writeString(toolkitPath,"{\"realmMoneyPerMillionCrops\":1234567}");
             Files.writeString(fishingPath,"{\"codPrice\":150000,\"tropicalPrice\":230000,\"oniVoteKeyPrice\":42000,\"oniShardPrice\":123000}");
             var legacy=constructor.newInstance();
-            check(legacy.codPrice==150_000&&legacy.tropicalPrice==230_000&&legacy.voteKeyIgm()==42_000
+            check(legacy.liveFishPrices&&legacy.codPrice==150_000&&legacy.tropicalPrice==230_000&&legacy.voteKeyIgm()==42_000
                   &&legacy.goldShardIgm()==123_000&&legacy.realmIgmPerMillion()==1_234_567
                   &&legacy.prices.realmBatch()==1_000_000&&!legacy.prices.usesGc(PriceSettings.Item.COD)
                   &&legacy.prices.batchSize(PriceSettings.Item.GOLD_SHARD)==1&&legacy.prices.batchSize(PriceSettings.Item.COD)==1,

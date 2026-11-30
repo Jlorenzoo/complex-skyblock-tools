@@ -113,6 +113,9 @@ public final class ToolkitMod implements ClientModInitializer {
             TreasureChestTracker.tick(mc);
             BoneLeggingsTracker.connection(mc.getConnection());
             UpdateManager.tick();
+            if(ToolkitConfig.get().liveFishPrices&&(mc.player!=null||mc.gui.screen() instanceof ToolkitScreen)){
+                FishMarketPrices.INSTANCE.refresh(false);
+            }
             if(mc.level!=previousLevel){FISHING_EARNINGS.reset();previousLevel=mc.level;}
             if(mc!=null&&mc.player!=null){
                 UpdateManager.checkAndNotifyChat(mc.player);

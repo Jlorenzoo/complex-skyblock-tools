@@ -24,6 +24,7 @@ public final class ToolkitConfig {
     // Amounts are stored per item (per million for Realm crops) in the selected currency.
     public double goldShardPrice,voteKeyPrice,realmMoneyPerMillionCrops;
     public double codPrice,salmonPrice,pufferPrice,tropicalPrice;
+    boolean liveFishPrices=true;
     public final PriceSettings prices = new PriceSettings();
     public int cropHarvestHudX=12,cropHarvestHudY=90;
     public boolean fishEarningsHud=com.moneybooster.ModConfig.getInstance().isAverageEnabled(),rateTestHud=true;
@@ -94,6 +95,7 @@ public final class ToolkitConfig {
             prices.load(j);
             fishPricesSaved=j.has("codPrice");
             readFishPrices(j);
+            if(j.get("liveFishPrices") instanceof JsonPrimitive live&&live.isBoolean())liveFishPrices=live.getAsBoolean();
             if(j.has("cropHarvestHud"))cropHarvestHud=j.get("cropHarvestHud").getAsBoolean();
             if(j.has("cropHarvestHudX"))cropHarvestHudX=Math.clamp(j.get("cropHarvestHudX").getAsInt(),0,10000);
             if(j.has("cropHarvestHudY"))cropHarvestHudY=Math.clamp(j.get("cropHarvestHudY").getAsInt(),0,10000);
@@ -164,6 +166,12 @@ public final class ToolkitConfig {
     public double goldShardIgm(){return prices.inIgm(PriceSettings.Item.GOLD_SHARD,goldShardPrice);}
     public double voteKeyIgm(){return prices.inIgm(PriceSettings.Item.VOTE_KEY,voteKeyPrice);}
     public double realmIgmPerMillion(){return prices.inIgm(PriceSettings.Item.REALM_CROPS,realmMoneyPerMillionCrops);}
+    public double fishIgm(PriceSettings.Item item,double savedPrice){
+        var market=FishMarketPrices.INSTANCE.state();
+        if(!liveFishPrices||!market.hasSnapshot())return prices.inIgm(item,savedPrice);
+        var quote=market.quotes().get(item);
+        return quote==null?0:quote.pieceIgm();
+    }
     public int highlightColor(){int[] colors={0x0078D7,0x89BBA0,0xC0C8D0};return ((int)(highlightOpacity*255)<<24)|colors[highlight];}
     private static double readGain(JsonObject json,String key){
         if(!json.has(key))return 1.9;
@@ -215,6 +223,7 @@ public final class ToolkitConfig {
             j.addProperty("realmMoneyPerMillionCrops",realmMoneyPerMillionCrops);
             j.addProperty("codPrice",codPrice);j.addProperty("salmonPrice",salmonPrice);
             j.addProperty("pufferPrice",pufferPrice);j.addProperty("tropicalPrice",tropicalPrice);
+            j.addProperty("liveFishPrices",liveFishPrices);
             j.add("priceSettings",prices.toJson());
             j.addProperty("cropHarvestHudX",cropHarvestHudX);
             j.addProperty("cropHarvestHudY",cropHarvestHudY);

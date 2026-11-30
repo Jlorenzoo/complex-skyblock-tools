@@ -53,6 +53,7 @@ public final class ToolkitSearch {
         new Entry(ToolkitScreen.PRICES_PAGE,"Prices","Item values","Vote Key","fishing reward sell value votekey earnings piece stack shulker"),
         new Entry(ToolkitScreen.PRICES_PAGE,"Prices","Item values","Gold shard","gold shards farming fishing realm price value income piece stack shulker"),
         new Entry(ToolkitScreen.PRICES_PAGE,"Prices","Item values","Realm crops","crops harvest rate money per 100k 1m million realm farming income price"),
+        new Entry(ToolkitScreen.PRICES_PAGE,"Prices","Item values","Use Fish Market prices","fishing automatic live sync prices player warp pwarp buyer"),
         new Entry(ToolkitScreen.PRICES_PAGE,"Prices","Item values","Cod · 60%","cod sell price earnings calculate fish value fishing piece stack shulker"),
         new Entry(ToolkitScreen.PRICES_PAGE,"Prices","Item values","Salmon · 25%","salmon sell price earnings calculate fish value fishing piece stack shulker"),
         new Entry(ToolkitScreen.PRICES_PAGE,"Prices","Item values","Pufferfish · 13%","puffer sell price earnings calculate fish value fishing piece stack shulker"),

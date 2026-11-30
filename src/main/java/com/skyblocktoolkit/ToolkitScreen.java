@@ -871,12 +871,58 @@ public final class ToolkitScreen extends Screen {
         priceRow("Gold shard",PriceSettings.Item.GOLD_SHARD,71,()->config.goldShardPrice,v->config.goldShardPrice=v);
         priceRow("Vote Key",PriceSettings.Item.VOTE_KEY,95,()->config.voteKeyPrice,v->config.voteKeyPrice=v);
         priceHeading("Fish · estimated catch mix",117);
-        priceRow("Cod · 60%",PriceSettings.Item.COD,130,()->config.codPrice,v->config.codPrice=v);
-        priceRow("Salmon · 25%",PriceSettings.Item.SALMON,154,()->config.salmonPrice,v->config.salmonPrice=v);
-        priceRow("Pufferfish · 13%",PriceSettings.Item.PUFFERFISH,178,()->config.pufferPrice,v->config.pufferPrice=v);
-        priceRow("Tropical fish · 2%",PriceSettings.Item.TROPICAL_FISH,202,()->config.tropicalPrice,v->config.tropicalPrice=v);
+        toggle("Use Fish Market prices",130,()->config.liveFishPrices,()->{
+            config.liveFishPrices=!config.liveFishPrices;
+            clearBody();buildBody();
+        });
+        int firstFish=154;
+        int spacing=24;
+        if(config.liveFishPrices){
+            FishMarketPrices.INSTANCE.refresh(true);
+            label(ToolkitScreen::fishMarketStatus,154,ToolkitTheme.palette().muted(),1);
+            firstFish=168;
+            spacing=26;
+        }
+        fishPriceRow("Cod · 60%",PriceSettings.Item.COD,firstFish,()->config.codPrice,v->config.codPrice=v);
+        fishPriceRow("Salmon · 25%",PriceSettings.Item.SALMON,firstFish+spacing,()->config.salmonPrice,v->config.salmonPrice=v);
+        fishPriceRow("Pufferfish · 13%",PriceSettings.Item.PUFFERFISH,firstFish+2*spacing,()->config.pufferPrice,v->config.pufferPrice=v);
+        fishPriceRow("Tropical fish · 2%",PriceSettings.Item.TROPICAL_FISH,firstFish+3*spacing,()->config.tropicalPrice,v->config.tropicalPrice=v);
         label(()->"Weighted value / fish: "+BoosterStatsManager.formatMoney(ToolkitMod.FISHING.settings().averageFishPrice()),
-                226,ToolkitTheme.palette().muted(),1);
+                firstFish+4*spacing,ToolkitTheme.palette().muted(),1);
+    }
+
+    private static String fishMarketStatus(){
+        var market=FishMarketPrices.INSTANCE.state();
+        if(market.unavailable())return market.hasSnapshot()?"Offline · last market prices":"Offline · saved manual prices";
+        return market.hasSnapshot()?"Live · refreshes every 30s":"Connecting · saved manual prices";
+    }
+
+    private void fishPriceRow(String name,PriceSettings.Item item,int top,DoubleSupplier read,DoubleConsumer write){
+        var config=ToolkitConfig.get();
+        if(!config.liveFishPrices){
+            priceRow(name,item,top,read,write);
+            return;
+        }
+        top=settingTop(name,top,26);
+        if(top<0)return;
+        Supplier<String> amount=()->{
+            var market=FishMarketPrices.INSTANCE.state();
+            if(market.hasSnapshot()){
+                var quote=market.quotes().get(item);
+                return quote==null?"No offer":CompactMoney.price(quote.shulkerIgm())+" IGM / shulker";
+            }
+            double saved=config.prices.inIgm(item,read.getAsDouble());
+            return saved>0?CompactMoney.batchPrice(saved,PriceSettings.ItemUnit.SHULKER.count)+" IGM / shulker":"No price";
+        };
+        var row=addRenderableWidget(ToolkitButton.setting(name,amount,b->{},layout.bodyX(),layout.bodyY(),layout.bodyWidth()));
+        row.active=false;
+        controls.add(new Control(row,top,20));
+        labels.add(new Label(()->{
+            var market=FishMarketPrices.INSTANCE.state();
+            var quote=market.hasSnapshot()?market.quotes().get(item):null;
+            return quote==null?"":"/pw "+quote.warp();
+        },top+17,ToolkitTheme.palette().muted(),.85f,6));
+        contentHeight=Math.max(contentHeight,top+25);
     }
 
     private void priceHeading(String name,int top){
