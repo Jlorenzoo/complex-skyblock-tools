@@ -32,6 +32,7 @@ public final class ToolkitScreen extends Screen {
     private double grabX,grabY;
     private int bindingTarget; // 0=none, 1=menu, 2=blackout, 3=sellall, 4=fullbright, 5=earnings details
     private boolean fishEarnings;
+    private boolean openingPrices;
     private String statsProfileId,statsSessionId;
     private int statsSessionScroll;
     private final Map<ToolkitButton,ItemStack> statsItemTooltips=new LinkedHashMap<>();
@@ -131,7 +132,12 @@ public final class ToolkitScreen extends Screen {
         "Individual items, earnings & past sessions",
         "Item values used by earnings estimates"
     };
-    public ToolkitScreen(Screen parent,int page){super(Component.literal("Complexify"));this.parent=parent;this.page=routePage(page);}
+    public ToolkitScreen(Screen parent,int page){
+        super(Component.literal("Complexify"));
+        this.parent=parent;
+        this.page=routePage(page);
+        openingPrices=this.page==PRICES_PAGE;
+    }
     private static int routePage(int p){
         return switch(p){
             case 0,1->1;
@@ -146,6 +152,10 @@ public final class ToolkitScreen extends Screen {
     }
     @Override protected void init(){
         dropdown=null;
+        if(openingPrices){
+            openingPrices=false;
+            if(ToolkitConfig.get().liveFishPrices)FishMarketPrices.INSTANCE.refresh(true);
+        }
         layout=ToolkitLayout.hub(width,height);topicBack=null;controls.clear();statsItemTooltips.clear();labels.clear();settingFields.clear();contentHeight=0;
         if(page==5){initLayout();return;}
         int x=layout.x(),y=layout.y(),w=layout.width();
@@ -174,7 +184,15 @@ public final class ToolkitScreen extends Screen {
         initSearch();
         buildBody();
     }
-    private void go(int next){persist();if(next==page)selectedTopics.remove(page);if(next==5)layoutReturnPage=page==5?1:page;page=next==0?1:next;scroll=0;dragging=0;bindingTarget=0;fishEarnings=false;query="";rebuildWidgets();}
+    private void go(int next){
+        persist();
+        if(next==page)selectedTopics.remove(page);
+        if(next==5)layoutReturnPage=page==5?1:page;
+        page=next==0?1:next;
+        openingPrices=page==PRICES_PAGE;
+        scroll=0;dragging=0;bindingTarget=0;fishEarnings=false;query="";
+        rebuildWidgets();
+    }
     private void initSearch(){
         int sx,sy,sw,editW,clearX,clearY,clearW,clearH;
         if(!layout.compact()){
@@ -873,12 +891,12 @@ public final class ToolkitScreen extends Screen {
         priceHeading("Fish · estimated catch mix",117);
         toggle("Use Fish Market prices",130,()->config.liveFishPrices,()->{
             config.liveFishPrices=!config.liveFishPrices;
+            if(config.liveFishPrices)FishMarketPrices.INSTANCE.refresh(true);
             clearBody();buildBody();
         });
         int firstFish=154;
         int spacing=24;
         if(config.liveFishPrices){
-            FishMarketPrices.INSTANCE.refresh(true);
             label(ToolkitScreen::fishMarketStatus,154,ToolkitTheme.palette().muted(),1);
             firstFish=168;
             spacing=26;
@@ -894,7 +912,7 @@ public final class ToolkitScreen extends Screen {
     private static String fishMarketStatus(){
         var market=FishMarketPrices.INSTANCE.state();
         if(market.unavailable())return market.hasSnapshot()?"Offline · last market prices":"Offline · saved manual prices";
-        return market.hasSnapshot()?"Live · refreshes every 30s":"Connecting · saved manual prices";
+        return market.hasSnapshot()?"Live · refreshes on open and every 12h":"Connecting · saved manual prices";
     }
 
     private void fishPriceRow(String name,PriceSettings.Item item,int top,DoubleSupplier read,DoubleConsumer write){

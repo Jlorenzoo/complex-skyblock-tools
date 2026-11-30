@@ -20,8 +20,7 @@ import java.util.function.LongSupplier;
 final class FishMarketPrices {
     static final FishMarketPrices INSTANCE = new FishMarketPrices(
             URI.create("https://skyblock-fish-market.jlorenzoo.chatgpt.site/api/market"), System::nanoTime);
-    private static final long REFRESH_INTERVAL = TimeUnit.SECONDS.toNanos(30);
-    private static final long MENU_INTERVAL = TimeUnit.SECONDS.toNanos(5);
+    private static final long REFRESH_INTERVAL = TimeUnit.HOURS.toNanos(12);
     private static final int MAX_RESPONSE_BYTES = 256 * 1024;
     private static final int STACKS_PER_SHULKER = PriceSettings.ItemUnit.SHULKER.count / PriceSettings.ItemUnit.STACK.count;
     // The website's fish array uses this order.
@@ -58,8 +57,7 @@ final class FishMarketPrices {
             refresh = null;
         }
         long now = nanoTime.getAsLong();
-        long interval = openingMenu ? MENU_INTERVAL : REFRESH_INTERVAL;
-        if (now - lastAttempt < interval) return;
+        if (!openingMenu && now - lastAttempt < REFRESH_INTERVAL) return;
         lastAttempt = now;
         refresh = CompletableFuture.supplyAsync(this::fetch);
     }

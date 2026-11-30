@@ -5,6 +5,7 @@ import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -26,9 +27,12 @@ public final class FishMarketPricesTest {
     public static void main(String[] args) throws Exception {
         var clock = new AtomicLong();
         var response = new AtomicReference<>(MARKET);
+        var earlyRequest = new AtomicReference<CountDownLatch>();
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/api/market", exchange -> {
             try (exchange) {
+                var latch = earlyRequest.get();
+                if (latch != null) latch.countDown();
                 byte[] body = response.get().getBytes(StandardCharsets.UTF_8);
                 exchange.sendResponseHeaders(200, body.length);
                 exchange.getResponseBody().write(body);
@@ -37,7 +41,7 @@ public final class FishMarketPricesTest {
         server.start();
         try {
             var market = new FishMarketPrices(URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/api/market"), clock::get);
-            await(market, false, () -> market.state().hasSnapshot());
+            await(market, () -> market.state().hasSnapshot());
             var prices = market.state().quotes();
             check(prices.get(Item.COD).warp().equals("Bulk") && prices.get(Item.COD).shulkerIgm() == 12_420_000,
                     "Equal stack and shulker bids keep the first offer and exclude incomplete rows");
@@ -47,29 +51,38 @@ public final class FishMarketPricesTest {
                     "Exact decimal prices and an empty fish list are supported");
 
             response.set(MARKET.replace("0,46", "0,50"));
-            clock.set(TimeUnit.SECONDS.toNanos(30));
-            await(market, false, () -> market.state().quotes().get(Item.COD).warp().equals("Stack buyer"));
-            check(market.state().quotes().get(Item.COD).shulkerIgm() == 13_500_000, "Polling applies a saved price change");
+            long menuOpenedAt = TimeUnit.SECONDS.toNanos(1);
+            clock.set(menuOpenedAt);
+            market.refresh(true);
+            await(market, () -> market.state().quotes().get(Item.COD).warp().equals("Stack buyer"));
+            check(market.state().quotes().get(Item.COD).shulkerIgm() == 13_500_000, "Opening Prices applies a saved price change");
 
             response.set("{\"market\":{\"fish\":[[]]}}");
-            clock.set(TimeUnit.SECONDS.toNanos(35));
-            await(market, true, () -> market.state().unavailable());
+            long backgroundRefreshAt = menuOpenedAt + TimeUnit.HOURS.toNanos(12);
+            var premature = new CountDownLatch(1);
+            earlyRequest.set(premature);
+            clock.set(backgroundRefreshAt - 1);
+            market.refresh(false);
+            check(!premature.await(150, TimeUnit.MILLISECONDS), "No background request before 12 hours");
+            earlyRequest.set(null);
+            clock.set(backgroundRefreshAt);
+            await(market, () -> market.state().unavailable());
             check(market.state().quotes().get(Item.COD).shulkerIgm() == 13_500_000, "A malformed response preserves the last market prices");
 
             response.set("{\"market\":{\"fish\":[[],[],[],[]]}}");
-            clock.set(TimeUnit.SECONDS.toNanos(65));
-            await(market, false, () -> !market.state().unavailable());
+            market.refresh(true);
+            await(market, () -> !market.state().unavailable());
             check(market.state().quotes().isEmpty(), "A valid empty market clears previous offers");
         } finally {
             server.stop(0);
         }
-        System.out.println("Fish Market ranking, polling and outage recovery passed");
+        System.out.println("Fish Market ranking, refresh on open, 12-hour polling and outage recovery passed");
     }
 
-    private static void await(FishMarketPrices market, boolean openingMenu, BooleanSupplier applied) throws InterruptedException {
+    private static void await(FishMarketPrices market, BooleanSupplier applied) throws InterruptedException {
         long start = System.nanoTime();
         while (!applied.getAsBoolean() && System.nanoTime() - start < TimeUnit.SECONDS.toNanos(5)) {
-            market.refresh(openingMenu);
+            market.refresh(false);
             Thread.sleep(5);
         }
         check(applied.getAsBoolean(), "Market update reached the client");
