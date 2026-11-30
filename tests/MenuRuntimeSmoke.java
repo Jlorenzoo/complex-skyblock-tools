@@ -46,24 +46,24 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
 
     private void haulPreview(Minecraft mc, int step) throws Exception {
         var haul = CurrentHaul.get();
-        int sample = step / 6;
+        int sample = step / 7;
         boolean compact = sample >= 2;
         String suffix = (sample % 2 == 0 ? "dark" : "light") + (compact ? "-compact" : "");
         var key = new KeyEvent(GLFW.GLFW_KEY_GRAVE_ACCENT, 0, 0);
-        switch (step % 6) {
+        switch (step % 7) {
             case 0 -> {
                 haul.reset();
                 var config = ToolkitConfig.get();
                 config.lightMode = sample % 2 == 1;
                 config.liveFishPrices = false;
-                for (var fish : new PriceSettings.Item[]{PriceSettings.Item.COD, PriceSettings.Item.SALMON,
-                        PriceSettings.Item.PUFFERFISH, PriceSettings.Item.TROPICAL_FISH}) {
-                    if (config.prices.usesGc(fish)) config.prices.switchCurrency(fish, 1);
-                }
-                config.codPrice = 1000;
-                config.salmonPrice = 2000;
-                config.pufferPrice = 3000;
-                config.tropicalPrice = 0;
+                config.fishSaleSource = ToolkitConfig.FishSaleSource.PLAYER_WARP;
+                config.codPrice = config.salmonPrice = config.pufferPrice = config.tropicalPrice = 9000;
+                config.setShopFishPrice(PriceSettings.Item.COD, 1000);
+                config.setShopFishPrice(PriceSettings.Item.SALMON, 2000);
+                config.setShopFishPrice(PriceSettings.Item.PUFFERFISH, 3000);
+                config.setShopFishPrice(PriceSettings.Item.TROPICAL_FISH, 0);
+                config.setShopFishPrice(PriceSettings.Item.COOKED_COD, 5000);
+                config.setShopFishPrice(PriceSettings.Item.COOKED_SALMON, 6000);
                 mc.getWindow().setWindowed(compact ? 1000 : 1280, compact ? 720 : 800);
                 mc.options.guiScale().set(compact ? 3 : 2);
                 mc.resizeGui();
@@ -90,21 +90,36 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 ScreenKeyboardEvents.allowKeyPress(chest).invoker().allowKeyPress(chest, key);
                 check(!clicks.allowMouseClick(chest, click) && haul.entries().size() == 1, "Repeated clicks leave one scan");
                 check(chest.getMenu().getSlot(0).getItem().getCount() == 10, "The scan leaves the chest unchanged");
-                var expected = new CurrentHaul.Contents(13, 8, 4, 2, 1);
+                var expected = new CurrentHaul.Contents(13, 8, 4, 2, 5, 7, 1);
                 check(haul.totals().equals(expected), "Counts loose fish and the full mixed shulker, excludes inventory and tracks unavailable boxes");
-                var value = expected.value(CurrentHaul.Prices.current(ToolkitConfig.get()));
-                check(value.igm() == 41_000 && value.unpricedFish() == 2 && value.partial(), "Prices actual species counts and reports missing values");
+                var value = expected.value(ToolkitConfig.get());
+                check(value.igm() == 108_000 && value.unpricedFish() == 2 && value.partial(), "Current Haul uses /sell even when fishing uses /pw and never fills a missing /sell price with a /pw quote");
                 var reopened = new CurrentHaul(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("complexify-haul.json"));
                 check(reopened.entries().equals(haul.entries()), "Saved scans survive reopening the local store");
+                if (sample == 0) {
+                    Path legacy = Files.createTempFile("haul-legacy-", ".json");
+                    try {
+                        Files.writeString(legacy, """
+                            [{"id":1,"title":"Chest","scannedAt":0,"contents":
+                              {"cod":13,"salmon":8,"pufferfish":4,"tropicalFish":2,"unknownBoxes":1}}]
+                            """);
+                        check(new CurrentHaul(legacy).totals().equals(new CurrentHaul.Contents(13, 8, 4, 2, 0, 0, 1)),
+                                "Older saved scans load with zero cooked fish");
+                    } finally { Files.deleteIfExists(legacy); }
+                }
                 mc.setScreenAndShow(new ToolkitScreen(null, 2));
                 pressTopic(mc, "Current Haul");
             }
             case 3 -> {
                 assertControls(mc);
                 capture(mc, "haul-summary-" + suffix);
-                scrollHaul(mc, -100);
+                if (compact) scrollHaul(mc, -4);
             }
             case 4 -> {
+                capture(mc, "haul-total-" + suffix);
+                scrollHaul(mc, -100);
+            }
+            case 5 -> {
                 assertControls(mc);
                 capture(mc, "haul-list-" + suffix);
                 press(mc, "Update");
@@ -112,21 +127,26 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 var preview = new HaulPreview(compact, 20);
                 mc.setScreenAndShow(preview);
                 var chest = preview.chest;
+                chest.fillShulkers();
+                ToolkitConfig.get().setShopFishPrice(PriceSettings.Item.TROPICAL_FISH, 4000);
                 ScreenKeyboardEvents.allowKeyPress(chest).invoker().allowKeyPress(chest, key);
                 check(!ScreenMouseEvents.allowMouseClick(chest).invoker().allowMouseClick(chest, chest.haulClick()), "Update consumes the chest click");
-                check(haul.entries().size() == 1 && haul.pendingId() == 0 && haul.totals().cod() == 23, "Rescanning replaces the selected entry");
-                check(haul.capture("Second chest", new CurrentHaul.Contents(2, 0, 0, 0, 0))
-                        && haul.totals().cod() == 25, "Multiple captures produce a combined total");
+                var fullChest = new CurrentHaul.Contents(8660, 8640, 8640, 8640, 0, 0, 0);
+                check(haul.entries().size() == 1 && haul.pendingId() == 0 && haul.totals().equals(fullChest),
+                        "Rescanning reads all 34,560 fish in 20 full shulkers and the 20 loose cod");
+                var value = fullChest.value(ToolkitConfig.get());
+                check(value.igm() == 86_420_000 && !value.partial(), "A chest with 20 full shulkers has the exact combined /sell value");
+                check(haul.capture("Second chest", new CurrentHaul.Contents(2, 0, 0, 0, 0, 0, 0))
+                        && haul.totals().cod() == 8662, "Multiple captures produce a combined total");
                 mc.setScreenAndShow(new ToolkitScreen(null, 2));
                 pressTopic(mc, "Current Haul");
                 scrollHaul(mc, -100);
             }
-            case 5 -> {
+            case 6 -> {
                 press(mc, "Remove");
                 check(haul.entries().size() == 1, "Remove deletes one listing");
                 scrollHaul(mc, 100);
-                scrollHaul(mc, -3);
-                press(mc, "Reset haul");
+                pressHaulReset(mc);
                 press(mc, "Cancel");
                 check(haul.entries().size() == 1, "Cancel keeps the current haul");
                 press(mc, "Reset haul");
@@ -135,6 +155,19 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             }
             default -> throw new AssertionError(step);
         }
+    }
+
+    private void pressHaulReset(Minecraft mc) {
+        for (int i = 0; i < 16; i++) {
+            for (var child : mc.gui.screen().children()) {
+                if (child instanceof Button button && button.visible && button.getMessage().getString().equals("Reset haul")) {
+                    button.onPress(null);
+                    return;
+                }
+            }
+            scrollHaul(mc, -1);
+        }
+        throw new AssertionError("Reset haul action not found");
     }
 
     private static void scrollHaul(Minecraft mc, int steps) {
@@ -173,11 +206,24 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             getMenu().getSlot(0).set(new ItemStack(Items.COD, looseCod));
             var box = new ItemStack(Items.BLUE_SHULKER_BOX);
             box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(java.util.List.of(
-                    new ItemStack(Items.COD, 3), new ItemStack(Items.SALMON, 8), new ItemStack(Items.STICK),
+                    new ItemStack(Items.COD, 3), new ItemStack(Items.SALMON, 8), new ItemStack(Items.COOKED_COD, 5),
                     new ItemStack(Items.SAND), new ItemStack(Items.PUFFERFISH, 4), new ItemStack(Items.TROPICAL_FISH, 2))));
             getMenu().getSlot(1).set(box);
             getMenu().getSlot(2).set(new ItemStack(Items.SHULKER_BOX));
+            getMenu().getSlot(3).set(new ItemStack(Items.COOKED_SALMON, 7));
             getMenu().getSlot(getMenu().getRowCount() * 9).set(new ItemStack(Items.SALMON, 64));
+        }
+
+        private void fillShulkers() {
+            getMenu().getSlot(3).set(ItemStack.EMPTY);
+            var fish = java.util.List.of(Items.COD, Items.SALMON, Items.PUFFERFISH, Items.TROPICAL_FISH);
+            for (int box = 0; box < 20; box++) {
+                var items = new java.util.ArrayList<ItemStack>(27);
+                for (int slot = 0; slot < 27; slot++) items.add(new ItemStack(fish.get((box + slot) % fish.size()), 64));
+                var shulker = new ItemStack(Items.BLUE_SHULKER_BOX);
+                shulker.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(items));
+                getMenu().getSlot(box + 1).set(shulker);
+            }
         }
 
         MouseButtonEvent haulClick() {
@@ -836,9 +882,9 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 if(ticks%Integer.getInteger("toolkit.menuTickInterval",20)!=0)return;
                 if(Boolean.getBoolean("toolkit.haulPreviewOnly")) {
                     mc.setWindowActive(true);
-                    if(stage < 24) haulPreview(mc, stage++);
+                    if(stage < 28) haulPreview(mc, stage++);
                     else if(Files.exists(output.resolve("screenshots/haul-list-light-compact.png"))) {
-                        Files.writeString(output.resolve("PASS.txt"), "PASS: real chest input, mixed shulkers, private persistence, current prices, update, combined totals, removal, confirmation and four layouts\n");
+                        Files.writeString(output.resolve("PASS.txt"), "PASS: 20 full shulkers, cooked fish, distinct /sell pricing, legacy scans, per-fish icons, update, totals, removal, confirmation and four layouts\n");
                         System.exit(0);
                     }
                     return;
@@ -1842,9 +1888,8 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 "Choosing /sell keeps Fish Market sync enabled");
         check(Math.abs(ToolkitMod.FISHING.settings().averageFishPrice()-157)<.0001,
                 "Fishing estimates use the shop payout for each species");
-        var contents=new CurrentHaul.Contents(2,3,4,5,0);
-        check(contents.value(CurrentHaul.Prices.current(config)).igm()==4000,
-                "Current Haul uses the chosen server shop prices");
+        var contents=new CurrentHaul.Contents(2,3,4,5,0,0,0);
+        check(contents.value(config).igm()==4000, "Current Haul uses server shop prices");
         var constructor=ToolkitConfig.class.getDeclaredConstructor();
         constructor.setAccessible(true);
         var reloaded=constructor.newInstance();
@@ -1852,11 +1897,12 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
               &&reloaded.fishIgm(PriceSettings.Item.SALMON,1)==200&&reloaded.codPrice==config.codPrice,
                 "The source choice and separate price lists persist");
         priceInput(mc,"Tropical fish /sell").setValue("0");
-        check(contents.value(CurrentHaul.Prices.current(config)).unpricedFish()==5,
+        check(contents.value(config).unpricedFish()==5,
                 "An unset shop price leaves that species unpriced");
         selectDropdown(mc,"Fish estimate source",0);
         check(config.fishIgm(PriceSettings.Item.COD,config.codPrice)==pwarpPrice&&config.shopFishPrice(PriceSettings.Item.COD)==100,
                 "Switching to player warps preserves the server shop prices");
+        check(contents.value(config).igm()==2000, "Current Haul still uses /sell after changing the fishing estimate source");
     }
 
     private void switchPriceUnit(Minecraft mc,EditBox field,String unit){

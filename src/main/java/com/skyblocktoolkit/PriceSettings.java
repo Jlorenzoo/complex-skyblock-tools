@@ -6,7 +6,7 @@ import java.util.EnumSet;
 
 /** Display units for the saved prices. Earnings are always calculated in IGM. */
 public final class PriceSettings {
-    public enum Item { REALM_CROPS, GOLD_SHARD, VOTE_KEY, COD, SALMON, PUFFERFISH, TROPICAL_FISH }
+    public enum Item { REALM_CROPS, GOLD_SHARD, VOTE_KEY, COD, SALMON, PUFFERFISH, TROPICAL_FISH, COOKED_COD, COOKED_SALMON }
 
     enum ItemUnit {
         PIECE(1, "Piece"),

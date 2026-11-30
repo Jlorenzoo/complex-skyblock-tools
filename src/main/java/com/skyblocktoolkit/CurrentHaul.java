@@ -14,6 +14,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 
 final class CurrentHaul {
     private static final Gson GSON = new Gson();
@@ -26,42 +28,61 @@ final class CurrentHaul {
 
     static CurrentHaul get() { return Local.HAUL; }
 
-    record Contents(long cod, long salmon, long pufferfish, long tropicalFish, long unknownBoxes) {
-        Contents {
-            if (cod < 0 || salmon < 0 || pufferfish < 0 || tropicalFish < 0 || unknownBoxes < 0)
-                throw new IllegalArgumentException("Haul counts must be nonnegative");
-        }
+    enum Fish {
+        COD("Cod", Items.COD, PriceSettings.Item.COD),
+        COOKED_COD("Cooked cod", Items.COOKED_COD, PriceSettings.Item.COOKED_COD),
+        SALMON("Salmon", Items.SALMON, PriceSettings.Item.SALMON),
+        COOKED_SALMON("Cooked salmon", Items.COOKED_SALMON, PriceSettings.Item.COOKED_SALMON),
+        PUFFERFISH("Pufferfish", Items.PUFFERFISH, PriceSettings.Item.PUFFERFISH),
+        TROPICAL_FISH("Tropical fish", Items.TROPICAL_FISH, PriceSettings.Item.TROPICAL_FISH);
 
-        long fish() { return cod + salmon + pufferfish + tropicalFish; }
+        final String label;
+        final Item icon;
+        final PriceSettings.Item priceKey;
 
-        Contents plus(Contents other) {
-            return new Contents(cod + other.cod, salmon + other.salmon, pufferfish + other.pufferfish,
-                    tropicalFish + other.tropicalFish, unknownBoxes + other.unknownBoxes);
-        }
-
-        Value value(Prices prices) {
-            double igm = cod * prices.cod + salmon * prices.salmon + pufferfish * prices.pufferfish
-                    + tropicalFish * prices.tropicalFish;
-            long unpriced = (prices.cod == 0 ? cod : 0) + (prices.salmon == 0 ? salmon : 0)
-                    + (prices.pufferfish == 0 ? pufferfish : 0) + (prices.tropicalFish == 0 ? tropicalFish : 0);
-            return new Value(igm, unpriced, unknownBoxes);
+        Fish(String label, Item icon, PriceSettings.Item priceKey) {
+            this.label = label;
+            this.icon = icon;
+            this.priceKey = priceKey;
         }
     }
 
-    record Prices(double cod, double salmon, double pufferfish, double tropicalFish) {
-        static Prices current(ToolkitConfig config) {
-            var market = FishMarketPrices.INSTANCE.state();
-            return new Prices(price(config, market, PriceSettings.Item.COD, config.codPrice),
-                    price(config, market, PriceSettings.Item.SALMON, config.salmonPrice),
-                    price(config, market, PriceSettings.Item.PUFFERFISH, config.pufferPrice),
-                    price(config, market, PriceSettings.Item.TROPICAL_FISH, config.tropicalPrice));
+    record Contents(long cod, long salmon, long pufferfish, long tropicalFish, long cookedCod, long cookedSalmon,
+                    long unknownBoxes) {
+        Contents {
+            if (cod < 0 || salmon < 0 || pufferfish < 0 || tropicalFish < 0 || cookedCod < 0 || cookedSalmon < 0 || unknownBoxes < 0)
+                throw new IllegalArgumentException("Haul counts must be nonnegative");
         }
 
-        private static double price(ToolkitConfig config, FishMarketPrices.State market, PriceSettings.Item fish, double saved) {
-            if (config.fishSaleSource == ToolkitConfig.FishSaleSource.SERVER_SHOP) return config.shopFishPrice(fish);
-            var quote = config.liveFishPrices && market.hasSnapshot() ? market.quotes().get(fish) : null;
-            double value = quote == null ? config.prices.inIgm(fish, saved) : quote.pieceIgm();
-            return Double.isFinite(value) && value > 0 ? value : 0;
+        long fish() { return cod + salmon + pufferfish + tropicalFish + cookedCod + cookedSalmon; }
+
+        long count(Fish fish) {
+            return switch (fish) {
+                case COD -> cod;
+                case SALMON -> salmon;
+                case PUFFERFISH -> pufferfish;
+                case TROPICAL_FISH -> tropicalFish;
+                case COOKED_COD -> cookedCod;
+                case COOKED_SALMON -> cookedSalmon;
+            };
+        }
+
+        Contents plus(Contents other) {
+            return new Contents(cod + other.cod, salmon + other.salmon, pufferfish + other.pufferfish,
+                    tropicalFish + other.tropicalFish, cookedCod + other.cookedCod, cookedSalmon + other.cookedSalmon,
+                    unknownBoxes + other.unknownBoxes);
+        }
+
+        Value value(ToolkitConfig config) {
+            double igm = 0;
+            long unpriced = 0;
+            for (var fish : Fish.values()) {
+                long count = count(fish);
+                double price = config.shopFishPrice(fish.priceKey);
+                igm += count * price;
+                if (price == 0) unpriced += count;
+            }
+            return new Value(igm, unpriced, unknownBoxes);
         }
     }
 
@@ -108,7 +129,7 @@ final class CurrentHaul {
     String error() { return error; }
 
     Contents totals() {
-        var total = new Contents(0, 0, 0, 0, 0);
+        var total = new Contents(0, 0, 0, 0, 0, 0, 0);
         for (var entry : entries) total = total.plus(entry.contents);
         return total;
     }

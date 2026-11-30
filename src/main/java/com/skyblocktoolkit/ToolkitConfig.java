@@ -110,7 +110,8 @@ public final class ToolkitConfig {
             }
             if(j.get("shopFishPrices") instanceof JsonObject shop){
                 for(var fish:new PriceSettings.Item[]{PriceSettings.Item.COD,PriceSettings.Item.SALMON,
-                        PriceSettings.Item.PUFFERFISH,PriceSettings.Item.TROPICAL_FISH}){
+                        PriceSettings.Item.PUFFERFISH,PriceSettings.Item.TROPICAL_FISH,
+                        PriceSettings.Item.COOKED_COD,PriceSettings.Item.COOKED_SALMON}){
                     setShopFishPrice(fish,readPrice(shop,fish.name()));
                 }
             }

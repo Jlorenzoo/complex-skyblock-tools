@@ -50,7 +50,7 @@ public final class ToolkitScreen extends Screen {
     private record Topic(String title,String summary){}
     private List<Topic> topics(){return switch(page){
         case 1->List.of(new Topic("Booster timers","Money & XP timers, activation and ending alerts"),new Topic("Coconut alerts","Sound, banners and minimum boost"),new Topic("Earnings & statistics","History, rate tests and crop averages"));
-        case 2->List.of(new Topic("Farming","Crop visibility, earnings and gold shards"),new Topic("Fishing","Bite volume, depleted areas and earnings window"),new Topic("Mining & XP","XP per hour and booster accounting"),new Topic("Current Haul","Saved chests and the estimated value of their fish"));
+        case 2->List.of(new Topic("Farming","Crop visibility, earnings and gold shards"),new Topic("Fishing","Bite volume, depleted areas and earnings window"),new Topic("Mining & XP","XP per hour and booster accounting"),new Topic("Current Haul","Saved fish and their estimated /sell value"));
         case 3->SeasonalRegistry.ITEMS.stream().map(item->new Topic(item.name(),item.subtitle())).toList();
         case 4->List.of(new Topic("Active HUD elements","Choose which displays appear in-game"),new Topic("Layout & positioning","Move displays or restore their positions"),new Topic("Treasure chests","Discovery details, estimates and appearance"),new Topic("Voice & music","See your microphone and music broadcast state"));
         case 6->List.of(new Topic("Keyboard shortcuts","Menu, sell all, blackout and fullbright keys"),new Topic("Startup","Auto-join and server resource packs"),new Topic("Chat selection & copy","Text selection and chat appearance"),new Topic("Auction notifications","Sale sounds, volume and previews"),new Topic("Sound Library","Choose and preview every Toolkit alert"),new Topic("Display & visuals","Fullbright and lighting"),new Topic("Blackout (AFK)","Screen dimming and wake controls"));
@@ -116,6 +116,8 @@ public final class ToolkitScreen extends Screen {
     private ToolkitLayout layout;
     private final List<Control> controls=new ArrayList<>();
     private final List<Label> labels=new ArrayList<>();
+    private final List<HaulAmount> haulAmounts=new ArrayList<>();
+    private record HaulAmount(int top, String title, String amount, ItemStack icon, boolean total){}
     private record Control(AbstractWidget widget,int top,int rowHeight){
         Control {top=ToolkitLayout.settingY(top);}
     }
@@ -159,7 +161,7 @@ public final class ToolkitScreen extends Screen {
             openingPrices=false;
             if(ToolkitConfig.get().liveFishPrices)FishMarketPrices.INSTANCE.refresh(true);
         }
-        layout=ToolkitLayout.hub(width,height);topicBack=null;controls.clear();statsItemTooltips.clear();labels.clear();settingFields.clear();contentHeight=0;
+        layout=ToolkitLayout.hub(width,height);topicBack=null;controls.clear();statsItemTooltips.clear();labels.clear();haulAmounts.clear();settingFields.clear();contentHeight=0;
         if(page==5){initLayout();return;}
         int x=layout.x(),y=layout.y(),w=layout.width();
         addThemeButton(x,y,w);
@@ -231,7 +233,7 @@ public final class ToolkitScreen extends Screen {
             if(getFocused()==control.widget())setFocused(null);
             removeWidget(control.widget());
         }
-        controls.clear();statsItemTooltips.clear();labels.clear();settingFields.clear();contentHeight=0;
+        controls.clear();statsItemTooltips.clear();labels.clear();haulAmounts.clear();settingFields.clear();contentHeight=0;
     }
     private void buildBody(){
         layout=ToolkitLayout.hub(width,height);
@@ -605,20 +607,35 @@ public final class ToolkitScreen extends Screen {
             return;
         }
         var haul=CurrentHaul.get();
+        var config=ToolkitConfig.get();
         var total=haul.totals();
+        var value=total.value(config);
         var colors=ToolkitTheme.palette();
-        label(()->total.value(CurrentHaul.Prices.current(ToolkitConfig.get())).display(),16,colors.text(),1.15f);
+        int top=16;
+        for(var fish:CurrentHaul.Fish.values()){
+            long count=total.count(fish);
+            if(count==0)continue;
+            double unitPrice=config.shopFishPrice(fish.priceKey);
+            String amount=unitPrice==0?"Price missing":CompactMoney.display(count*unitPrice)+" IGM";
+            addHaulAmount(top,String.format(Locale.ROOT,"%,d %s",count,fish.label),amount,new ItemStack(fish.icon),false);
+            top+=14;
+        }
+        if(total.fish()==0){
+            label("No fish scanned yet.",top);
+            top+=14;
+        }
+        addHaulAmount(top+4,value.partial()?"Total (partial)":"Total",CompactMoney.display(value.igm())+" IGM",ItemStack.EMPTY,true);
+        top+=23;
         int entries=haul.entries().size();
-        label(entries+" saved "+(entries==1?"scan":"scans")+" · "+total.fish()+" fish · "+ToolkitConfig.get().fishSaleSource.label,29);
-        label("Cod "+total.cod()+"  ·  Salmon "+total.salmon()+"  ·  Puffer "+total.pufferfish()+"  ·  Tropical "+total.tropicalFish(),40);
-        label(()->{
-            var value=total.value(CurrentHaul.Prices.current(ToolkitConfig.get()));
-            var missing=new ArrayList<String>(2);
-            if(value.unpricedFish()>0)missing.add(value.unpricedFish()+" unpriced fish");
-            if(value.unknownBoxes()>0)missing.add(value.unknownBoxes()+" shulker"+(value.unknownBoxes()==1?"":"s")+" without data");
-            return String.join(" · ",missing);
-        },51,colors.muted(),1);
-        int top=66;
+        label(entries+" saved "+(entries==1?"scan":"scans")+" · /sell prices",top);
+        top+=12;
+        if(value.unpricedFish()>0){label(value.unpricedFish()+" fish missing /sell prices",top);top+=12;}
+        if(value.unknownBoxes()>0){
+            long boxes=value.unknownBoxes();
+            label(boxes+" shulker"+(boxes==1?"":"s")+" without data",top);
+            top+=12;
+        }
+        top+=6;
         if(!haul.error().isEmpty()){
             label(haul::error,top,colors.error(),1);
             top+=14;
@@ -643,10 +660,32 @@ public final class ToolkitScreen extends Screen {
         for(var entry:haul.entries().reversed()){
             label(entry::name,top,colors.text(),1);
             label(()->entry.time()+" · "+entry.contents().fish()+" fish · "
-                    +entry.contents().value(CurrentHaul.Prices.current(ToolkitConfig.get())).display(),top+11,colors.muted(),1);
+                    +entry.contents().value(config).display(),top+11,colors.muted(),1);
             pair(()->haul.pendingId()==entry.id()?"Update selected":"Update",()->{haul.armUpdate(entry.id());scroll=0;refreshHaul();},
                     ()->"Remove",()->{haul.remove(entry.id());refreshHaul();},top+23);
             top+=53;
+        }
+    }
+
+    private void addHaulAmount(int top,String title,String amount,ItemStack icon,boolean total){
+        top-=topicOffset;
+        haulAmounts.add(new HaulAmount(ToolkitLayout.settingY(top),title,amount,icon,total));
+        contentHeight=Math.max(contentHeight,top+16);
+    }
+
+    private void extractHaulAmounts(GuiGraphicsExtractor g){
+        int left=layout.bodyX(),right=left+layout.bodyWidth()-4;
+        var colors=ToolkitTheme.palette();
+        for(var row:haulAmounts){
+            if(!layout.fits(row.top(),16,scroll))continue;
+            int y=layout.bodyY()+row.top()-scroll;
+            if(row.total())g.fill(left,y-1,right,y,colors.border());
+            else g.item(row.icon(),left,y);
+            int amountX=right-ToolkitTheme.textWidth(font,row.amount());
+            int titleX=row.total()?left:left+22;
+            String title=ToolkitTheme.clipText(font,Component.literal(row.title()),amountX-titleX-8);
+            ToolkitTheme.text(g,font,title,titleX,y+5,colors.text());
+            ToolkitTheme.text(g,font,row.amount(),amountX,y+5,row.total()?colors.accent():colors.text());
         }
     }
 
@@ -976,6 +1015,8 @@ public final class ToolkitScreen extends Screen {
         shopFishPriceRow("Salmon /sell",PriceSettings.Item.SALMON,shopTop+37);
         shopFishPriceRow("Pufferfish /sell",PriceSettings.Item.PUFFERFISH,shopTop+61);
         shopFishPriceRow("Tropical fish /sell",PriceSettings.Item.TROPICAL_FISH,shopTop+85);
+        shopFishPriceRow("Cooked cod /sell",PriceSettings.Item.COOKED_COD,shopTop+109);
+        shopFishPriceRow("Cooked salmon /sell",PriceSettings.Item.COOKED_SALMON,shopTop+133);
     }
 
     private void shopFishPriceRow(String name,PriceSettings.Item item,int top){
@@ -1141,6 +1182,7 @@ public final class ToolkitScreen extends Screen {
             if(query.isEmpty()&&!searchBox.isFocused())g.text(font,"Search settings...",searchBox.getX(),searchBox.getY()+3,ToolkitTheme.palette().muted(),false);
         }
         g.enableScissor(layout.bodyX(),layout.bodyY(),layout.bodyX()+layout.bodyWidth(),layout.bodyY()+layout.viewport());
+        extractHaulAmounts(g);
         for(var label:labels){String text=label.text().get();if(text.isEmpty()||!layout.fits(label.top(),(int)Math.ceil(10*label.scale()),scroll))continue;
             g.pose().pushMatrix();g.pose().translate(layout.bodyX()+label.offset(),layout.bodyY()+label.top()-scroll);g.pose().scale(label.scale(),label.scale());
             String clipped=font.substrByWidth(Component.literal(text),(int)((layout.bodyWidth()-label.offset())/label.scale())).getString();

@@ -143,17 +143,20 @@ public final class ChestHaul {
                 counts.add(item.getItem(), (long) item.getCount() * stack.getCount());
             }
         }
-        return new CurrentHaul.Contents(counts.cod, counts.salmon, counts.pufferfish, counts.tropicalFish, counts.unknownBoxes);
+        return new CurrentHaul.Contents(counts.cod, counts.salmon, counts.pufferfish, counts.tropicalFish,
+                counts.cookedCod, counts.cookedSalmon, counts.unknownBoxes);
     }
 
     private static final class FishCounts {
-        long cod, salmon, pufferfish, tropicalFish, unknownBoxes;
+        long cod, salmon, pufferfish, tropicalFish, cookedCod, cookedSalmon, unknownBoxes;
 
         void add(Item item, long count) {
             if (item == Items.COD) cod += count;
             else if (item == Items.SALMON) salmon += count;
             else if (item == Items.PUFFERFISH) pufferfish += count;
             else if (item == Items.TROPICAL_FISH) tropicalFish += count;
+            else if (item == Items.COOKED_COD) cookedCod += count;
+            else if (item == Items.COOKED_SALMON) cookedSalmon += count;
             else if (item instanceof BlockItem block && block.getBlock() instanceof ShulkerBoxBlock) unknownBoxes += count;
         }
     }
