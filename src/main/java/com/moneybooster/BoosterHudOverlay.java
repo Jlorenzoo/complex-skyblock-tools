@@ -242,8 +242,11 @@ public class BoosterHudOverlay implements HudElement {
         if (config.realmCropIncome) renderEarningsIcon(g, HOE_ICON, iconX, y);
     }
 
-    private record IncomeLine(Identifier icon, String label, double rate, String formula) {
-        private int height() { return formula.isEmpty() ? 13 : 22; }
+    private record IncomeLine(Identifier icon, String label, String value, String formula) {
+        private IncomeLine(Identifier icon, String label, double rate, String formula) {
+            this(icon, label, BoosterStatsManager.formatMoney(rate) + "/h", formula);
+        }
+        private int height() { return formula.isEmpty() ? 13 : 24; }
     }
 
     private static void renderIncomeDetails(GuiGraphicsExtractor g, Font font, BoosterStatsManager.CropIncome income, int x, int y) {
@@ -264,29 +267,37 @@ public class BoosterHudOverlay implements HudElement {
             lines.add(itemIncomeLine(HOE_ICON, "Realm crops", income.realmCrops(), config.realmMoneyPerMillionCrops, 1_000_000, "crops"));
         }
 
-        int width = Math.min(174, g.guiWidth() - 4);
-        int height = 21 + (lines.isEmpty() ? 13 : lines.stream().mapToInt(IncomeLine::height).sum());
+        int preferredWidth = 150;
+        int height = 21 + (lines.isEmpty() ? 13 : 0);
+        for (var line : lines) {
+            preferredWidth = Math.max(preferredWidth, font.width(line.label()) + font.width(line.value()) + 34);
+            preferredWidth = Math.max(preferredWidth, font.width(line.formula()) + 24);
+            height += line.height();
+        }
+        int width = Math.min(preferredWidth, g.guiWidth() - 4);
         int left = Math.clamp(x, 2, Math.max(2, g.guiWidth() - width - 2));
         int below = y + 12;
         int top = below + height <= g.guiHeight() - 2 ? below : Math.max(2, y - height - 4);
-        var palette = ToolkitTheme.palette();
-        ToolkitTheme.rounded(g, left, top, width, height, 4, palette.border());
-        ToolkitTheme.rounded(g, left + 1, top + 1, width - 2, height - 2, 4, palette.panel());
-        ToolkitTheme.text(g, font, "Income breakdown", left + 6, top + 6, palette.text());
-        g.fill(left + 6, top + 17, left + width - 6, top + 18, palette.border());
+        int background = (ToolkitTheme.ALERT_SURFACE & 0x00FFFFFF) | 0xCC000000;
+        g.fill(left, top, left + width, top + height, background);
+        g.outline(left, top, width, height, 0x30FFFFFF);
+        g.text(font, "Income breakdown", left + 6, top + 6, ToolkitTheme.ALERT_TEXT, true);
+        g.fill(left + 6, top + 17, left + width - 6, top + 18, 0x30FFFFFF);
         if (lines.isEmpty()) {
-            ToolkitTheme.hint(g, font, "Waiting for income data", left + 6, top + 22, width - 12);
+            g.text(font, "Waiting for income data", left + 6, top + 22, ToolkitTheme.ALERT_MUTED, true);
             return;
         }
         int row = top + 21;
         for (var line : lines) {
             renderEarningsIcon(g, line.icon(), left + 6, row);
-            String value = BoosterStatsManager.formatMoney(line.rate()) + "/h";
-            int valueX = left + width - 6 - ToolkitTheme.textWidth(font, value);
-            String title = ToolkitTheme.clipText(font, Component.literal(line.label()), valueX - left - 22);
-            ToolkitTheme.text(g, font, title, left + 18, row, palette.text());
-            ToolkitTheme.text(g, font, value, valueX, row, palette.accent());
-            if (!line.formula().isEmpty()) ToolkitTheme.hint(g, font, line.formula(), left + 18, row + 10, width - 24);
+            int valueX = left + width - 6 - font.width(line.value());
+            String title = font.substrByWidth(Component.literal(line.label()), valueX - left - 22).getString();
+            g.text(font, title, left + 18, row, ToolkitTheme.ALERT_TEXT, true);
+            g.text(font, line.value(), valueX, row, ToolkitTheme.ALERT_TEXT, true);
+            if (!line.formula().isEmpty()) {
+                String formula = font.substrByWidth(Component.literal(line.formula()), width - 24).getString();
+                g.text(font, formula, left + 18, row + 11, ToolkitTheme.ALERT_MUTED, true);
+            }
             row += line.height();
         }
     }

@@ -428,7 +428,8 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 sample % 2 == 0 ? 18 : mc.getWindow().getGuiScaledHeight() - 20);
         mc.setScreenAndShow(new Screen(Component.literal("Earnings breakdown preview")) {
             @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float tick) {
-                g.fill(0, 0, width, height, 0xFF363C36);
+                g.fill(0, 0, width, height / 2, 0xFF758470);
+                g.fill(0, height / 2, width, height, 0xFF363C36);
                 BoosterHudOverlay.renderAverage(g, mc, true);
             }
         });
