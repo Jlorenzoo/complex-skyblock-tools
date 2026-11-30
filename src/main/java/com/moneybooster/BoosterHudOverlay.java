@@ -281,7 +281,7 @@ public class BoosterHudOverlay implements HudElement {
             lines.add(itemIncomeLine(KEY_ICON, "Vote Keys", income.keys(), config.voteKeyPrice, 1));
         }
         if (income.realmCrops() > 0) {
-            lines.add(itemIncomeLine(HOE_ICON, "Realm crops", income.realmCrops(), config.realmMoneyPerMillionCrops, 1_000_000));
+            lines.add(itemIncomeLine(HOE_ICON, "Realm payment", income.realmCrops(), config.realmMoneyPerMillionCrops, 1_000_000));
         }
 
         int preferredWidth = 164;
