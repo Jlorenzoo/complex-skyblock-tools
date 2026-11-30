@@ -1,11 +1,13 @@
 package com.moneybooster;
 
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.BossHealthOverlay;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.world.item.Items;
 import net.minecraft.network.chat.Component;
 import java.util.ArrayList;
@@ -203,10 +205,22 @@ public class BoosterHudOverlay implements HudElement {
     }
     public static int boneLeggingsY(Minecraft mc){return Math.max(2,Math.min(mc.getWindow().getGuiScaledHeight()-com.skyblocktoolkit.BoneLeggingsTracker.getHeight()-2,com.skyblocktoolkit.ToolkitConfig.get().boneLeggingsHudY));}
     public static void renderAverage(GuiGraphicsExtractor g, Minecraft mc) {
-        renderAverage(g, mc, false);
+        renderAverage(g, mc, false, null);
     }
 
-    public static void renderAverage(GuiGraphicsExtractor g, Minecraft mc, boolean expanded) {
+    public static void renderCropHud(GuiGraphicsExtractor g, Minecraft mc, boolean showEarnings, boolean expanded) {
+        ScreenRectangle harvestBounds = null;
+        if (CropHarvestTracker.shouldShowHud()) {
+            String label = CropHarvestTracker.averageLabel();
+            int x = cropHarvestX(mc, label);
+            int y = cropHarvestY(mc);
+            g.text(mc.font, label, x, y, 0xFFFFFFFF, true);
+            if (expanded) harvestBounds = new ScreenRectangle(x, y, mc.font.width(label) + 1, 10);
+        }
+        if (showEarnings) renderAverage(g, mc, expanded, harvestBounds);
+    }
+
+    private static void renderAverage(GuiGraphicsExtractor g, Minecraft mc, boolean expanded, ScreenRectangle harvestBounds) {
         var income = BoosterStatsManager.cropIncome(System.currentTimeMillis());
         String label = income.label();
         boolean cropRegistered = income.cashReady() || income.realmCrops() > 0;
@@ -215,7 +229,7 @@ public class BoosterHudOverlay implements HudElement {
         int x = Math.clamp(ModConfig.getInstance().averageX(), 2, Math.max(2, g.guiWidth() - width - 2));
         int y = averageY(mc);
         renderAverage(g, mc, label, x, y, cropRegistered, keyVisible);
-        if (expanded) renderIncomeDetails(g, mc.font, income, x, y);
+        if (expanded) renderIncomeDetails(g, mc.font, income, x, y, harvestBounds);
     }
 
     public static void renderAverage(GuiGraphicsExtractor g, Minecraft mc, String label, int x, int y) {
@@ -242,14 +256,18 @@ public class BoosterHudOverlay implements HudElement {
         if (config.realmCropIncome) renderEarningsIcon(g, HOE_ICON, iconX, y);
     }
 
-    private record IncomeLine(Identifier icon, String label, String value, String formula) {
+    private static final float INCOME_LABEL_SCALE = .85f;
+    private static final float INCOME_FORMULA_SCALE = 2f / 3f;
+
+    private record IncomeLine(Identifier icon, String label, Component value, String formula) {
         private IncomeLine(Identifier icon, String label, double rate, String formula) {
-            this(icon, label, BoosterStatsManager.formatMoney(rate) + "/h", formula);
+            this(icon, label, Component.literal(BoosterStatsManager.formatMoney(rate) + "/h").withStyle(ChatFormatting.BOLD), formula);
         }
-        private int height() { return formula.isEmpty() ? 13 : 24; }
+        private int height() { return formula.isEmpty() ? 19 : 27; }
     }
 
-    private static void renderIncomeDetails(GuiGraphicsExtractor g, Font font, BoosterStatsManager.CropIncome income, int x, int y) {
+    private static void renderIncomeDetails(GuiGraphicsExtractor g, Font font, BoosterStatsManager.CropIncome income,
+                                            int x, int y, ScreenRectangle harvestBounds) {
         var config = ToolkitConfig.get();
         var lines = new ArrayList<IncomeLine>(5);
         if (income.cashReady()) {
@@ -258,54 +276,72 @@ public class BoosterHudOverlay implements HudElement {
             if (bonus > 0) lines.add(new IncomeLine(BOOSTER_ICON, "Booster estimate", bonus, ""));
         }
         if (income.shards() > 0 && config.goldShardPrice > 0) {
-            lines.add(itemIncomeLine(SHARD_ICON, "Gold shards", income.shards(), config.goldShardPrice, 1, "shards"));
+            lines.add(itemIncomeLine(SHARD_ICON, "Gold shards", income.shards(), config.goldShardPrice, 1));
         }
         if (income.keys() > 0) {
-            lines.add(itemIncomeLine(KEY_ICON, "Vote Keys", income.keys(), config.voteKeyPrice, 1, "keys"));
+            lines.add(itemIncomeLine(KEY_ICON, "Vote Keys", income.keys(), config.voteKeyPrice, 1));
         }
         if (income.realmCrops() > 0) {
-            lines.add(itemIncomeLine(HOE_ICON, "Realm crops", income.realmCrops(), config.realmMoneyPerMillionCrops, 1_000_000, "crops"));
+            lines.add(itemIncomeLine(HOE_ICON, "Realm crops", income.realmCrops(), config.realmMoneyPerMillionCrops, 1_000_000));
         }
 
-        int preferredWidth = 150;
-        int height = 21 + (lines.isEmpty() ? 13 : 0);
+        int preferredWidth = 164;
+        int height = lines.isEmpty() ? 22 : 10;
         for (var line : lines) {
-            preferredWidth = Math.max(preferredWidth, font.width(line.label()) + font.width(line.value()) + 34);
-            preferredWidth = Math.max(preferredWidth, font.width(line.formula()) + 24);
+            int labelWidth = (int) Math.ceil(font.width(line.label()) * INCOME_LABEL_SCALE);
+            int formulaWidth = (int) Math.ceil(font.width(line.formula()) * INCOME_FORMULA_SCALE);
+            preferredWidth = Math.max(preferredWidth, labelWidth + font.width(line.value()) + 43);
+            preferredWidth = Math.max(preferredWidth, formulaWidth + 32);
             height += line.height();
         }
         int width = Math.min(preferredWidth, g.guiWidth() - 4);
         int left = Math.clamp(x, 2, Math.max(2, g.guiWidth() - width - 2));
         int below = y + 12;
-        int top = below + height <= g.guiHeight() - 2 ? below : Math.max(2, y - height - 4);
+        int above = y - height - 4;
+        if (harvestBounds != null) {
+            if (new ScreenRectangle(left, below, width, height).overlaps(harvestBounds)) {
+                below = harvestBounds.bottom() + 4;
+            }
+            if (new ScreenRectangle(left, above, width, height).overlaps(harvestBounds)) {
+                above = harvestBounds.top() - height - 4;
+            }
+        }
+        int lastTop = Math.max(2, g.guiHeight() - height - 2);
+        int top = below <= lastTop ? below : above >= 2 ? above : lastTop;
         int background = (ToolkitTheme.ALERT_SURFACE & 0x00FFFFFF) | 0xCC000000;
         g.fill(left, top, left + width, top + height, background);
         g.outline(left, top, width, height, 0x30FFFFFF);
-        g.text(font, "Income breakdown", left + 6, top + 6, ToolkitTheme.ALERT_TEXT, true);
-        g.fill(left + 6, top + 17, left + width - 6, top + 18, 0x30FFFFFF);
         if (lines.isEmpty()) {
-            g.text(font, "Waiting for income data", left + 6, top + 22, ToolkitTheme.ALERT_MUTED, true);
+            g.text(font, "Waiting for income data", left + 8, top + 7, ToolkitTheme.ALERT_MUTED, true);
             return;
         }
-        int row = top + 21;
+        int row = top + 8;
         for (var line : lines) {
-            renderEarningsIcon(g, line.icon(), left + 6, row);
-            int valueX = left + width - 6 - font.width(line.value());
-            String title = font.substrByWidth(Component.literal(line.label()), valueX - left - 22).getString();
-            g.text(font, title, left + 18, row, ToolkitTheme.ALERT_TEXT, true);
-            g.text(font, line.value(), valueX, row, ToolkitTheme.ALERT_TEXT, true);
+            renderEarningsIcon(g, line.icon(), left + 8, row);
+            int valueX = left + width - 8 - font.width(line.value());
+            drawIncomeCaption(g, font, line.label(), left + 20, row + 1, valueX - left - 28, INCOME_LABEL_SCALE);
+            g.text(font, line.value(), valueX, row, 0xFFFFFFFF, true);
             if (!line.formula().isEmpty()) {
-                String formula = font.substrByWidth(Component.literal(line.formula()), width - 24).getString();
-                g.text(font, formula, left + 18, row + 11, ToolkitTheme.ALERT_MUTED, true);
+                drawIncomeCaption(g, font, line.formula(), left + 24, row + 12, width - 32, INCOME_FORMULA_SCALE);
             }
             row += line.height();
         }
     }
 
-    private static IncomeLine itemIncomeLine(Identifier icon, String label, double rate, double price, int per, String unit) {
+    private static void drawIncomeCaption(GuiGraphicsExtractor g, Font font, String text,
+                                          int x, int y, int width, float scale) {
+        String clipped = font.substrByWidth(Component.literal(text), Math.max(0, (int) (width / scale))).getString();
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
+        g.pose().scale(scale, scale);
+        g.text(font, clipped, 0, 0, ToolkitTheme.ALERT_MUTED, true);
+        g.pose().popMatrix();
+    }
+
+    private static IncomeLine itemIncomeLine(Identifier icon, String label, double rate, double price, int per) {
         double quantity = rate / price * per;
-        String formula = CropHarvestTracker.format(quantity) + " " + unit + "/h × " + BoosterStatsManager.formatMoney(price)
-                + (per == 1 ? " each" : " per 1M");
+        String formula = CropHarvestTracker.format(quantity) + "/h × " + BoosterStatsManager.formatMoney(price)
+                + (per == 1 ? "" : " / 1M");
         return new IncomeLine(icon, label, rate, formula);
     }
 
@@ -348,7 +384,6 @@ public class BoosterHudOverlay implements HudElement {
         }
         if (boneActive) com.skyblocktoolkit.BoneLeggingsTracker.render(extractor, mc);
         if (toolkit.xpEarningsHud && XpTracker.shouldShowHud()) { String label=XpTracker.averageLabel();extractor.text(mc.font,label,xpX(mc,label),xpY(mc),0xFFFFFFFF,true); }
-        if (toolkit.cropHarvestHud && com.skyblocktoolkit.CropHarvestTracker.shouldShowHud()) { String label=com.skyblocktoolkit.CropHarvestTracker.averageLabel();extractor.text(mc.font,label,cropHarvestX(mc,label),cropHarvestY(mc),0xFFFFFFFF,true); }
 
         boolean holdingRod = mc.player.getMainHandItem().is(Items.FISHING_ROD)
                 || mc.player.getOffhandItem().is(Items.FISHING_ROD);
@@ -356,7 +391,8 @@ public class BoosterHudOverlay implements HudElement {
                 toolkit.cropEarningsHud, fishActive,
                 mc.player.fishing != null, holdingRod,
                 oni ? fishing.recentOniActivity(now) : com.skyblocktoolkit.ToolkitMod.FISHING_EARNINGS.recent(now, 5));
-        if(earnings == EarningsActivity.Tracker.CROPS)renderAverage(extractor, mc, ToolkitMod.earningsDetailsHeld(mc));
+        boolean showCropEarnings = earnings == EarningsActivity.Tracker.CROPS;
+        renderCropHud(extractor, mc, showCropEarnings, showCropEarnings && ToolkitMod.earningsDetailsHeld(mc));
         if(earnings == EarningsActivity.Tracker.FISHING && fishActive){
             String label=oni?fishing.oniLabel(now):com.skyblocktoolkit.ToolkitMod.fishingLabel();
             if(!label.isEmpty())extractor.text(mc.font,label,fishX(mc,label),fishY(mc),0xFFFFFFFF,true);

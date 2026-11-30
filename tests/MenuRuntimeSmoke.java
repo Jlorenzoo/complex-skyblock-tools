@@ -424,13 +424,18 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         mc.getWindow().setWindowed(compact ? 1000 : 1280, 800);
         mc.options.guiScale().set(compact ? 3 : 2);
         mc.resizeGui();
-        money.setAveragePosition(sample % 2 == 0 ? 12 : mc.getWindow().getGuiScaledWidth() - 35,
-                sample % 2 == 0 ? 18 : mc.getWindow().getGuiScaledHeight() - 20);
+        boolean nearBottom = sample % 2 == 1;
+        int anchorX = nearBottom ? mc.getWindow().getGuiScaledWidth() - 35 : 12;
+        int anchorY = nearBottom ? mc.getWindow().getGuiScaledHeight() - 20 : 18;
+        money.setAveragePosition(anchorX, anchorY);
+        config.cropHarvestHud = true;
+        config.cropHarvestHudX = anchorX;
+        config.cropHarvestHudY = anchorY + (nearBottom ? -20 : 20);
         mc.setScreenAndShow(new Screen(Component.literal("Earnings breakdown preview")) {
             @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float tick) {
                 g.fill(0, 0, width, height / 2, 0xFF758470);
                 g.fill(0, height / 2, width, height, 0xFF363C36);
-                BoosterHudOverlay.renderAverage(g, mc, true);
+                BoosterHudOverlay.renderCropHud(g, mc, true, true);
             }
         });
     }
