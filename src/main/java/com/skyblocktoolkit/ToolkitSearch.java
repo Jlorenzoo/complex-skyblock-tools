@@ -3,7 +3,7 @@ package com.skyblocktoolkit;
 import java.util.List;
 import java.util.Locale;
 
-/** One destination per setting; aliases belong to that setting, never a whole section. */
+/** Search terms and topic locations for controls in the settings hub. */
 public final class ToolkitSearch {
     public record Entry(int page,String category,String section,String setting,String keywords){
         public String title(){return category+" / "+setting;}
@@ -37,7 +37,6 @@ public final class ToolkitSearch {
         new Entry(2,"Skills","Farming","Include Vote Keys in earnings HUD","votekey income crop earnings tripwire"),
         new Entry(2,"Skills","Farming","Include gold shards in income","gold shards farming realm holy cultivation money income toggle"),
         new Entry(2,"Skills","Farming","Money per million crops in Realm","crops harvest rate money per million realm farming income toggle"),
-        new Entry(2,"Skills","Farming","Money per million crops harvested","crops harvest rate money per million realm farming income price"),
         new Entry(2,"Skills","Farming","Harvest per hour HUD","crops harvested crop/h harvest per hour hud farm farming rate"),
         new Entry(2,"Skills","Farming","Include boosters in crop average","farming money base earnings crop average booster"),
         new Entry(2,"Skills","Fishing","Depleted area","warning alert enabled depleted area sound audio fishing"),
@@ -62,8 +61,7 @@ public final class ToolkitSearch {
         new Entry(2,"Skills","Mining & XP","Include XP boosters","experience base average include xp boosters mining"),
         new Entry(3,"Seasonals","Void Rod","Ready to reel","depth alert enabled ready reel sound audio void rod seasonal fishing"),
         new Entry(3,"Seasonals","Void Rod","Snapped line (Void Rod)","snap alert enabled void rod line broken break audio sound seasonal fishing"),
-        new Entry(3,"Seasonals","Void Rod","- 1 block","reel depth target decrease void rod seasonal fishing"),
-        new Entry(3,"Seasonals","Void Rod","+ 1 block","reel depth target increase void rod seasonal fishing"),
+        new Entry(3,"Seasonals","Void Rod","Reel depth","reel depth target blocks increase decrease void rod seasonal fishing"),
         new Entry(3,"Seasonals","Void Rod","Preview ready","reel ready sound preview test void rod seasonal fishing"),
         new Entry(3,"Seasonals","Void Rod","Preview snap","reel line snap sound preview test void rod seasonal fishing"),
         new Entry(3,"Seasonals","Bone Leggings","Audio chime alert","bone pants leggings burning rush rune seasonal armor speed boost speed alert audio chime sound"),

@@ -333,7 +333,6 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             check(key.saveString().equals("key.keyboard.grave.accent"), "Earnings details defaults to backtick");
         mc.setScreenAndShow(new ToolkitScreen(null, 6));
         search(mc, "earnings details key");
-        press(mc, "Utilities / Earnings details key");
         press(mc, "Earnings details key:");
         mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_F10, 0, 0));
         check(key.saveString().equals("key.keyboard.f10"), "Earnings details key can be rebound");
@@ -527,7 +526,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             check(VoiceMusicHud.readVoice().available(),"Optional bridge reads installed Simple Voice Chat without a hard dependency");
             cfg.lightMode=sample%2==1;cfg.voiceMusicHud=true;
             mc.getWindow().setWindowed(sample>=2?1000:1280,800);mc.options.guiScale().set(sample>=2?3:2);mc.resizeGui();
-            mc.setScreenAndShow(new ToolkitScreen(null,4));search(mc,"voice music");press(mc,"HUD & Overlays / Voice & music status");
+            mc.setScreenAndShow(new ToolkitScreen(null,4));search(mc,"voice music");
             assertControls(mc);
             press(mc,"Voice & music status");check(!cfg.voiceMusicHud,"Voice HUD toggle disables");
             press(mc,"Voice & music status");check(cfg.voiceMusicHud,"Voice HUD toggle enables");
@@ -618,11 +617,11 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
 
     private void checkTreasureSettings(net.minecraft.client.Minecraft mc) throws Exception {
         var cfg=ToolkitConfig.get();
-        mc.setScreenAndShow(new ToolkitScreen(null,4));search(mc,"treasurechest timer");press(mc,"HUD & Overlays / Treasurechest timer");
+        mc.setScreenAndShow(new ToolkitScreen(null,4));search(mc,"treasurechest timer");
         boolean enabled=cfg.treasureChestHud;press(mc,"Treasurechest timer");check(cfg.treasureChestHud!=enabled,"Treasure HUD toggles");
-        search(mc,"chest details duration");press(mc,"HUD & Overlays / Chest details duration");
+        search(mc,"chest details duration");
         int before=cfg.treasureDetailsSeconds;press(mc,"Chest details duration");check(cfg.treasureDetailsSeconds!=before,"Details duration adjustable");
-        search(mc,"treasure hud scale");press(mc,"HUD & Overlays / Treasure HUD scale");
+        search(mc,"treasure hud scale");
         double scaleBefore=cfg.treasureScale;press(mc,"Treasure HUD scale");check(cfg.treasureScale!=scaleBefore,"HUD scale changes and shows actual percentage");
         cfg.treasureDetailsSeconds=120;cfg.treasureHudX=45;cfg.treasureHudY=62;cfg.treasureScale=.8;cfg.save();
         var ctor=ToolkitConfig.class.getDeclaredConstructor();ctor.setAccessible(true);var reloaded=ctor.newInstance();
@@ -649,10 +648,10 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
     private void checkShardSettings(net.minecraft.client.Minecraft mc) throws Exception {
         var cfg=ToolkitConfig.get();boolean enabled=cfg.includeGoldShards;double price=cfg.goldShardPrice;
         mc.setScreenAndShow(new ToolkitScreen(null,2));
-        search(mc,"gold shards income");press(mc,"Skills / Include gold shards in income");
+        search(mc,"gold shards income");
         press(mc,"Include gold shards in income");
         check(cfg.includeGoldShards!=enabled,"Shard inclusion widget works");
-        search(mc,"gold shard value");press(mc,"Skills / Gold shard value ($ each)");
+        search(mc,"gold shard value");
         var field=mc.gui.screen().children().stream().filter(c->c instanceof net.minecraft.client.gui.components.EditBox e&&e.getMessage().getString().equals("Gold shard value ($ each)"))
             .map(c->(net.minecraft.client.gui.components.EditBox)c).findFirst().orElseThrow();
         field.setValue("125k");check(cfg.goldShardPrice==125000,"Shard price accepts suffix");
@@ -980,7 +979,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     check(ToolkitMod.sellAllKey.isUnbound(),"Delete clears sell all binding");
                     press(mc,"Sell all key:");mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_G,0,0));
                     net.minecraft.client.KeyMapping.click(com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_G));
-                    search(mc,"coconut sound");press(mc,"Boosters / Coconut sound");
+                    press(mc,"Boost");pressTopic(mc,"Coconut alerts");
                     boolean oldSound=ToolkitConfig.get().coconutSoundEnabled;press(mc,"Coconut sound");
                     check(ToolkitConfig.get().coconutSoundEnabled!=oldSound,"Coconut alert toggle");
                     var threshold=mc.gui.screen().children().stream().filter(c->c instanceof net.minecraft.client.gui.components.EditBox).map(c->(net.minecraft.client.gui.components.EditBox)c).filter(c->c.getMessage().getString().startsWith("Minimum coconut")).findFirst().orElseThrow();
@@ -997,32 +996,44 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     check(!ToolkitMod.sellAllKey.consumeClick(),"Sell all click is drained safely outside gameplay");
                     capture(mc,"coconut-settings-dark");switchTheme(mc);stage++;return;
                 }
-                if(stage==36){capture(mc,"coconut-settings-light");mc.getWindow().setWindowed(1000,800);mc.options.guiScale().set(3);mc.resizeGui();mc.setScreenAndShow(new ToolkitScreen(null,1));scrollBottom(mc);stage++;return;}
+                if(stage==36){capture(mc,"coconut-settings-light");mc.getWindow().setWindowed(1000,800);mc.options.guiScale().set(3);mc.resizeGui();mc.setScreenAndShow(new ToolkitScreen(null,1));pressTopic(mc,"Coconut alerts");scrollBottom(mc);stage++;return;}
                 if(stage==37){capture(mc,"coconut-settings-light-compact");switchTheme(mc);stage++;return;}
                 if(stage==38){capture(mc,"coconut-settings-dark-compact");mc.setScreenAndShow(new ToolkitScreen(null,9));search(mc,"sell all");stage++;return;}
                 if(stage==39){capture(mc,"sellall-search-dark-compact");switchTheme(mc);stage++;return;}
                 if(stage==40){capture(mc,"sellall-search-light-compact");stage++;return;}
                 if(stage==41){
                     mc.setScreenAndShow(new ToolkitScreen(null,1));
+                    pressTopic(mc,"Coconut alerts");scrollBottom(mc);
                     search(mc,"  MiNiMuM   boost ");
-                    check(mc.gui.screen().children().stream().anyMatch(c->c instanceof Button b&&b.getMessage().getString().equals("Boosters / Minimum boost (%)")),"Search matches multiple terms across labels and keywords");
+                    check(mc.gui.screen().children().stream().anyMatch(c->c instanceof EditBox field&&field.visible&&matchesSetting(field,"Minimum boost (%)")),"Search matches mixed-case terms and shows the boost field");
                     stage++;return;
                 }
                 if(stage==42){capture(mc,"search-light-compact");switchTheme(mc);stage++;return;}
                 if(stage==43){
-                    capture(mc,"search-dark-compact");press(mc,"Boosters / Minimum boost (%)");
-                    check(searchField(mc).getValue().isEmpty(),"Opening a result clears search");
-                    search(mc,"coconut sound");press(mc,"Boosters / Coconut sound");press(mc,"Coconut sound");
+                    capture(mc,"search-dark-compact");
+                    check(searchField(mc).getValue().equals("  MiNiMuM   boost "),"Theme rebuild retains the search query");
+                    var screen=mc.gui.screen();
+                    var threshold=screen.children().stream().filter(c->c instanceof EditBox field&&matchesSetting(field,"Minimum boost (%)"))
+                        .map(c->(EditBox)c).findFirst().orElseThrow();
+                    threshold.setValue("62");
+                    screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE,0,0));
+                    check(screen==mc.gui.screen()&&searchField(mc).getValue().isEmpty(),"Escape returns to the original topic");
+                    check(screen.children().stream().anyMatch(c->c instanceof EditBox field&&field.visible&&matchesSetting(field,"Minimum boost (%)")&&field.getValue().equals("62")),
+                        "Escape restores the previous scroll and the edited value");
+                    search(mc,"coconut sound");
+                    boolean oldSound=ToolkitConfig.get().coconutSoundEnabled;
+                    clickWidget(mc,"Coconut sound");
+                    check(ToolkitConfig.get().coconutSoundEnabled!=oldSound&&searchField(mc).getValue().equals("coconut sound"),
+                        "Clicking the real switch changes its value and keeps search open");
                     mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_F,0,GLFW.GLFW_MOD_CONTROL));
                     check(searchField(mc).isFocused(),"Ctrl+F focuses search");
                     search(mc,"no-such-setting");stage++;return;
                 }
                 if(stage==44){
                     capture(mc,"search-empty-dark-compact");
-                    check(mc.gui.screen().children().stream().noneMatch(c->c instanceof Button b&&b.getMessage().getString().contains(" / ")),"No-match search has no stale results");
+                    check(mc.gui.screen().children().stream().noneMatch(c->c instanceof Button b&&matchesSetting(b,"Coconut sound")),"No-match search has no stale results");
                     var sameScreen=mc.gui.screen();sameScreen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE,0,0));
                     check(mc.gui.screen()==sameScreen&&searchField(mc).getValue().isEmpty(),"Escape clears search without closing menu");
-                    search(mc,"coconut sound");press(mc,"Boosters / Coconut sound");press(mc,"Coconut sound");
                     mc.getWindow().setWindowed(1280,800);mc.options.guiScale().set(2);mc.resizeGui();
                     search(mc,"hud");stage++;return;
                 }
@@ -1034,16 +1045,25 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         if(category==6)press(mc,"Keyboard shortcuts");
                         check(mc.gui.screen().children().stream().filter(c->c instanceof Button b&&b.getMessage().getString().startsWith("Sell all key:")).count()==(category==6?1:0),"Single sell-all selector in Utilities");
                         search(mc,"sell all");
-                        check(mc.gui.screen().children().stream().filter(c->c instanceof Button b&&b.getMessage().getString().contains(" / ")).count()==1,"Sell all returns one global setting from every category");
-                        press(mc,"Utilities / Sell all key");
-                        check(mc.gui.screen().children().stream().anyMatch(c->c instanceof AbstractWidget w&&w.visible&&ToolkitScreen.searchTarget(w,"Sell all key")),"Sell-all search reveals binding");
+                        check(mc.gui.screen().children().stream().filter(c->c instanceof Button b&&b.visible&&b.getMessage().getString().startsWith("Sell all key:")).count()==1,"Sell all returns one live binding from every category");
                     }
-                    // Every indexed destination must reveal its actual setting.
+                    // Every indexed setting must build a real control inside search.
                     for(var entry:ToolkitSearch.ENTRIES){
-                        search(mc,entry.title());press(mc,entry.title());
-                        check(mc.gui.screen().children().stream().anyMatch(c->c instanceof AbstractWidget w&&w.visible&&ToolkitScreen.searchTarget(w,entry.setting())),"Search destination shows setting: "+entry.title());
+                        search(mc,entry.title());
+                        String control=entry.setting().equals("Reel depth")?"+ 1 block":entry.setting();
+                        check(mc.gui.screen().children().stream().anyMatch(c->c instanceof AbstractWidget w&&matchesSetting(w,control)),"Search shows setting: "+entry.title());
                         assertControls(mc);
                     }
+                    search(mc,"reel depth");press(mc,"+ 1 block");
+                    var fishing=ToolkitMod.FISHING.settings();
+                    double depth=fishing.target;
+                    press(mc,"- 1 block");
+                    check(fishing.target==depth-1&&searchField(mc).getValue().equals("reel depth"),"Reel depth changes in search");
+                    search(mc,"bite sound");
+                    var originalSound=fishing.biteSound;
+                    selectDropdown(mc,"Bite sound",0);
+                    check(fishing.biteSound==com.fishingpings.FishingConfig.BiteSound.values()[0]&&searchField(mc).getValue().equals("bite sound"),"Dropdown choice applies in search");
+                    fishing.biteSound=originalSound;
                     mc.setScreenAndShow(new ToolkitScreen(null,10));stage++;return;
                 }
                 if(stage==47){capture(mc,"general-light");switchTheme(mc);stage++;return;}
@@ -1199,7 +1219,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     mc.getWindow().setWindowed(sample>=2?1000:1280,800);
                     mc.options.guiScale().set(sample>=2?3:2);mc.resizeGui();
                     mc.setScreenAndShow(new ToolkitScreen(null,2));
-                    search(mc,"gold shards income");press(mc,"Skills / Include gold shards in income");
+                    pressTopic(mc,"Farming");pressTopic(mc,"Gold shards & income");scrollBottom(mc);
                     stage++;return;
                 }
                 if(stage>=151&&stage<=155){
@@ -1207,7 +1227,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     if(stage==155){stage=156;return;}
                     int sample=stage-151;ToolkitConfig.get().lightMode=sample%2==1;
                     mc.getWindow().setWindowed(sample>=2?1000:1280,800);mc.options.guiScale().set(sample>=2?3:2);mc.resizeGui();
-                    mc.setScreenAndShow(new ToolkitScreen(null,4));search(mc,"treasure thirty seconds");press(mc,"HUD & Overlays / Only show last 30 seconds");
+                    mc.setScreenAndShow(new ToolkitScreen(null,4));pressTopic(mc,"Treasure chests");
                     boolean oldThirty=ToolkitConfig.get().treasureLastThirtySeconds;
                     press(mc,"Only show last 30 seconds");
                     check(ToolkitConfig.get().treasureLastThirtySeconds!=oldThirty,"Final 30 seconds toggle");
@@ -1253,7 +1273,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     // Switching categories and back remembers the topic; clicking the active category returns to overview.
                     if(page==2&&destination[1].equals("Mining & XP")){
                         press(mc,"Boost");press(mc,"Skills");
-                        check(screen.children().stream().anyMatch(c->c instanceof AbstractWidget w&&ToolkitScreen.searchTarget(w,"XP per hour HUD")),"Category remembers selected topic");
+                        check(screen.children().stream().anyMatch(c->c instanceof AbstractWidget w&&matchesSetting(w,"XP per hour HUD")),"Category remembers selected topic");
                     }
                     // Re-selecting the active category gives the overview even after switching tabs.
                     String category=page==1?"Boost":page==2?"Skills":page==4?"HUD":page==3?"Season":"Util";
@@ -1270,7 +1290,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         mc.setScreenAndShow(new ToolkitScreen(null,2));pressTopic(mc,"Farming");
                     }else if(step==1){
                         capture(mc,"focused-farming-"+sample);assertControls(mc);
-                        check(mc.gui.screen().children().stream().noneMatch(c->c instanceof AbstractWidget w&&ToolkitScreen.searchTarget(w,"Gold shard value ($ each)")),"Secondary shard fields start hidden");
+                        check(mc.gui.screen().children().stream().noneMatch(c->c instanceof AbstractWidget w&&matchesSetting(w,"Gold shard value ($ each)")),"Secondary shard fields start hidden");
                         pressTopic(mc,"Gold shards & income");
                         check(mc.gui.screen().getFocused() instanceof Button b&&b.getMessage().getString().startsWith("Gold shards & income:"),"Disclosure retains keyboard focus after expanding");
                     }else if(step==2){
@@ -1281,16 +1301,23 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         check(back.visible&&back.getY()==backY,"Topic breadcrumb stays visible while scrolling");
                         press(mc,"< All ");
                         check(screen.children().stream().noneMatch(c->c instanceof net.minecraft.client.gui.components.EditBox e&&e.getMessage().getString().equals("Gold shard value ($ each)")),"Fixed Back returns to overview");
-                        search(mc,"chat opacity");press(mc,"Utilities / Chat opacity");
-                        check(screen.children().stream().anyMatch(c->c instanceof AbstractWidget w&&w.visible&&ToolkitScreen.searchTarget(w,"Chat opacity")),"Search expands Chat appearance and reveals its slider");
+                        search(mc,"chat opacity");
+                        double opacity=mc.options.chatOpacity().get();
+                        clickWidget(mc,"Chat opacity");
+                        check(mc.options.chatOpacity().get()!=opacity&&searchField(mc).getValue().equals("chat opacity"),"The hidden appearance slider works in search");
+                        mc.options.chatOpacity().set(opacity);
                     }else if(step==3){
                         capture(mc,"focused-chat-"+sample);assertControls(mc);
+                        search(mc,"");press(mc,"Util");pressTopic(mc,"Chat selection & copy");
+                        check(mc.gui.screen().children().stream().noneMatch(c->c instanceof net.minecraft.client.gui.components.AbstractSliderButton),"Searching leaves the appearance group collapsed");
+                        pressTopic(mc,"Chat appearance");
                         pressTopic(mc,"Chat appearance");
                         check(mc.gui.screen().children().stream().noneMatch(c->c instanceof net.minecraft.client.gui.components.AbstractSliderButton),"Closing appearance removes hidden sliders from keyboard navigation");
                         switchTheme(mc);
                         check(mc.gui.screen().children().stream().noneMatch(c->c instanceof net.minecraft.client.gui.components.AbstractSliderButton),"Theme retains disclosure state");
                         switchTheme(mc);
-                        search(mc,"bone display style");press(mc,"Seasonals / Display style");
+                        press(mc,"Season");pressTopic(mc,"Bone Leggings");
+                        pressTopic(mc,"Display appearance");
                     }else{
                         capture(mc,"focused-seasonal-"+sample);assertControls(mc);scrollBottom(mc);assertControls(mc);
                         check(mc.gui.screen().children().stream().anyMatch(c->c instanceof Button b&&b.visible&&b.getMessage().getString().startsWith("< All Seasonals")),"Seasonal Back remains visible");
@@ -1464,7 +1491,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                             float oldVolume=fishing.biteSoundVolume;boolean oldChime=fishing.oniEnergyAlert;
                             var screen=mc.gui.screen();
                             var volumeSlider=screen.children().stream()
-                                .filter(c->c instanceof net.minecraft.client.gui.components.AbstractSliderButton slider&&ToolkitScreen.searchTarget(slider,"Bite sound volume"))
+                                .filter(c->c instanceof net.minecraft.client.gui.components.AbstractSliderButton slider&&matchesSetting(slider,"Bite sound volume"))
                                 .map(c->(net.minecraft.client.gui.components.AbstractSliderButton)c).findFirst().orElseThrow();
                             var maxClick=new MouseButtonEvent(volumeSlider.getRight()-44,volumeSlider.getY()+10,new MouseButtonInfo(0,0));
                             screen.mouseClicked(maxClick,false);
@@ -1503,7 +1530,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                             }
                         }
                         pressTopic(mc,"Oni Rod settings");
-                        check(mc.gui.screen().children().stream().anyMatch(c->c instanceof AbstractWidget w&&ToolkitScreen.searchTarget(w,"Oni Rod full-energy chime")),"Fishing shortcut opens Oni Rod settings");
+                        check(mc.gui.screen().children().stream().anyMatch(c->c instanceof AbstractWidget w&&matchesSetting(w,"Oni Rod full-energy chime")),"Fishing shortcut opens Oni Rod settings");
                     }
                     stage++;return;
                 }
@@ -1546,7 +1573,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                             selectDropdown(mc,"Sound",auction.choices.size()-1);
                             check(cfg.audioChoice(auction)==ToolkitAudio.Sample.BELL,"Auction dropdown selects the last sound directly");
                             var screen=mc.gui.screen();
-                            var anchor=screen.children().stream().filter(c->c instanceof Button b&&ToolkitScreen.searchTarget(b,"Sound"))
+                            var anchor=screen.children().stream().filter(c->c instanceof Button b&&matchesSetting(b,"Sound"))
                                 .map(c->(Button)c).findFirst().orElseThrow();
                             screen.mouseClicked(new MouseButtonEvent(anchor.getRight()-16,anchor.getY()+10,new MouseButtonInfo(0,0)),false);
                             screen.mouseClicked(new MouseButtonEvent(anchor.getRight()-16,anchor.getBottom()+10,new MouseButtonInfo(0,0)),false);
@@ -1585,7 +1612,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     Files.writeString(output.resolve("AUDIO-PASS.txt"),"PASS: all bundled sound events preloaded and started through the sound engine. Fishing choices, all alert preview routes, independent selection, persistence and four Sound Library layouts.\n");
                     Files.writeString(output.resolve("STATS-PASS.txt"),"PASS: reward-gated automatic Stats; no unused tools, storage or legacy armor rows; real named-stack eligibility; no registration/start controls; Overworld/Realm filters, session history and details in both themes and compact/full layouts\n");
                     for(int sample=0;sample<16;sample++)check(Files.exists(output.resolve("screenshots/booster-toast-"+sample+".png")),"Booster toast rendered: "+sample);
-                    Files.writeString(output.resolve("PASS.txt"),"PASS: fixed breadcrumbs, disclosure focus/state, named search groups, single-item seasonal pages, related topic links; isolated topics, category memory, Escape/back navigation, every topic in both themes and layouts; global setting search, one sell-all selector, every control destination, Ctrl+F, Escape, no-match state and non-overlapping full/compact widgets; sell all key registration, assignment, persistence, cancel/unbind and safe menu click draining; coconut toggle, threshold validation, persistence and sound preview; light/dark full/compact menus and booster notifications; XP/money rate selection, independent XP HUD, timer ledger isolation, crop visibility, HUD editing and blackout\n");
+                    Files.writeString(output.resolve("PASS.txt"),"PASS: fixed breadcrumbs, disclosure focus/state, single-item seasonal pages, related topic links; isolated topics, category memory, Escape/back navigation, every topic in both themes and layouts; inline search controls, one sell-all selector, Ctrl+F, Escape, no-match state and non-overlapping full/compact widgets; sell all key registration, assignment, persistence, cancel/unbind and safe menu click draining; coconut toggle, threshold validation, persistence and sound preview; light/dark full/compact menus and booster notifications; XP/money rate selection, independent XP HUD, timer ledger isolation, crop visibility, HUD editing and blackout\n");
                     System.out.println("PASS: light/dark theme and timer runtime interactions, menus and screenshots");System.exit(0);
                 }
 
@@ -1597,6 +1624,19 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             .map(c->(net.minecraft.client.gui.components.EditBox)c).filter(c->c.getMessage().getString().equals("Search all settings")).findFirst().orElseThrow();
     }
     void search(net.minecraft.client.Minecraft mc,String query){searchField(mc).setValue(query);}
+    private static boolean matchesSetting(AbstractWidget widget,String setting){
+        String message=widget.getMessage().getString();
+        return message.equals(setting)||message.startsWith(setting+":")||
+            (setting.equals("Minimum boost (%)")&&message.equals("Minimum coconut money booster percentage"));
+    }
+    void clickWidget(Minecraft mc,String name){
+        var screen=mc.gui.screen();
+        var widget=screen.children().stream().filter(c->c instanceof AbstractWidget w&&w.visible&&matchesSetting(w,name))
+            .map(c->(AbstractWidget)c).findFirst().orElseThrow();
+        var click=new MouseButtonEvent(widget.getX()+widget.getWidth()/2,widget.getY()+widget.getHeight()/2,new MouseButtonInfo(0,0));
+        check(screen.mouseClicked(click,false),"Widget handles mouse input: "+name);
+        screen.mouseReleased(click);
+    }
     void assertControls(net.minecraft.client.Minecraft mc){
         var screen=mc.gui.screen();
         var widgets=screen.children().stream().filter(c->c instanceof AbstractWidget w&&w.visible).map(c->(AbstractWidget)c).toList();

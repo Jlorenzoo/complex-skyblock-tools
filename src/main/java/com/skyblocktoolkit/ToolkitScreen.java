@@ -39,6 +39,10 @@ public final class ToolkitScreen extends Screen {
     private int topicOffset;
     private Button topicBack;
     private final Map<Integer,String> selectedTopics=new HashMap<>();
+    private record SearchTopic(int page,String category,String section){}
+    private SearchTopic searchTopic;
+    private Set<String> searchSettings;
+    private int searchTop;
     private record Topic(String title,String summary){}
     private List<Topic> topics(){return switch(page){
         case 1->List.of(new Topic("Booster timers","Money & XP timers, activation and ending alerts"),new Topic("Coconut alerts","Sound, banners and minimum boost"),new Topic("Earnings & statistics","History, rate tests and crop averages"));
@@ -49,6 +53,7 @@ public final class ToolkitScreen extends Screen {
         default->List.of();
     };}
     private boolean topic(String title,int top){
+        if(searchTopic!=null)return title.equals(searchTopic.section());
         if(!title.equals(selectedTopics.get(page)))return false;
         // Topic content starts below the fixed breadcrumb, at its first control.
         topicOffset=top+16;
@@ -81,10 +86,9 @@ public final class ToolkitScreen extends Screen {
         topicBack=addRenderableWidget(ToolkitButton.breadcrumb(PAGES[page],selectedTopics.get(page),b->backToTopics(),layout.bodyX(),layout.bodyY(),layout.bodyWidth()));
         layout=new ToolkitLayout(layout.x(),layout.y(),layout.width(),layout.height(),layout.bodyX(),layout.bodyY()+28,layout.bodyWidth(),layout.footerY(),layout.compact());
     }
-    /** Local view preferences only: searching reveals the group that owns the setting. */
-    private boolean details(String title,int top,String... settings){
+    private boolean details(String title,int top){
+        if(searchTopic!=null)return true;
         String key=page+"/"+selectedTopics.get(page)+"/"+title;
-        if(!jumpSetting.isEmpty()&&Arrays.asList(settings).contains(jumpSetting))expandedDetails.add(key);
         boolean open=expandedDetails.contains(key);
         int rowTop=top-topicOffset;
         var row=addRenderableWidget(ToolkitButton.disclosure(title,open,b->{
@@ -98,7 +102,7 @@ public final class ToolkitScreen extends Screen {
     private void link(String title,int top,int target,String topic){
         button(title,top,()->{if(target==page)openTopic(topic);else{selectedTopics.put(target,topic);go(target);}});
     }
-    private String query="",jumpSection="",jumpSetting="";
+    private String query="";
     private EditBox searchBox;
     private Button clearSearch;
     private int savedScroll,layoutReturnPage=1;
@@ -149,7 +153,7 @@ public final class ToolkitScreen extends Screen {
         for(int i=0;i<targets.length;i++){
             final int target=targets[i];int bx=layout.compact()?x+6+i*((w-12)/targets.length):x+12;
             int by=layout.compact()?y+40:y+82+i*30,bw=layout.compact()?(w-12)/targets.length-2:112;
-            var nav=addRenderableWidget(ToolkitButton.nav(layout.compact()?compactNames[i]:names[i],button->go(target),bx,by,bw,20,page==target&&query.isBlank()));
+            var nav=addRenderableWidget(ToolkitButton.nav(layout.compact()?compactNames[i]:names[i],button->go(target),bx,by,bw,20,page==target));
             nav.setTooltip(Tooltip.create(Component.literal(names[i])));
         }
         addRenderableWidget(ToolkitButton.action("Edit HUD",b->go(5),x+12,layout.footerY(),96,20));
@@ -168,13 +172,13 @@ public final class ToolkitScreen extends Screen {
         initSearch();
         buildBody();
     }
-    private void go(int next){persist();if(next==page)selectedTopics.remove(page);if(next==5)layoutReturnPage=page==5?1:page;page=next==0?1:next;scroll=0;dragging=0;bindingTarget=0;fishEarnings=false;query="";jumpSection="";rebuildWidgets();}
+    private void go(int next){persist();if(next==page)selectedTopics.remove(page);if(next==5)layoutReturnPage=page==5?1:page;page=next==0?1:next;scroll=0;dragging=0;bindingTarget=0;fishEarnings=false;query="";rebuildWidgets();}
     private void initSearch(){
         int sx,sy,sw,editW,clearX,clearY,clearW,clearH;
         if(!layout.compact()){
             sx=layout.x()+12;sy=layout.y()+52;sw=112;
-            editW=sw-22;clearW=14;clearH=16;
-            clearX=sx+sw-16;clearY=sy+2;
+            editW=sw-28;clearW=20;clearH=16;
+            clearX=sx+sw-22;clearY=sy+2;
         }else{
             sx=layout.bodyX();sy=layout.y()+68;sw=layout.bodyWidth();
             editW=sw-30;clearW=22;clearH=20;
@@ -187,64 +191,82 @@ public final class ToolkitScreen extends Screen {
         searchBox.setValue(query);
         clearSearch=addRenderableWidget(ToolkitButton.action("X",b->{searchBox.setValue("");setFocused(searchBox);},clearX,clearY,clearW,clearH));
         clearSearch.setTooltip(Tooltip.create(Component.literal("Clear search (Escape)")));
-        clearSearch.visible=!query.isEmpty();
+        clearSearch.visible=!query.isBlank();
         searchBox.setResponder(text->{
             if(query.isBlank()&&!text.isBlank())savedScroll=scroll;
-            query=text;scroll=text.isBlank()?savedScroll:0;
+            if(!query.isBlank()&&text.isBlank())scroll=savedScroll;
+            else if(!text.isBlank())scroll=0;
+            query=text;
             clearSearch.visible=!text.isBlank();
+            dropdown=null;bindingTarget=0;
             clearBody();buildBody();
         });
     }
     private void clearBody(){
         if(topicBack!=null){removeWidget(topicBack);topicBack=null;}
-        for(var control:controls)removeWidget(control.widget());
+        for(var control:controls){
+            if(getFocused()==control.widget())setFocused(null);
+            removeWidget(control.widget());
+        }
         controls.clear();statsItemTooltips.clear();labels.clear();priceFields.clear();settingFields.clear();contentHeight=0;
     }
     private void buildBody(){
         layout=ToolkitLayout.hub(width,height);
         topicOffset=0;
-        if(!query.isBlank()){
-            var results=ToolkitSearch.find(query);
-            label(results.isEmpty()?"No settings found. Try sound, HUD or key.":results.size()+(results.size()==1?" setting found":" settings found")+" · select to open",0);
-            int top=18;
-            for(var result:results){
-                var row=addRenderableWidget(ToolkitButton.searchResult(result.setting(),result.category()+" / "+result.section(),result.title(),b->{
-                    persist();page=result.page();
-                    query="";scroll=0;
-                    jumpSection=result.section();jumpSetting=result.setting();
-                    rebuildWidgets();
-                },layout.bodyX(),layout.bodyY(),layout.bodyWidth()));
-                controls.add(new Control(row,top,32));contentHeight=Math.max(contentHeight,top+32);
-                top+=32;
-            }
-        }else{
-            if(!jumpSection.isEmpty())selectedTopics.put(page,jumpSection);
-            if(page==13)stats();
-            else if(!selectedTopics.containsKey(page))topicOverview();
-            else {
-                topicBack();
-                switch(page){
-                    case 1->boosters();
-                    case 2->skills();
-                    case 3->seasonals();
-                    case 4->hudOverlays();
-                    case 6->utilities();
-                    default->boosters();
-                }
-            }
+        if(!query.isBlank())buildSearchResults();
+        else if(page==13)stats();
+        else if(!selectedTopics.containsKey(page))topicOverview();
+        else {
+            topicBack();
+            buildTopic(page);
         }
         contentHeight=ToolkitLayout.settingY(contentHeight);
-        if(!jumpSetting.isEmpty()){
-            for(var control:controls){
-                if(searchTarget(control.widget(),jumpSetting)){scroll=control.top();break;}
-            }
-        }
-        jumpSection="";jumpSetting="";updateControls();
+        updateControls();
     }
-    static boolean searchTarget(AbstractWidget widget,String setting){
-        String message=widget.getMessage().getString();
-        return message.equals(setting)||message.startsWith(setting+":")||message.startsWith(setting+" ")||
-            (setting.equals("Minimum boost (%)")&&message.equals("Minimum coconut money booster percentage"));
+    private void buildTopic(int category){
+        switch(category){
+            case 1->boosters();
+            case 2->skills();
+            case 3->seasonals();
+            case 4->hudOverlays();
+            case 6->utilities();
+            case 13->currentItemButton();
+        }
+    }
+    private void buildSearchResults(){
+        var groups=new LinkedHashMap<SearchTopic,Set<String>>();
+        for(var entry:ToolkitSearch.find(query)){
+            var group=new SearchTopic(entry.page(),entry.category(),entry.section());
+            groups.computeIfAbsent(group,key->new HashSet<>()).add(entry.setting());
+        }
+        if(groups.isEmpty()){
+            label("No settings found. Try sound, HUD or key.",0);
+            return;
+        }
+        searchTop=0;
+        for(var group:groups.entrySet()){
+            var topic=group.getKey();
+            String heading=topic.category()+" / "+topic.section();
+            labels.add(new Label(()->heading,searchTop,ToolkitTheme.palette().muted(),1,6));
+            searchTop+=14;
+            searchTopic=topic;
+            searchSettings=group.getValue();
+            try{
+                buildTopic(topic.page());
+            }finally{
+                searchTopic=null;
+                searchSettings=null;
+            }
+            searchTop+=6;
+        }
+    }
+    /** Reuse the topic controls and their callbacks while laying out only matching rows. */
+    private int settingTop(String name,int top,int height){
+        if(searchTopic==null)return top-topicOffset;
+        if(!searchSettings.contains(name))return -1;
+        int result=searchTop;
+        searchTop+=height;
+        return result;
     }
     private void addThemeButton(int x,int y,int w){
         var cfg=ToolkitConfig.get();
@@ -254,15 +276,21 @@ public final class ToolkitScreen extends Screen {
         button.setTooltip(Tooltip.create(Component.literal("Switch to "+(cfg.lightMode?"dark":"light")+" theme")));
     }
     private void label(Supplier<String> text,int top,int color,float scale){
+        if(searchTopic!=null)return;
         top-=topicOffset;labels.add(new Label(text,top,color,scale));contentHeight=Math.max(contentHeight,top+(int)(10*scale));}
     private void label(String text,int top){label(()->text,top,ToolkitTheme.palette().muted(),1);}
     private void button(String text,int top,Runnable action){button(()->text,top,0,Math.min(144,layout.bodyWidth()),action);}
     private void button(Supplier<String> text,int top,int offset,int w,Runnable action){
-        top-=topicOffset;
+        top=settingTop(text.get(),top,20);
+        if(top<0)return;
+        addAction(text,top,searchTopic==null?offset:0,w,action);
+    }
+    private Button addAction(Supplier<String> text,int top,int offset,int w,Runnable action){
         Button b=addRenderableWidget(ToolkitButton.action(text.get(),unused->{action.run();persist();updateControls();},layout.bodyX()+offset,layout.bodyY()+top-scroll,w,20));
         controls.add(new Control(b,top,20));contentHeight=Math.max(contentHeight,top+20);
         // Button labels are refreshed through the same render-time supplier list.
         labels.add(new Label(()->{b.setMessage(Component.literal(text.get()));return "";},top,0,1));
+        return b;
     }
     private void pair(Supplier<String> a,Runnable aa,Supplier<String> b,Runnable bb,int top){
         int aw=Math.min(144,(layout.bodyWidth()-8)/2),bw=aw;
@@ -275,7 +303,8 @@ public final class ToolkitScreen extends Screen {
         sliderAt(name,top,setting,maximum,0,layout.bodyWidth(),apply);
     }
     private void sliderAt(String name,int top,double setting,double maximum,int offset,int fieldWidth,DoubleConsumer apply){
-        top-=topicOffset;
+        top=settingTop(name,top,20);
+        if(top<0)return;
         double normalized=setting/maximum;
         labels.add(new Label(()->name,top+6,ToolkitTheme.palette().text(),1,offset+6));
         AbstractSliderButton slider=addRenderableWidget(new AbstractSliderButton(layout.bodyX()+offset+fieldWidth-148,layout.bodyY()+top-scroll,148,20,Component.literal(name),normalized){
@@ -301,11 +330,13 @@ public final class ToolkitScreen extends Screen {
     }
     private void toggle(String text,int top,BooleanSupplier state,Runnable action){toggleAt(text,top,0,layout.bodyWidth(),state,action);}
     private void toggle(String text,String description,int top,BooleanSupplier state,Runnable action){
-        top-=topicOffset;
+        top=settingTop(text,top,28);
+        if(top<0)return;
         var b=addRenderableWidget(ToolkitButton.toggle(text,description,unused->{action.run();persist();updateControls();},layout.bodyX(),layout.bodyY(),layout.bodyWidth(),state));
         controls.add(new Control(b,top,28));contentHeight=Math.max(contentHeight,top+23);
     }
     private void hint(String text,int top){
+        if(searchTopic!=null)return;
         top-=topicOffset;
         labels.add(new Label(()->text,top,ToolkitTheme.palette().muted(),ToolkitTheme.MENU_HELP_SCALE/ToolkitTheme.MENU_TEXT_SCALE,6));
         contentHeight=Math.max(contentHeight,top+8);
@@ -314,7 +345,9 @@ public final class ToolkitScreen extends Screen {
         int half=(layout.bodyWidth()-10)/2;toggleAt(text,top,column*(half+10),half,state,action);
     }
     private void toggleAt(String text,int top,int offset,int width,BooleanSupplier state,Runnable action){
-        top-=topicOffset;
+        top=settingTop(text,top,20);
+        if(top<0)return;
+        if(searchTopic!=null){offset=0;width=layout.bodyWidth();}
         var b=addRenderableWidget(ToolkitButton.toggle(text,unused->{action.run();persist();updateControls();},layout.bodyX()+offset,layout.bodyY()+top-scroll,width,20,state));
         controls.add(new Control(b,top,20));contentHeight=Math.max(contentHeight,top+20);
     }
@@ -326,7 +359,7 @@ public final class ToolkitScreen extends Screen {
             toggle("5-second reminder","Soft highlight when a visible timer is ending.",40,()->toolkit.boosterReminder,()->toolkit.boosterReminder=!toolkit.boosterReminder);
             label(()->timerStatus(BoosterTimers.Type.MONEY),72,ToolkitTheme.palette().moneyText(),1);
             label(()->timerStatus(BoosterTimers.Type.XP),86,ToolkitTheme.palette().xpText(),1);
-            if(details("Alert appearance & previews",112,"Ending banner","Ending screen flash","Money alert","XP alert","Preview XP alert","Preview ending")){
+            if(details("Alert appearance & previews",112)){
                 toggle("Ending banner",140,()->toolkit.boosterExpiringAlert,()->toolkit.boosterExpiringAlert=!toolkit.boosterExpiringAlert);
                 toggle("Ending screen flash",164,()->toolkit.expiringFlash,()->toolkit.expiringFlash=!toolkit.expiringFlash);
                 toggle("Money alert",188,()->toolkit.moneyVisualAlert,()->toolkit.moneyVisualAlert=!toolkit.moneyVisualAlert);
@@ -360,7 +393,7 @@ public final class ToolkitScreen extends Screen {
     @Override public void tick(){
         super.tick();
         long now=System.currentTimeMillis();
-        if(page==13&&query.isEmpty()&&now-statsUpdated>=1000){statsUpdated=now;statsRefresh();}
+        if(page==13&&query.isBlank()&&now-statsUpdated>=1000){statsUpdated=now;statsRefresh();}
     }
     private static String statsTime(long ms){
         long seconds=ms/1000;
@@ -435,15 +468,27 @@ public final class ToolkitScreen extends Screen {
             statsCard("Fish caught",rate,detail,Items.COD,top,false);
         }
     }
+    private void currentItemButton(){
+        int top=settingTop("Current item",0,20);
+        if(top<0)return;
+        int w=Math.min(144,(layout.bodyWidth()-8)/2);
+        var button=addAction(()->"Current item",top,0,w,()->{
+            statsProfileId=ItemStatsTracker.currentItem();
+            statsSessionId=null;
+            if(statsProfileId!=null)statsArea=null;
+            scroll=0;
+            if(query.isBlank())statsRefresh();else go(13);
+        });
+        button.active=ItemStatsTracker.currentItem()!=null;
+        button.setTooltip(Tooltip.create(Component.literal("Available after the held tool records earnings.")));
+    }
     private void stats(){
         var history=ItemStatsTracker.history();var profile=history.profile(statsProfileId);
         if(profile==null){
             statsProfileId=null;statsSessionId=null;
-            pair(()->"Current item",()->{statsProfileId=ItemStatsTracker.currentItem();if(statsProfileId!=null)statsArea=null;scroll=0;statsRefresh();},()->"Area: "+statsAreaName(),this::statsNextArea,0);
-            for(var row:controls)if(row.widget().getMessage().getString().equals("Current item")){
-                row.widget().active=ItemStatsTracker.currentItem()!=null;
-                row.widget().setTooltip(Tooltip.create(Component.literal("Available after the held tool records earnings.")));
-            }
+            currentItemButton();
+            int w=Math.min(144,(layout.bodyWidth()-8)/2);
+            button(()->"Area: "+statsAreaName(),0,w+8,w,this::statsNextArea);
             label("Items appear after their first earnings, harvest or catch.",28);
             label(ItemStatsTracker::message,44,ToolkitTheme.palette().accent(),0.85f);
             int top=60;
@@ -496,7 +541,7 @@ public final class ToolkitScreen extends Screen {
             toggle("Include boosters in crop average",row+48,money::includesBoostersInAverage,money::toggleAverageBoosters);
             label(CropHarvestTracker::averageLabel,row+72,ToolkitTheme.palette().accent(),1);
             int next=row+124;
-            if(details("Gold shards & income",row+96,"Include gold shards in income","Include Vote Keys in earnings HUD","Money per million crops in Realm","Money per million crops harvested")){
+            if(details("Gold shards & income",row+96)){
                 toggle("Include gold shards in income","Silent farming drops need a held hoe.",row+124,()->toolkit.includeGoldShards,()->toolkit.includeGoldShards=!toolkit.includeGoldShards);
                 toggle("Include Vote Keys in earnings HUD",row+156,()->toolkit.includeVoteKeys,()->toolkit.includeVoteKeys=!toolkit.includeVoteKeys);
                 toggle("Money per million crops in Realm","Add harvest rate to earnings only in Realm.",row+180,()->toolkit.realmCropIncome,()->toolkit.realmCropIncome=!toolkit.realmCropIncome);
@@ -541,7 +586,8 @@ public final class ToolkitScreen extends Screen {
         }
     }
     private void seasonals(){
-        for(var item:SeasonalRegistry.ITEMS)if(item.name().equals(selectedTopics.get(page))){
+        String selected=searchTopic==null?selectedTopics.get(page):searchTopic.section();
+        for(var item:SeasonalRegistry.ITEMS)if(item.name().equals(selected)){
             item.buildSettings(this,0);break;
         }
     }
@@ -554,13 +600,20 @@ public final class ToolkitScreen extends Screen {
         top+=24;
         label("Target depth for the Void Rod reel alert.",top);
         top+=14;
-        label(()->"Reel depth: "+(int)fishCfg.target+" blocks",top,ToolkitTheme.palette().text(),1);
-        top+=14;
-        pair(()->"- 1 block",()->fishCfg.target=Math.max(1,fishCfg.target-1),()->"+ 1 block",()->fishCfg.target=Math.min(1000,fishCfg.target+1),top);
-        top+=24;
+        reelDepth(top);
+        top+=38;
         pair(()->"Preview ready",fishing::previewDepth,()->"Preview snap",fishing::previewSnap,top);
         top+=24;
         return top;
+    }
+    private void reelDepth(int top){
+        top=settingTop("Reel depth",top,38);
+        if(top<0)return;
+        var config=ToolkitMod.FISHING.settings();
+        labels.add(new Label(()->"Reel depth: "+(int)config.target+" blocks",top,ToolkitTheme.palette().text(),1,6));
+        int w=Math.min(144,(layout.bodyWidth()-8)/2);
+        addAction(()->"- 1 block",top+14,0,w,()->config.target=Math.max(1,config.target-1));
+        addAction(()->"+ 1 block",top+14,w+8,w,()->config.target=Math.min(1000,config.target+1));
     }
     public int buildOniRodSettings(int top){
         var fishing=ToolkitMod.FISHING;
@@ -581,9 +634,9 @@ public final class ToolkitScreen extends Screen {
         toggle("HUD overlay",top,()->cfg.boneLeggingsHud,()->cfg.boneLeggingsHud=!cfg.boneLeggingsHud);
         toggle("Audio chime alert",top+24,()->cfg.boneLeggingsSpeedAlert,()->cfg.boneLeggingsSpeedAlert=!cfg.boneLeggingsSpeedAlert);
         button("Reposition HUD overlay",top+48,()->go(5));
-        if(details("Display appearance",top+80,"Always visible","Display style","Subtle background")){
+        if(details("Display appearance",top+80)){
             toggle("Always visible",top+108,()->cfg.boneLeggingsAlwaysVisible,()->cfg.boneLeggingsAlwaysVisible=!cfg.boneLeggingsAlwaysVisible);
-            button(()->"Display style: "+BoneLeggingsTracker.styleName(cfg.boneLeggingsHudStyle),top+132,0,layout.bodyWidth(),()->cfg.boneLeggingsHudStyle=(cfg.boneLeggingsHudStyle+1)%4);
+            setting("Display style",top+132,()->BoneLeggingsTracker.styleName(cfg.boneLeggingsHudStyle),()->cfg.boneLeggingsHudStyle=(cfg.boneLeggingsHudStyle+1)%4);
             toggle("Subtle background",top+156,()->cfg.boneLeggingsBackground,()->cfg.boneLeggingsBackground=!cfg.boneLeggingsBackground);
             hint("Uses Minecraft's Speed / Regen effect icons.",top+180);
             return top+200;
@@ -599,7 +652,7 @@ public final class ToolkitScreen extends Screen {
             toggleCell("Fishing earnings",40,1,()->cfg.fishEarningsHud,()->cfg.fishEarningsHud=!cfg.fishEarningsHud);
             toggleCell("XP per hour",64,0,()->cfg.xpEarningsHud,()->cfg.xpEarningsHud=!cfg.xpEarningsHud);
             toggleCell("Harvest / hour",64,1,()->cfg.cropHarvestHud,()->cfg.cropHarvestHud=!cfg.cropHarvestHud);
-            if(details("More displays",96,"Bone Leggings","Rate test info","Potion icons","Treasurechest timer")){
+            if(details("More displays",96)){
                 toggleCell("Bone Leggings",124,0,()->cfg.boneLeggingsHud,()->cfg.boneLeggingsHud=!cfg.boneLeggingsHud);
                 toggleCell("Rate test info",124,1,()->cfg.rateTestHud,()->cfg.rateTestHud=!cfg.rateTestHud);
                 toggleCell("Potion icons",148,0,()->cfg.showStatusEffects,()->cfg.showStatusEffects=!cfg.showStatusEffects);
@@ -629,7 +682,7 @@ public final class ToolkitScreen extends Screen {
             toggle("Show discovered chests",72,()->cfg.treasureShowChests,()->cfg.treasureShowChests=!cfg.treasureShowChests);
             toggle("Reward pool estimates",96,()->cfg.treasureInferOpens,()->cfg.treasureInferOpens=!cfg.treasureInferOpens);
             int next=156;
-            if(details("Appearance & timing",128,"Treasure background","Chest details duration","Treasure HUD scale")){
+            if(details("Appearance & timing",128)){
                 toggle("Treasure background",156,()->cfg.treasureBackground,()->cfg.treasureBackground=!cfg.treasureBackground);
                 setting("Chest details duration",180,()->cfg.treasureDetailsSeconds+"s",()->cfg.treasureDetailsSeconds=cfg.treasureDetailsSeconds>=300?30:cfg.treasureDetailsSeconds+30);
                 setting("Treasure HUD scale",204,()->Math.round(cfg.treasureScale*100)+"%",()->cfg.treasureScale=cfg.treasureScale>=1.5?.6:Math.min(1.5,Math.round((cfg.treasureScale+.1)*10)/10.0));
@@ -660,7 +713,7 @@ public final class ToolkitScreen extends Screen {
         if(topic("Chat selection & copy",0)){
             toggle("Chat selection","Drag to select · Ctrl+C / Cmd+C to copy",16,()->cfg.chatEnabled,()->cfg.chatEnabled=!cfg.chatEnabled);
             toggle("Select word",48,()->cfg.wordSelect,()->cfg.wordSelect=!cfg.wordSelect);
-            if(details("Chat appearance",84,"Highlight color","Highlight strength","Chat size","Chat width","Chat opacity")){
+            if(details("Chat appearance",84)){
                 setting("Highlight color",112,cfg::highlightName,()->cfg.highlight=(cfg.highlight+1)%3);
                 slider("Highlight strength",136,(cfg.highlightOpacity-.1)/.7,1,v->cfg.highlightOpacity=.1+v*.7);
                 slider("Chat size",160,options.chatScale().get(),1,v->options.chatScale().set(Math.max(.1,v)));
@@ -686,7 +739,7 @@ public final class ToolkitScreen extends Screen {
             dropdown("Sound",40,()->cfg.audioChoice(cue).label,anchor->openAudioSamples(anchor,cue));
             slider("Volume",64,cfg.ahSoundVolume,1,v->cfg.ahSoundVolume=v);
             button("Preview sale sound",88,AhSaleNotifier::playPreviewSound);
-            if(details("Extra volume boost",120,"Sound amplification")){
+            if(details("Extra volume boost",120)){
                 slider("Sound amplification",148,cfg.ahSoundGain,3,v->cfg.ahSoundGain=v);
             }
         }
@@ -714,7 +767,8 @@ public final class ToolkitScreen extends Screen {
         }
     }
     private void thresholdField(int top){
-        top-=topicOffset;
+        top=settingTop("Minimum boost (%)",top,20);
+        if(top<0)return;
         var cfg=ToolkitConfig.get();
         labels.add(new Label(()->"Minimum boost (%)",top+5,ToolkitTheme.palette().text(),1,6));
         EditBox field=addRenderableWidget(new EditBox(font,layout.bodyX()+layout.bodyWidth()-64,layout.bodyY()+top+5-scroll,58,14,Component.literal("Minimum coconut money booster percentage")));
@@ -732,7 +786,8 @@ public final class ToolkitScreen extends Screen {
         settingFields.add(field);controls.add(new Control(field,top+5,14));contentHeight=Math.max(contentHeight,top+22);
     }
     private void setting(String name,int top,Supplier<String> value,Runnable action){
-        top-=topicOffset;
+        top=settingTop(name,top,20);
+        if(top<0)return;
         var button=addRenderableWidget(ToolkitButton.setting(name,value,b->{action.run();persist();},layout.bodyX(),layout.bodyY()+top-scroll,layout.bodyWidth()));
         controls.add(new Control(button,top,20));contentHeight=Math.max(contentHeight,top+20);
     }
@@ -748,7 +803,8 @@ public final class ToolkitScreen extends Screen {
         openDropdown(anchor,cue.choices,cfg.audioChoice(cue),sound->sound.label,sound->cfg.selectAudio(cue,sound));
     }
     private void dropdown(String name,int top,Supplier<String> value,Consumer<Button> open){
-        top-=topicOffset;
+        top=settingTop(name,top,20);
+        if(top<0)return;
         var button=addRenderableWidget(ToolkitButton.dropdown(name,value,open::accept,layout.bodyX(),layout.bodyY()+top-scroll,layout.bodyWidth()));
         controls.add(new Control(button,top,20));contentHeight=Math.max(contentHeight,top+20);
     }
@@ -810,7 +866,8 @@ public final class ToolkitScreen extends Screen {
         return type.label+": "+(clock.active(now)?"+"+timers.percentage(type)+"% · "+BoosterTimers.formatTime(clock.remaining(now),clock.hasTimer(now)):"Inactive");
     }
     private void priceField(String name,int top,DoubleSupplier read,DoubleConsumer write){
-        top-=topicOffset;
+        top=settingTop(name,top,20);
+        if(top<0)return;
         labels.add(new Label(()->name,top+5,ToolkitTheme.palette().text(),1,6));
         int maxLength=24;
         EditBox field=addRenderableWidget(new EditBox(font,layout.bodyX()+layout.bodyWidth()-94,layout.bodyY()+top+5-scroll,88,14,Component.literal(name)){
@@ -825,6 +882,7 @@ public final class ToolkitScreen extends Screen {
         });
         field.setBordered(false);field.setTextShadow(false);field.setMaxLength(maxLength);field.setValue(CompactMoney.price(read.getAsDouble()));
         field.setTextColor(ToolkitTheme.palette().text());
+        field.setTooltip(Tooltip.create(Component.literal("Enter a dollar amount. K, M and B suffixes are accepted.")));
         field.setResponder(text->{double value=com.fishingpings.FishingEarnings.price(text);field.setTextColor(Double.isFinite(value)?com.skyblocktoolkit.ToolkitTheme.palette().text():com.skyblocktoolkit.ToolkitTheme.palette().error());if(Double.isFinite(value))write.accept(value);});
         priceFields.add(field);controls.add(new Control(field,top+5,14));contentHeight=Math.max(contentHeight,top+22);
     }
@@ -979,7 +1037,7 @@ public final class ToolkitScreen extends Screen {
             }
             return true;
         }
-        if(page==13&&event.key()==GLFW.GLFW_KEY_ESCAPE&&query.isEmpty()&&statsProfileId!=null){
+        if(page==13&&event.key()==GLFW.GLFW_KEY_ESCAPE&&query.isBlank()&&statsProfileId!=null){
             if(statsSessionId!=null){statsBackFromSession();return true;}
             statsProfileId=null;
             scroll=0;statsRefresh();return true;

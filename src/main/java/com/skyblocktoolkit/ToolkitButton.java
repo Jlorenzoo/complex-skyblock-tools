@@ -63,10 +63,6 @@ public final class ToolkitButton extends Button {
         });
         return new ToolkitButton(x,y,w,40,title,press,7,false,null,icon,summary);
     }
-    public static ToolkitButton searchResult(String setting,String path,String accessibleTitle,OnPress press,int x,int y,int w){
-        var button=new ToolkitButton(x,y,w,32,setting,press,10,false,null,null,path);
-        button.setMessage(Component.literal(accessibleTitle));return button;
-    }
     public static ToolkitButton breadcrumb(String category,String topic,OnPress press,int x,int y,int w){
         var button=new ToolkitButton(x,y,w,20,"< All "+category,press,9,false,null,null,topic);
         button.setMessage(Component.literal("< All "+category+" / "+topic));return button;
@@ -156,7 +152,7 @@ public final class ToolkitButton extends Button {
             ToolkitTheme.text(g,font,">",x+w-16,y+16,ToolkitTheme.palette().muted());
             ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(description),w-24),x+12,y+43,ToolkitTheme.palette().muted());return;
         }
-        if(kind==6||kind==7||kind==10){
+        if(kind==6||kind==7){
             var palette=ToolkitTheme.palette();
             ToolkitTheme.rounded(g,x,y,w,h,4,hover?palette.hover():palette.surface());
             if(isFocused())g.fill(x+4,y+h-1,x+w-4,y+h,palette.accent());
@@ -171,7 +167,7 @@ public final class ToolkitButton extends Button {
             int maxTextW=w-(kind==7?70:hasIcon?48:26);
             ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(label),maxTextW),textX,y+(kind==7?9:6),selected?palette.accent():palette.text());
             ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(description),maxTextW),textX,y+(kind==7?24:18),palette.muted());
-            String chevron=kind==7||kind==10?">":selected?"▾":"▸";
+            String chevron=kind==7?">":selected?"▾":"▸";
             ToolkitTheme.text(g,font,chevron,x+w-14,y+(h-8)/2,palette.muted());return;
         }
         if(kind==11||kind==12){
