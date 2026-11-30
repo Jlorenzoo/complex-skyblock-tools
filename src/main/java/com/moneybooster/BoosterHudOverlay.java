@@ -1,7 +1,6 @@
 package com.moneybooster;
 
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -259,9 +258,9 @@ public class BoosterHudOverlay implements HudElement {
     private static final float INCOME_LABEL_SCALE = .85f;
     private static final float INCOME_FORMULA_SCALE = 2f / 3f;
 
-    private record IncomeLine(Identifier icon, String label, Component value, String formula) {
+    private record IncomeLine(Identifier icon, String label, String value, String formula) {
         private IncomeLine(Identifier icon, String label, double rate, String formula) {
-            this(icon, label, Component.literal(BoosterStatsManager.formatMoney(rate) + "/h").withStyle(ChatFormatting.BOLD), formula);
+            this(icon, label, BoosterStatsManager.formatMoney(rate) + "/h", formula);
         }
         private int height() { return formula.isEmpty() ? 19 : 27; }
     }
@@ -320,7 +319,7 @@ public class BoosterHudOverlay implements HudElement {
             renderEarningsIcon(g, line.icon(), left + 8, row);
             int valueX = left + width - 8 - font.width(line.value());
             drawIncomeCaption(g, font, line.label(), left + 20, row + 1, valueX - left - 28, INCOME_LABEL_SCALE);
-            g.text(font, line.value(), valueX, row, 0xFFFFFFFF, true);
+            g.text(font, line.value(), valueX, row, ToolkitTheme.ALERT_TEXT, true);
             if (!line.formula().isEmpty()) {
                 drawIncomeCaption(g, font, line.formula(), left + 24, row + 12, width - 32, INCOME_FORMULA_SCALE);
             }
