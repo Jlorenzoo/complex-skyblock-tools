@@ -405,8 +405,9 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         keys.reset(now - 10000);
         keys.add(1, now - 5001, now - 5000);
         CropHarvestTracker.updateLocation(ItemStatsLocation.REALM);
-        CropHarvestTracker.observe(0, now - 1000);
-        CropHarvestTracker.observe(3_000, now - 250);
+        CropHarvestTracker.observe(0, now - 4500);
+        CropHarvestTracker.observe(1500, now - 4000);
+        CropHarvestTracker.observe(3000, now - 250);
         check(BoosterStatsManager.isCashReady() && CropHarvestTracker.realmCropHourlyValue(now) > 0, "Cash and Realm harvest are ready in the breakdown preview");
         double originalPrice = config.goldShardPrice;
         String originalTotal = BoosterStatsManager.averageLabel();
@@ -694,6 +695,11 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         Files.writeString(output.resolve("PASS.txt"), "PASS: native tooltip hover transfer, substring and multiline drag, glyphs, input routing and four layouts\n");
                         System.exit(0);
                     }
+                    return;
+                }
+                if(Boolean.getBoolean("toolkit.earningsPreviewOnly") && stage==0){
+                    checkEarningsDetailsKey(mc);
+                    stage=327;
                     return;
                 }
                 if(stage>=600){voicePreview(mc);return;}
@@ -1563,6 +1569,10 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 if(stage==335){
                     check(Files.exists(output.resolve("screenshots/earnings-details-3.png")), "Earnings breakdown rendered at the compact bottom edge");
                     Files.writeString(output.resolve("EARNINGS-DETAILS-PASS.txt"),"PASS: default and rebound held key, persistence, release, menu exclusion, unbind, repricing and four layouts\n");
+                    if(Boolean.getBoolean("toolkit.earningsPreviewOnly")){
+                        Files.copy(output.resolve("EARNINGS-DETAILS-PASS.txt"),output.resolve("PASS.txt"));
+                        System.exit(0);
+                    }
                     Files.writeString(output.resolve("AUDIO-PASS.txt"),"PASS: all bundled sound events preloaded and started through the sound engine. Fishing choices, all alert preview routes, independent selection, persistence and four Sound Library layouts.\n");
                     Files.writeString(output.resolve("STATS-PASS.txt"),"PASS: reward-gated automatic Stats; no unused tools, storage or legacy armor rows; real named-stack eligibility; no registration/start controls; Overworld/Realm filters, session history and details in both themes and compact/full layouts\n");
                     for(int sample=0;sample<16;sample++)check(Files.exists(output.resolve("screenshots/booster-toast-"+sample+".png")),"Booster toast rendered: "+sample);
