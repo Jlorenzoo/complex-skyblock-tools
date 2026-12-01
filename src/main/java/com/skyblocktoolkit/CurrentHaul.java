@@ -129,14 +129,16 @@ final class CurrentHaul {
             return new Value(igm, unpriced, unknownBoxes);
         }
 
-        /** Selling to players pays no Artisan bonus: every fish counts at its plain price. */
-        Value playerShops(ToolkitConfig config) {
+        /** Apply the best listed rate per fish, regardless of the quantity or Artisan grade. */
+        Value playerShops(ToolkitConfig config, FishMarketPrices.State market) {
             double igm = 0;
             long unpriced = 0;
             for (var fish : Fish.values()) {
-                double unit = playerUnitPrice(fish, config);
-                if (unit == 0) { unpriced += count(fish) + artisanCount(fish); continue; }
-                igm += (count(fish) + artisanCount(fish)) * unit;
+                long count = count(fish) + artisanCount(fish);
+                if (count == 0) continue;
+                double unit = playerUnitPrice(fish, config, market);
+                if (unit == 0) unpriced += count;
+                igm += count * unit;
             }
             return new Value(igm, unpriced, unknownBoxes);
         }
@@ -145,14 +147,12 @@ final class CurrentHaul {
             return artisan.stream().filter(a -> a.variant.fish() == fish).mapToLong(ArtisanCount::count).sum();
         }
 
-        private static double playerUnitPrice(Fish fish, ToolkitConfig config) {
-            // ponytail: cooked fish have no /pw quote; fall back to their /sell base (no Artisan).
+        private static double playerUnitPrice(Fish fish, ToolkitConfig config, FishMarketPrices.State market) {
             return switch (fish) {
-                case COD -> config.playerFishIgm(fish.priceKey, config.codPrice);
-                case SALMON -> config.playerFishIgm(fish.priceKey, config.salmonPrice);
-                case PUFFERFISH -> config.playerFishIgm(fish.priceKey, config.pufferPrice);
-                case TROPICAL_FISH -> config.playerFishIgm(fish.priceKey, config.tropicalPrice);
-                case COOKED_COD, COOKED_SALMON -> config.shopFishPrice(fish.priceKey);
+                case COD, COOKED_COD -> config.playerFishIgm(PriceSettings.Item.COD, config.codPrice, market);
+                case SALMON, COOKED_SALMON -> config.playerFishIgm(PriceSettings.Item.SALMON, config.salmonPrice, market);
+                case PUFFERFISH -> config.playerFishIgm(fish.priceKey, config.pufferPrice, market);
+                case TROPICAL_FISH -> config.playerFishIgm(fish.priceKey, config.tropicalPrice, market);
             };
         }
     }

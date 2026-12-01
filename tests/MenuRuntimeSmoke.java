@@ -46,11 +46,11 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
 
     private void haulPreview(Minecraft mc, int step) throws Exception {
         var haul = CurrentHaul.get();
-        int sample = step / 7;
+        int sample = step / 9;
         boolean compact = sample >= 2;
         String suffix = (sample % 2 == 0 ? "dark" : "light") + (compact ? "-compact" : "");
         var key = new KeyEvent(GLFW.GLFW_KEY_GRAVE_ACCENT, 0, 0);
-        switch (step % 7) {
+        switch (step % 9) {
             case 0 -> {
                 haul.reset();
                 var config = ToolkitConfig.get();
@@ -98,13 +98,33 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 var value = expected.value(ToolkitConfig.get());
                 check(value.igm() == 1_186_800 && value.unpricedFish() == 2 && value.partial(),
                         "Current Haul applies Artisan grades to /sell prices while fishing uses /pw");
-                var playerShops = expected.playerShops(ToolkitConfig.get());
-                check(playerShops.igm() == 1_873_000 && playerShops.unpricedFish() == 0,
-                        "Player shops ignore Artisan bonuses and use /pw prices");
-                ToolkitConfig.get().fishSaleSource = ToolkitConfig.FishSaleSource.SERVER_SHOP;
-                check(expected.playerShops(ToolkitConfig.get()).igm() == 1_873_000,
-                        "Player shops keep /pw prices when fishing estimates use /sell");
-                ToolkitConfig.get().fishSaleSource = ToolkitConfig.FishSaleSource.PLAYER_WARP;
+                var config = ToolkitConfig.get();
+                var market = new FishMarketPrices.State(FishMarketPrices.parse("""
+                        {"market":{"fish":[
+                          [{"warp":"FishMarket","buyer":"Buyer","stack":"0.46"},
+                           {"warp":"Box buyer","buyer":"Buyer","box":"11"}],
+                          [{"warp":"Stack buyer","buyer":"Buyer","stack":"0.64"},
+                           {"warp":"Box buyer","buyer":"Buyer","box":"20.736"}],
+                          [],
+                          []
+                        ]}}
+                        """), false);
+                var playerShops = expected.playerShops(config, market);
+                check(playerShops.igm() == 2_106_000 && playerShops.unpricedFish() == 0,
+                        "Manual player-shop rates apply to raw, cooked and Artisan fish without a grade bonus");
+                config.fishSaleSource = ToolkitConfig.FishSaleSource.SERVER_SHOP;
+                config.liveFishPrices = true;
+                var cookedCod = new CurrentHaul.Contents(0, 0, 0, 0, 1728, 0, 0);
+                check(cookedCod.playerShops(config, market).igm() == 12_420_000,
+                        "A shulker of cooked cod uses the winning stack price");
+                var cookedSalmon = new CurrentHaul.Contents(0, 0, 0, 0, 0, 1, 0);
+                check(cookedSalmon.playerShops(config, market).igm() == 12_000,
+                        "One cooked salmon uses the winning shulker price per fish");
+                var liveValue = expected.playerShops(config, market);
+                check(liveValue.igm() == 1_098_937.5 && liveValue.unpricedFish() == 134,
+                        "Raw, cooked and Artisan fish share their live rate even when fishing uses /sell");
+                config.liveFishPrices = false;
+                config.fishSaleSource = ToolkitConfig.FishSaleSource.PLAYER_WARP;
                 check(Math.abs(CurrentHaul.boostedSell(value) - 3_975_780) < 0.001
                         && CurrentHaul.BOOSTED_TOTAL == 3.35,
                         "335% total is 100 plus 200 money plus 20 pharaoh plus 15 island");
@@ -171,7 +191,22 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 press(mc, "Reset haul");
                 press(mc, "Confirm reset");
                 check(haul.entries().isEmpty(), "Reset clears the current haul after confirmation");
+
+                var config = ToolkitConfig.get();
+                config.codPrice = 7187.5;
+                config.setShopFishPrice(PriceSettings.Item.COOKED_COD, 4040.91);
+                check(haul.capture("Cooked cod shulker", new CurrentHaul.Contents(0, 0, 0, 0, 1728, 0, 0)),
+                        "Save a full shulker of cooked cod");
+                mc.setScreenAndShow(new ToolkitScreen(null, 2));
+                pressTopic(mc, "Current Haul");
+                if (compact) scrollHaul(mc, -1);
             }
+            case 7 -> {
+                capture(mc, "haul-cooked-cod-" + suffix);
+                mc.setScreenAndShow(new ToolkitScreen(null, ToolkitScreen.PRICES_PAGE));
+                scrollHaul(mc, -8);
+            }
+            case 8 -> capture(mc, "haul-player-prices-" + suffix);
             default -> throw new AssertionError(step);
         }
     }
@@ -920,9 +955,9 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 if(ticks%Integer.getInteger("toolkit.menuTickInterval",20)!=0)return;
                 if(Boolean.getBoolean("toolkit.haulPreviewOnly")) {
                     mc.setWindowActive(true);
-                    if(stage < 28) haulPreview(mc, stage++);
-                    else if(Files.exists(output.resolve("screenshots/haul-list-light-compact.png"))) {
-                        Files.writeString(output.resolve("PASS.txt"), "PASS: 20 full shulkers, Artisan grade multipliers, distinct raw and cooked /sell prices, legacy scans, per-fish icons, update, totals, removal, confirmation and four layouts\n");
+                    if(stage < 36) haulPreview(mc, stage++);
+                    else if(Files.exists(output.resolve("screenshots/haul-player-prices-light-compact.png"))) {
+                        Files.writeString(output.resolve("PASS.txt"), "PASS: 20 full shulkers, Artisan grade multipliers, distinct raw and cooked /sell prices, shared best player-shop rates, legacy scans, per-fish icons, update, totals, removal, confirmation and four layouts\n");
                         System.exit(0);
                     }
                     return;

@@ -78,6 +78,7 @@ public final class ToolkitScreen extends Screen {
     }
     private void openTopic(String title){
         confirmingHaulReset=false;
+        if(page==2&&title.equals("Current Haul")&&ToolkitConfig.get().liveFishPrices)FishMarketPrices.INSTANCE.refresh(true);
         selectedTopics.put(page,title);scroll=0;bindingTarget=0;clearBody();buildBody();
         if(!controls.isEmpty())setFocused(controls.getFirst().widget());
     }
@@ -117,6 +118,7 @@ public final class ToolkitScreen extends Screen {
     private final List<Control> controls=new ArrayList<>();
     private final List<Label> labels=new ArrayList<>();
     private final List<HaulAmount> haulAmounts=new ArrayList<>();
+    private FishMarketPrices.State haulMarket;
     private record HaulAmount(int top, String title, String amount, ItemStack icon, boolean total, int color){}
     private record Control(AbstractWidget widget,int top,int rowHeight){
         Control {top=ToolkitLayout.settingY(top);}
@@ -421,6 +423,7 @@ public final class ToolkitScreen extends Screen {
         super.tick();
         long now=System.currentTimeMillis();
         if(page==13&&query.isBlank()&&now-statsUpdated>=1000){statsUpdated=now;statsRefresh();}
+        if(!haulAmounts.isEmpty()&&ToolkitConfig.get().liveFishPrices&&haulMarket!=FishMarketPrices.INSTANCE.state())refreshHaul();
     }
     private static String statsTime(long ms){
         long seconds=ms/1000;
@@ -609,6 +612,7 @@ public final class ToolkitScreen extends Screen {
         var haul=CurrentHaul.get();
         var config=ToolkitConfig.get();
         var total=haul.totals();
+        haulMarket=FishMarketPrices.INSTANCE.state();
         var value=total.value(config);
         var colors=ToolkitTheme.palette();
         int top=16;
@@ -624,19 +628,24 @@ public final class ToolkitScreen extends Screen {
         addHaulAmount(top+4,value.partial()?"Total (partial)":"Total",CompactMoney.display(value.igm())+" IGM",ItemStack.EMPTY,true,0);
         top+=23;
         if(total.fish()>0){
-            var players=total.playerShops(config);
+            var players=total.playerShops(config,haulMarket);
             double boosted=CurrentHaul.boostedSell(value);
             double cost=CurrentHaul.boosterCost(config);
             double net=CurrentHaul.boosterNet(value,players,config);
             addHaulAmount(top,"335% /sell",CompactMoney.display(boosted)+" IGM",ItemStack.EMPTY,true,0);
             top+=19;
-            addHaulAmount(top,players.partial()?"Player shops (partial)":"Player shops (no Artisan)",CompactMoney.display(players.igm())+" IGM",ItemStack.EMPTY,true,0);
+            addHaulAmount(top,players.partial()?"Player shops (partial)":"Player shops (best rate)",
+                    players.unpricedFish()==total.fish()?"Price missing":CompactMoney.display(players.igm())+" IGM",ItemStack.EMPTY,true,0);
             top+=19;
             label("Sell booster: "+CompactMoney.display(cost)+" IGM (15 GC) · 335% minus booster minus player shops: "
                     +(net>=0?"+":"")+CompactMoney.display(net)+" IGM",top);
             top+=12;
-            label(net>=0?"Booster beats player shops — buy the 200% sell booster for this haul."
-                    :"Player shops beat boosted /sell — skip the booster for this haul.",top);
+            String comparison = "Booster comparison is partial.";
+            if(!value.partial()&&!players.partial()){
+                comparison=net>=0?"Booster beats player shops — buy the 200% sell booster for this haul."
+                        :"Player shops beat boosted /sell — skip the booster for this haul.";
+            }
+            label(comparison,top);
             top+=14;
         }
         int entries=haul.entries().size();
@@ -1006,16 +1015,17 @@ public final class ToolkitScreen extends Screen {
         label(()->"Weighted value / fish: "+BoosterStatsManager.formatMoney(ToolkitMod.FISHING.settings().averageFishPrice()),
                 153,ToolkitTheme.palette().muted(),1);
         priceHeading("Player warp prices",169);
-        toggle("Use Fish Market prices",181,()->config.liveFishPrices,()->{
+        if(searchTopic==null)label("Cod and salmon rates cover raw and cooked fish.",181);
+        toggle("Use Fish Market prices",193,()->config.liveFishPrices,()->{
             config.liveFishPrices=!config.liveFishPrices;
             if(config.liveFishPrices)FishMarketPrices.INSTANCE.refresh(true);
             clearBody();buildBody();
         });
-        int firstFish=205;
+        int firstFish=217;
         int spacing=24;
         if(config.liveFishPrices){
-            label(ToolkitScreen::fishMarketStatus,205,ToolkitTheme.palette().muted(),1);
-            firstFish=219;
+            label(ToolkitScreen::fishMarketStatus,217,ToolkitTheme.palette().muted(),1);
+            firstFish=231;
             spacing=26;
         }
         fishPriceRow("Cod · 60%",PriceSettings.Item.COD,firstFish,()->config.codPrice,v->config.codPrice=v);

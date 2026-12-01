@@ -196,7 +196,9 @@ public final class ToolkitConfig {
     }
     /** Player-shop (/pw) price per piece, ignoring the fishing estimate source. */
     public double playerFishIgm(PriceSettings.Item item,double savedPrice){
-        var market=FishMarketPrices.INSTANCE.state();
+        return playerFishIgm(item,savedPrice,FishMarketPrices.INSTANCE.state());
+    }
+    double playerFishIgm(PriceSettings.Item item,double savedPrice,FishMarketPrices.State market){
         if(!liveFishPrices||!market.hasSnapshot())return prices.inIgm(item,savedPrice);
         var quote=market.quotes().get(item);
         return quote==null?0:quote.pieceIgm();
