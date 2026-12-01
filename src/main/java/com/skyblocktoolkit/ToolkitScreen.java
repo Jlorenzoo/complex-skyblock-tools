@@ -637,6 +637,8 @@ public final class ToolkitScreen extends Screen {
             addHaulAmount(top,players.partial()?"Player shops (partial)":"Player shops (best rate)",
                     players.unpricedFish()==total.fish()?"Price missing":CompactMoney.display(players.igm())+" IGM",ItemStack.EMPTY,true,0);
             top+=19;
+            addHaulAmount(top,"Offer (rounded up)",players.gcOffer(config.prices),ItemStack.EMPTY,true,0);
+            top+=19;
             label("Sell booster: "+CompactMoney.display(cost)+" IGM (15 GC) · 335% minus booster minus player shops: "
                     +(net>=0?"+":"")+CompactMoney.display(net)+" IGM",top);
             top+=12;

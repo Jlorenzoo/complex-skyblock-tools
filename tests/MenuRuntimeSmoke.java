@@ -57,6 +57,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 config.lightMode = sample % 2 == 1;
                 config.liveFishPrices = false;
                 config.fishSaleSource = ToolkitConfig.FishSaleSource.PLAYER_WARP;
+                config.prices.setCashPerGc(80_000_000);
                 config.codPrice = config.salmonPrice = config.pufferPrice = config.tropicalPrice = 9000;
                 config.setShopFishPrice(PriceSettings.Item.COD, 1000);
                 config.setShopFishPrice(PriceSettings.Item.SALMON, 2000);
@@ -115,14 +116,24 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 config.fishSaleSource = ToolkitConfig.FishSaleSource.SERVER_SHOP;
                 config.liveFishPrices = true;
                 var cookedCod = new CurrentHaul.Contents(0, 0, 0, 0, 1728, 0, 0);
-                check(cookedCod.playerShops(config, market).igm() == 12_420_000,
+                var codShopValue = cookedCod.playerShops(config, market);
+                check(codShopValue.igm() == 12_420_000,
                         "A shulker of cooked cod uses the winning stack price");
+                check(codShopValue.gcOffer(config.prices).equals("1 GC"),
+                        "A fractional GC offer rounds up using the configured exchange rate");
+                var offerPrices = new PriceSettings();
+                offerPrices.setCashPerGc(6_210_000);
+                check(codShopValue.gcOffer(offerPrices).equals("2 GC"), "An exact GC offer stays at that amount");
+                offerPrices.setCashPerGc(6_200_000);
+                check(codShopValue.gcOffer(offerPrices).equals("3 GC"), "An offer just above two GC rounds up to three");
                 var cookedSalmon = new CurrentHaul.Contents(0, 0, 0, 0, 0, 1, 0);
                 check(cookedSalmon.playerShops(config, market).igm() == 12_000,
                         "One cooked salmon uses the winning shulker price per fish");
                 var liveValue = expected.playerShops(config, market);
                 check(liveValue.igm() == 1_098_937.5 && liveValue.unpricedFish() == 134,
                         "Raw, cooked and Artisan fish share their live rate even when fishing uses /sell");
+                check(liveValue.gcOffer(config.prices).equals("Price incomplete"),
+                        "Partial player-shop values do not produce a whole-haul offer");
                 config.liveFishPrices = false;
                 config.fishSaleSource = ToolkitConfig.FishSaleSource.PLAYER_WARP;
                 check(Math.abs(CurrentHaul.boostedSell(value) - 3_975_780) < 0.001
@@ -199,7 +210,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         "Save a full shulker of cooked cod");
                 mc.setScreenAndShow(new ToolkitScreen(null, 2));
                 pressTopic(mc, "Current Haul");
-                if (compact) scrollHaul(mc, -1);
+                if (compact) scrollHaul(mc, -2);
             }
             case 7 -> {
                 capture(mc, "haul-cooked-cod-" + suffix);
@@ -957,7 +968,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     mc.setWindowActive(true);
                     if(stage < 36) haulPreview(mc, stage++);
                     else if(Files.exists(output.resolve("screenshots/haul-player-prices-light-compact.png"))) {
-                        Files.writeString(output.resolve("PASS.txt"), "PASS: 20 full shulkers, Artisan grade multipliers, distinct raw and cooked /sell prices, shared best player-shop rates, legacy scans, per-fish icons, update, totals, removal, confirmation and four layouts\n");
+                        Files.writeString(output.resolve("PASS.txt"), "PASS: 20 full shulkers, Artisan grade multipliers, distinct raw and cooked /sell prices, shared best player-shop rates, rounded GC offers, legacy scans, per-fish icons, update, totals, removal, confirmation and four layouts\n");
                         System.exit(0);
                     }
                     return;
