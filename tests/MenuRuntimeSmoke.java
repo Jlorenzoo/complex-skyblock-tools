@@ -119,13 +119,19 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 var codShopValue = cookedCod.playerShops(config, market);
                 check(codShopValue.igm() == 12_420_000,
                         "A shulker of cooked cod uses the winning stack price");
-                check(codShopValue.gcOffer(config.prices).equals("1 GC"),
-                        "A fractional GC offer rounds up using the configured exchange rate");
+                check(codShopValue.gcOffer(config.prices).equals("0 GC"),
+                        "A GC offer below half a GC rounds down to zero");
                 var offerPrices = new PriceSettings();
+                offerPrices.setCashPerGc(24_840_001);
+                check(codShopValue.gcOffer(offerPrices).equals("0 GC"), "An offer just below half a GC rounds down");
+                offerPrices.setCashPerGc(24_840_000);
+                check(codShopValue.gcOffer(offerPrices).equals("1 GC"), "Exactly half a GC rounds up");
+                offerPrices.setCashPerGc(24_839_999);
+                check(codShopValue.gcOffer(offerPrices).equals("1 GC"), "An offer just above half a GC rounds up");
                 offerPrices.setCashPerGc(6_210_000);
                 check(codShopValue.gcOffer(offerPrices).equals("2 GC"), "An exact GC offer stays at that amount");
                 offerPrices.setCashPerGc(6_200_000);
-                check(codShopValue.gcOffer(offerPrices).equals("3 GC"), "An offer just above two GC rounds up to three");
+                check(codShopValue.gcOffer(offerPrices).equals("2 GC"), "An offer just above two GC rounds down to two");
                 var cookedSalmon = new CurrentHaul.Contents(0, 0, 0, 0, 0, 1, 0);
                 check(cookedSalmon.playerShops(config, market).igm() == 12_000,
                         "One cooked salmon uses the winning shulker price per fish");

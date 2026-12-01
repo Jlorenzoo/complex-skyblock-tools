@@ -177,7 +177,7 @@ final class CurrentHaul {
         boolean partial() { return unpricedFish > 0 || unknownBoxes > 0; }
         String gcOffer(PriceSettings prices) {
             if (partial()) return "Price incomplete";
-            return CompactMoney.plain(Math.ceil(igm / prices.cashPerGc())) + " GC";
+            return Math.round(igm / prices.cashPerGc()) + " GC";
         }
         String display() { return (partial() ? "Partial estimate " : "Estimated value ") + CompactMoney.display(igm) + " IGM"; }
     }
