@@ -14,7 +14,10 @@ public final class ToolkitTheme {
     public static int textWidth(Font font,String text){return (int)Math.ceil(font.width(text)*MENU_TEXT_SCALE);}
     public static String clipText(Font font,Component text,int width){return font.substrByWidth(text,(int)(width/MENU_TEXT_SCALE)).getString();}
     public static void text(GuiGraphicsExtractor g,Font font,String text,int x,int y,int color){
-        g.pose().pushMatrix();g.pose().translate(x,y);g.pose().scale(MENU_TEXT_SCALE,MENU_TEXT_SCALE);
+        text(g,font,text,x,y,color,MENU_TEXT_SCALE);
+    }
+    static void text(GuiGraphicsExtractor g,Font font,String text,int x,int y,int color,float scale){
+        g.pose().pushMatrix();g.pose().translate(x,y);g.pose().scale(scale,scale);
         g.text(font,text,0,0,color,false);g.pose().popMatrix();
     }
     /** Quiet helper text, aligned with its owning control rather than the section edge. */

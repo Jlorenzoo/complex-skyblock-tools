@@ -20,8 +20,8 @@ public final class ToolkitButton extends Button {
         super(x,y,w,h,Component.literal(label),press,DEFAULT_NARRATION);this.kind=kind;this.selected=selected;this.state=state;this.icon=icon;this.description=description;this.label=label;
     }
     public static ToolkitButton action(String label,OnPress press,int x,int y,int w,int h){return new ToolkitButton(x,y,w,h,label,press,0,false,null,null,null);}
-    public static ToolkitButton iconAction(String label,ItemStack icon,OnPress press,int x,int y,int w){
-        return new ToolkitButton(x,y,w,20,label,press,13,false,null,icon,null);
+    public static ToolkitButton trashAction(String label,OnPress press,int x,int y,int w){
+        return new ToolkitButton(x,y,w,20,label,press,13,false,null,null,null);
     }
     public static ToolkitButton closeAction(String label,OnPress press,int x,int y,int size){
         return new ToolkitButton(x,y,size,size,label,press,14,false,null,null,null);
@@ -153,7 +153,15 @@ public final class ToolkitButton extends Button {
             if(isFocused())g.fill(x+4,y+h-1,x+w-4,y+h,ToolkitTheme.palette().accent());
         }
         if(kind==13){
-            g.item(icon,x+(w-16)/2,y+(h-16)/2);
+            var palette=ToolkitTheme.palette();
+            int cx=x+w/2,cy=y+h/2,color=hover?palette.text():palette.muted();
+            g.fill(cx-1,cy-5,cx+2,cy-4,color);
+            g.fill(cx-5,cy-4,cx+6,cy-3,color);
+            g.fill(cx-4,cy-2,cx-3,cy+4,color);
+            g.fill(cx+4,cy-2,cx+5,cy+4,color);
+            g.fill(cx-4,cy+4,cx+5,cy+5,color);
+            g.fill(cx-1,cy-1,cx,cy+3,color);
+            g.fill(cx+1,cy-1,cx+2,cy+3,color);
             return;
         }
         if(kind==2){
