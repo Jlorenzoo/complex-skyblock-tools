@@ -168,8 +168,36 @@ public final class ToolkitMod implements ClientModInitializer {
             if(!(screen instanceof OptionsScreen)&&!(screen instanceof PauseScreen p&&p.showsPauseMenu()))return;
             var widgets=Screens.getWidgets(screen);int bw=Math.min(112,width-16),bx=width-bw-8,by=8;
             for(var widget:widgets)if(widget.visible&&bx<widget.getRight()&&bx+bw>widget.getX()&&by<widget.getBottom()&&by+20>widget.getY()){bx=8;break;}
-            widgets.add(com.moneybooster.FlatButton.flat(Component.literal("Complexify"),b->mc.setScreenAndShow(new ToolkitScreen(screen,0))).bounds(bx,by,bw,20).build());
+            var complexify=obsidianButton(Component.literal("Complexify"),b->mc.setScreenAndShow(new ToolkitScreen(screen,0)),bx,by,bw,20,()->0xFFE5254A);
+            complexify.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Open Complexify ("+menuKey.getTranslatedKeyMessage().getString()+")")));
+            widgets.add(complexify);
         });
         ExtendedItemTooltip.init();
+    }
+
+    static net.minecraft.client.gui.components.Button obsidianButton(Component label,net.minecraft.client.gui.components.Button.OnPress press,int x,int y,int w,int h,java.util.function.IntSupplier accent){
+        return new ObsidianButton(x,y,w,h,label,press,accent);
+    }
+
+    private static final class ObsidianButton extends net.minecraft.client.gui.components.Button {
+        private final java.util.function.IntSupplier accent;
+
+        private ObsidianButton(int x,int y,int w,int h,Component label,OnPress press,java.util.function.IntSupplier accent){
+            super(x,y,w,h,label,press,DEFAULT_NARRATION);
+            this.accent=accent;
+        }
+
+        @Override protected void extractContents(net.minecraft.client.gui.GuiGraphicsExtractor g,int mx,int my,float tick){
+            boolean hover=isHoveredOrFocused()&&active;
+            int accentColor=accent!=null?accent.getAsInt():0xFFE5254A;
+            com.moneybooster.BoosterHudOverlay.drawGlassPill(g,getX(),getY(),getWidth(),getHeight(),hover?0xEA181B22:0xD80B0D12,hover?accentColor:0x38FFFFFF);
+            if(getHeight()>=12&&getWidth()>=16){
+                g.fill(getX()+4,getY()+4,getX()+6,getY()+getHeight()-4,accentColor);
+            }
+            var font=Minecraft.getInstance().font;
+            int textW=font.width(getMessage());
+            int textShift=getWidth()>=textW+20?2:0;
+            g.text(font,getMessage(),getX()+textShift+(getWidth()-textShift-textW)/2,getY()+(getHeight()-8)/2,active?0xFFF4F5F7:0xFF8A93A2,true);
+        }
     }
 }

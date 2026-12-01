@@ -1,4 +1,5 @@
 package com.moneybooster;
+import com.skyblocktoolkit.ToolkitTheme;
 
 import com.skyblocktoolkit.ToolkitAppearance;
 
@@ -22,10 +23,10 @@ public class BoosterStatsScreen extends Screen {
     private Button btnAverage,btnPosition;
     private boolean showTest;
     private long resetConfirmUntil;
-    private Button tabStats, tabTest;
-    private Button btn1Min;
-    private Button btn5Min;
-    private Button btnFree;
+    private FlatButton tabStats, tabTest;
+    private FlatButton btn1Min;
+    private FlatButton btn5Min;
+    private FlatButton btnFree;
     private Button btnStartStop;
     private Button btnResetStats;
     private Button btnDone;
@@ -44,8 +45,8 @@ public class BoosterStatsScreen extends Screen {
         var layout=MenuLayout.of(width,height,304);
         cardW=layout.width();cardX=layout.x();cardY=layout.y();cardH=layout.height();footerY=layout.footerY();
         int x = cardX, y = cardY, w = cardW;
-        tabStats = addRenderableWidget(FlatButton.flat(Component.literal("Earnings"), b -> { showTest = false; scroll=0; refresh(); }).bounds(x + 12, y + 38, (w - 28) / 2, 20).build());
-        tabTest = addRenderableWidget(FlatButton.flat(Component.literal("Rate test"), b -> { showTest = true; scroll=0; refresh(); }).bounds(x + 16 + (w - 28) / 2, y + 38, (w - 28) / 2, 20).build());
+        tabStats = addRenderableWidget(FlatButton.flat(Component.literal("Earnings"), b -> { showTest = false; scroll=0; refresh(); }).bounds(x + 12, y + 38, (w - 28) / 2, 20).selected(!showTest).build());
+        tabTest = addRenderableWidget(FlatButton.flat(Component.literal("Rate test"), b -> { showTest = true; scroll=0; refresh(); }).bounds(x + 16 + (w - 28) / 2, y + 38, (w - 28) / 2, 20).selected(showTest).build());
         int third = (w - 32) / 3;
         btnMoney=addRenderableWidget(com.skyblocktoolkit.ToolkitButton.nav("Money",b->{com.skyblocktoolkit.ToolkitConfig.get().rateTestXp=false;com.skyblocktoolkit.ToolkitConfig.get().save();rebuildWidgets();},x+12,y+68,(w-28)/2,20,!RateTracker.isXpSelected()));
         btnXp=addRenderableWidget(com.skyblocktoolkit.ToolkitButton.nav("Minecraft XP",b->{com.skyblocktoolkit.ToolkitConfig.get().rateTestXp=true;com.skyblocktoolkit.ToolkitConfig.get().save();rebuildWidgets();},x+16+(w-28)/2,y+68,(w-28)/2,20,RateTracker.isXpSelected()));
@@ -68,22 +69,23 @@ public class BoosterStatsScreen extends Screen {
         btnPosition=addRenderableWidget(FlatButton.flat(Component.literal("With boosters"),b->{ModConfig.getInstance().toggleAverageBoosters();refresh();}).bounds(x+16+(w-28)/2,y+181,(w-28)/2,20).build());
         refresh();
     }
-    private boolean inBody(int yy,int h){return yy>=cardY+58 && yy+h<=footerY-8;}
+    private boolean inBody(int yy,int h){return yy>=cardY+60 && yy+h<=footerY-8;}
     private void refresh() {
-        tabStats.active = showTest; tabTest.active = !showTest;
+        tabStats.active = true; tabTest.active = true;
+        tabStats.setSelected(!showTest); tabTest.setSelected(showTest);
         boolean busy = RateTracker.isPreparing() || RateTracker.isRunning();
         btn1Min.visible = btn5Min.visible = btnFree.visible = btnStartStop.visible = showTest;
         btn1Min.active = btn5Min.active = btnFree.active = !busy && !RateTracker.isSettling();
         RateTracker.Duration d = RateTracker.getSelectedDuration();
-        btn1Min.setMessage(Component.literal(d == RateTracker.Duration.ONE_MIN ? "[1 min]" : "1 min"));
-        btn5Min.setMessage(Component.literal(d == RateTracker.Duration.FIVE_MIN ? "[5 min]" : "5 min"));
-        btnFree.setMessage(Component.literal(d == RateTracker.Duration.FREE_RUN ? "[Free run]" : "Free run"));
+        btn1Min.setSelected(d == RateTracker.Duration.ONE_MIN);
+        btn5Min.setSelected(d == RateTracker.Duration.FIVE_MIN);
+        btnFree.setSelected(d == RateTracker.Duration.FREE_RUN);
         btnStartStop.setMessage(Component.literal(RateTracker.isPreparing() ? "Cancel countdown" : busy ? "Stop test" : "Start test"));
         btnStartStop.active = !RateTracker.isSettling() && Minecraft.getInstance().level != null;
         scroll=Math.max(0,Math.min(scroll,Math.max(0,cardY+(showTest?246:224)-(footerY-8))));
         btnMoney.setY(cardY+68-scroll);btnXp.setY(cardY+68-scroll);btnXpBoosters.setY(cardY+120-scroll);
         btnMoney.visible=btnXp.visible=showTest&&inBody(btnMoney.getY(),20);
-        btnMoney.active=RateTracker.isXpSelected();btnXp.active=!RateTracker.isXpSelected();
+        btnMoney.active=true;btnXp.active=true;
         btnXpBoosters.visible=showTest&&RateTracker.isXpSelected()&&inBody(btnXpBoosters.getY(),24);
         btnHistory.setY(cardY+157-scroll);
         btnAverage.setY(cardY+181-scroll);btnPosition.setY(cardY+181-scroll);
@@ -103,47 +105,51 @@ public class BoosterStatsScreen extends Screen {
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         refresh();
         int x = cardX, y = cardY, w = cardW;
-        g.fill(0, 0, this.width, this.height, com.skyblocktoolkit.ToolkitTheme.palette().scrim());
-        g.fill(x, y, x + w, y + cardH, com.skyblocktoolkit.ToolkitTheme.palette().panel());
-        
+        var palette = ToolkitTheme.palette();
+        g.fill(0, 0, this.width, this.height, palette.scrim());
+        ToolkitTheme.shadow(g, x, y, w, cardH, 6);
+        ToolkitTheme.fillRound(g, x, y, w, cardH, 6, palette.panel());
+        ToolkitTheme.outlineRound(g, x, y, w, cardH, 6, palette.border());
+        g.fill(x + 8, y, x + Math.min(w - 8, 84), y + 2, palette.brand());
 
-        g.text(font, showTest ? "Hourly rates" : "Money Booster", x + 12, y + 11, com.skyblocktoolkit.ToolkitTheme.palette().text(), false);
-        g.text(font, showTest ? "Measure money or Minecraft XP per hour" : "Your booster bonus and item history", x + 12, y + 24, com.skyblocktoolkit.ToolkitTheme.palette().muted(), false);
-        g.enableScissor(x+8,y+58,x+w-8,footerY-8);
+        g.text(font, showTest ? "Hourly rates" : "Money Booster", x + 12, y + 10, palette.text(), false);
+        ToolkitTheme.text(g, font, showTest ? "Measure money or Minecraft XP per hour" : "Your booster bonus and item history", x + 12, y + 23, palette.muted());
+        g.fill(x + 12, y + 33, x + w - 12, y + 34, palette.border());
+        g.enableScissor(x+8,y+60,x+w-8,footerY-8);
         g.pose().pushMatrix();g.pose().translate(0,-scroll);
         if (!showTest) {
             var last=BoosterStatsManager.history().latestMoneyBooster();
-            g.text(font, "Latest booster bonus (estimated)", x + 12, y + 69, com.skyblocktoolkit.ToolkitTheme.palette().muted(), false);
-            g.pose().pushMatrix(); g.pose().translate(x + 12, y + 83); g.pose().scale(1.65f, 1.65f);
-            g.text(font, last==null?"--":"+" + BoosterStatsManager.formatMoney(last.bonus), 0, 0, com.skyblocktoolkit.ToolkitTheme.palette().accent(), false);
+            ToolkitTheme.text(g, font, "Latest booster bonus (estimated)", x + 12, y + 69, palette.muted());
+            g.pose().pushMatrix(); g.pose().translate(x + 12, y + 82); g.pose().scale(1.65f, 1.65f);
+            g.text(font, last==null?"--":"+" + BoosterStatsManager.formatMoney(last.bonus), 0, 0, palette.accent(), false);
             g.pose().popMatrix();
-            String info=last==null?"No booster recorded yet":last.source+" / +"+last.percentage+"% / "+(last.durationSeconds<0?"?":BoosterHistoryScreen.time(last.durationSeconds));
-            g.text(font,font.substrByWidth(Component.literal(info),w-24).getString(),x+12,y+105,com.skyblocktoolkit.ToolkitTheme.palette().text(),false);
+            String info=last==null?"No booster recorded yet":last.source+" · +"+last.percentage+"% · "+(last.durationSeconds<0?"?":BoosterHistoryScreen.time(last.durationSeconds));
+            ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(info), w - 24), x + 12, y + 105, palette.text());
             int total = BoosterStatsManager.getCoconutTotalEffects(), procs = BoosterStatsManager.getCoconutBoosterProcs();
-            row(g,y+124,"Session booster bonus","+"+BoosterStatsManager.formatMoney(BoosterStatsManager.getSessionBonusEarned()),com.skyblocktoolkit.ToolkitTheme.palette().text());
-            row(g,y+140,"Coconut boosts",procs+"/"+total,com.skyblocktoolkit.ToolkitTheme.palette().text());
-            g.text(font, "Drag the white average text to move it", x + 12, y + 211, com.skyblocktoolkit.ToolkitTheme.palette().muted(), false);
+            row(g,y+124,"Session booster bonus","+"+BoosterStatsManager.formatMoney(BoosterStatsManager.getSessionBonusEarned()),palette.text());
+            row(g,y+140,"Coconut boosts",procs+"/"+total,palette.text());
+            ToolkitTheme.hint(g, font, "Drag the average HUD or booster bar to move", x + 12, y + 211, w - 24);
         } else {
             String status = RateTracker.isPreparing() ? "Starting in " + RateTracker.getPrepCountdownSeconds() + "s"
-                : RateTracker.isRunning() ? "Running / " + RateTracker.getElapsedSeconds() + "s"
+                : RateTracker.isRunning() ? "Running · " + RateTracker.getElapsedSeconds() + "s"
                 : RateTracker.isSettling() && !RateTracker.isXpSelected() ? "Settling shop transactions..."
-                : RateTracker.isCompleted() ? "Completed / " + RateTracker.getElapsedSeconds() + "s" : "Ready to start";
+                : RateTracker.isCompleted() ? "Completed · " + RateTracker.getElapsedSeconds() + "s" : "Ready to start";
             boolean xp=RateTracker.isXpSelected(),boosted=com.skyblocktoolkit.ToolkitConfig.get().xpIncludesBoosters;
-            g.text(font, status, x + 12, y + 154, com.skyblocktoolkit.ToolkitTheme.palette().text(), false);
-            row(g, y + 174, xp?(boosted?"XP rate / hour":"Base XP / hour"):(com.skyblocktoolkit.ToolkitConfig.get().includeGoldShards?"Base + shards / hour":"Base rate / hour"), RateTracker.formatDisplayedRate(), com.skyblocktoolkit.ToolkitTheme.palette().accent());
-            row(g, y + 194, xp?(boosted?"XP gained":"Base XP gained"):(com.skyblocktoolkit.ToolkitConfig.get().includeGoldShards?"Base + shard value":"Base earned"), xp?XpTracker.format(RateTracker.getXpEarned(boosted)):BoosterStatsManager.formatMoney(RateTracker.getBaseEarned()), com.skyblocktoolkit.ToolkitTheme.palette().text());
-            row(g, y + 212, xp?"XP booster bonus":"Shop trades excluded", xp?XpTracker.format(RateTracker.getXpEarned(true)-RateTracker.getXpEarned(false)):String.valueOf(RateTracker.getExcludedTransactions()), com.skyblocktoolkit.ToolkitTheme.palette().accent());
-            g.text(font, xp?"XP bar points; losses are ignored.":(RateTracker.isMoneyEstimated()?"~ Rounded balance; ":"Base rate; ")+RateTracker.getShardsEarned()+" shards ("+(com.skyblocktoolkit.ToolkitConfig.get().includeGoldShards?"included":"excluded")+").", x + 12, y + 234, com.skyblocktoolkit.ToolkitTheme.palette().muted(), false);
+            ToolkitTheme.text(g, font, status, x + 12, y + 154, palette.text());
+            row(g, y + 174, xp?(boosted?"XP rate / hour":"Base XP / hour"):(com.skyblocktoolkit.ToolkitConfig.get().includeGoldShards?"Base + shards / hour":"Base rate / hour"), RateTracker.formatDisplayedRate(), palette.accent());
+            row(g, y + 194, xp?(boosted?"XP gained":"Base XP gained"):(com.skyblocktoolkit.ToolkitConfig.get().includeGoldShards?"Base + shard value":"Base earned"), xp?XpTracker.format(RateTracker.getXpEarned(boosted)):BoosterStatsManager.formatMoney(RateTracker.getBaseEarned()), palette.text());
+            row(g, y + 212, xp?"XP booster bonus":"Shop trades excluded", xp?XpTracker.format(RateTracker.getXpEarned(true)-RateTracker.getXpEarned(false)):String.valueOf(RateTracker.getExcludedTransactions()), palette.accent());
+            ToolkitTheme.hint(g, font, xp?"XP bar points; losses are ignored.":(RateTracker.isMoneyEstimated()?"~ Rounded balance; ":"Base rate; ")+RateTracker.getShardsEarned()+" shards ("+(com.skyblocktoolkit.ToolkitConfig.get().includeGoldShards?"included":"excluded")+").", x + 12, y + 234, w - 24);
         }
         g.pose().popMatrix();g.disableScissor();
         int maxScroll=Math.max(0,cardY+(showTest?246:224)-(footerY-8));
-        if(maxScroll>0){int track=footerY-8-(cardY+58),thumb=Math.max(12,track*track/(track+maxScroll));int top=cardY+58+scroll*(track-thumb)/maxScroll;g.fill(x+w-5,top,x+w-3,top+thumb,com.skyblocktoolkit.ToolkitTheme.palette().muted());}
+        if(maxScroll>0){int track=footerY-8-(cardY+60),thumb=Math.max(12,track*track/(track+maxScroll));int top=cardY+60+scroll*(track-thumb)/maxScroll;g.fill(x+w-5,top,x+w-3,top+thumb,palette.muted());}
         Minecraft mc = Minecraft.getInstance();
         int bx = BoosterHudOverlay.getBarX(this.width), by = BoosterHudOverlay.getBarY(mc);
         var hud = ToolkitAppearance.hud();
         // Keep the draggable preview out of the menu's controls.
         if (by + hud.timerHeight() + 12 < y || by - 12 > y + cardH || bx + hud.timerWidth() < x || bx > x + w) {
-            g.outline(bx - 3, by - 11, hud.timerWidth() + 6, hud.timerHeight() + 14, 0xFF455A4F);
+            g.outline(bx - 3, by - 11, hud.timerWidth() + 6, hud.timerHeight() + 14, palette.border());
             BoosterHudOverlay.renderBar(g, mc, bx, by, "§a+39% Booster: §f0m 42s", 0.65f, false, false);
         }
         super.extractRenderState(g, mouseX, mouseY, partialTick);
@@ -154,8 +160,9 @@ public class BoosterStatsScreen extends Screen {
         return x+BoosterHudOverlay.averageWidth(mc,label)+3<cardX||x-3>cardX+cardW||y+12<cardY||y-3>cardY+cardH;
     }
     private void row(GuiGraphicsExtractor g, int y, String label, String value, int color) {
-        g.text(font, label, cardX + 12, y, com.skyblocktoolkit.ToolkitTheme.palette().muted(), false);
-        g.text(font, value, cardX + cardW - 12 - font.width(value), y, color, false);
+        var palette = ToolkitTheme.palette();
+        ToolkitTheme.text(g, font, label, cardX + 12, y, palette.muted());
+        ToolkitTheme.text(g, font, value, cardX + cardW - 12 - ToolkitTheme.textWidth(font, value), y, color);
     }
 
     private boolean isMouseOverBar(double mouseX, double mouseY, int barX, int barY) {

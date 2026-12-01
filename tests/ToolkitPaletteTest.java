@@ -6,6 +6,7 @@ public final class ToolkitPaletteTest {
             for (int background : new int[]{palette.panel(),palette.sidebar(),palette.surface(),palette.hover()}) {
                 contrast(palette.text(),background,"primary text");
                 contrast(palette.muted(),background,"secondary text");
+                contrast(palette.accent(),background,"accent text");
             }
             contrast(palette.accent(),palette.accentSurface(),"selected navigation");
             contrast(palette.error(),palette.surface(),"invalid price");

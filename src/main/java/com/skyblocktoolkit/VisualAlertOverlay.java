@@ -214,19 +214,59 @@ public final class VisualAlertOverlay {
             String detail = fit(mc, subtitle, maxTextWidth);
             int cardW = Math.max(mc.font.width(heading), mc.font.width(detail)) + 28;
             int cardH = 30;
-            int cardX = (width - cardW) / 2;
-            int cardY = Math.min(22, Math.max(4, height / 12));
+            boolean overMenu = isToolkitMenuScreen(mc);
+            int[] pos = toastPosition(mc, width, height, cardW, cardH);
+            int cardX = pos[0];
+            int cardY = pos[1];
 
-            ToolkitTheme.rounded(g, cardX, cardY, cardW, cardH, 5,
-                    faded(ToolkitTheme.ALERT_SURFACE, alpha));
+            if (overMenu) {
+                g.fill(cardX + 2, cardY + cardH, cardX + cardW - 2, cardY + cardH + 2, faded(0x55000000, alpha));
+            }
+            com.moneybooster.BoosterHudOverlay.drawGlassCard(g, cardX, cardY, cardW, cardH,
+                    faded(overMenu ? 0xF40B0D12 : 0xD80D0F14, alpha),
+                    faded(overMenu ? 0x44FFFFFF : 0x28FFFFFF, alpha));
             // Color belongs to the tiny status mark, rather than a frame around the card.
+            int dotColor = currentKind == AlertKind.EXPIRING ? 0xE5254A : color;
             ToolkitTheme.rounded(g, cardX + 8, cardY + 8, 3, 3, 1,
-                    faded(0xFF000000 | color, alpha));
+                    faded(0xFF000000 | dotColor, alpha));
             g.text(mc.font, heading, cardX + 16, cardY + 5,
-                    faded(ToolkitTheme.ALERT_TEXT, alpha), true);
+                    faded(0xFFF4F5F7, alpha), true);
             g.text(mc.font, detail, cardX + 16, cardY + 17,
-                    faded(ToolkitTheme.ALERT_MUTED, alpha), true);
+                    faded(0xFFADB4BF, alpha), true);
         }
+    }
+
+    private static boolean isToolkitMenuScreen(Minecraft mc) {
+        var screen = mc.gui != null ? mc.gui.screen() : null;
+        return screen instanceof ToolkitScreen
+                || screen instanceof com.moneybooster.BoosterStatsScreen
+                || screen instanceof com.moneybooster.BoosterHistoryScreen
+                || screen instanceof com.fishingpings.FishingSettingsScreen;
+    }
+
+    private static int[] toastPosition(Minecraft mc, int width, int height, int cardW, int cardH) {
+        var screen = mc.gui != null ? mc.gui.screen() : null;
+        if (screen instanceof ToolkitScreen) {
+            ToolkitLayout layout = ToolkitLayout.hub(width, height);
+            return anchorAroundLayout(width, layout, cardW, cardH);
+        }
+        if (isToolkitMenuScreen(mc)) {
+            ToolkitLayout layout = ToolkitLayout.of(width, height);
+            return anchorAroundLayout(width, layout, cardW, cardH);
+        }
+        return new int[] { (width - cardW) / 2, Math.min(22, Math.max(4, height / 12)) };
+    }
+
+    private static int[] anchorAroundLayout(int width, ToolkitLayout layout, int cardW, int cardH) {
+        if (layout.y() >= cardH + 8) {
+            return new int[] { (width - cardW) / 2, Math.max(4, (layout.y() - cardH) / 2) };
+        }
+        if (width - (layout.x() + layout.width()) >= cardW + 12) {
+            return new int[] { layout.x() + layout.width() + 6, Math.max(8, layout.y() + 8) };
+        }
+        int cardX = Math.max(4, layout.x() + layout.width() - cardW - 12);
+        int cardY = Math.max(4, layout.footerY() - cardH - 6);
+        return new int[] { cardX, cardY };
     }
 
     private static String fit(Minecraft mc, String text, int width) {

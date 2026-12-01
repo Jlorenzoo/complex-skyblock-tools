@@ -51,10 +51,10 @@ public final class ToolkitScreen extends Screen {
     private record Topic(String title,String summary){}
     private List<Topic> topics(){return switch(page){
         case 1->List.of(new Topic("Booster timers","Money & XP timers, activation and ending alerts"),new Topic("Coconut alerts","Sound, banners and minimum boost"),new Topic("Earnings & statistics","History, rate tests and crop averages"));
-        case 2->List.of(new Topic("Farming","Crop visibility, earnings and gold shards"),new Topic("Fishing","Bite volume, depleted areas and earnings window"),new Topic("Mining & XP","XP per hour and booster accounting"),new Topic("Current Haul","Saved fish and their estimated /sell value"));
+        case 2->List.of(new Topic("Farming","Crop visibility, earnings and gold shards"),new Topic("Fishing","Bite volume, depleted areas & earnings"),new Topic("Mining & XP","XP per hour and booster accounting"),new Topic("Current Haul","Saved fish and their estimated /sell value"));
         case 3->SeasonalRegistry.ITEMS.stream().map(item->new Topic(item.name(),item.subtitle())).toList();
         case 4->List.of(new Topic("Active HUD elements","Choose which displays appear in-game"),new Topic("Layout & positioning","Move displays or restore their positions"),new Topic("Treasure chests","Discovery details, estimates and appearance"),new Topic("Voice & music","See your microphone and music broadcast state"));
-        case 6->List.of(new Topic("Keyboard shortcuts","Menu, sell all, blackout and fullbright keys"),new Topic("Startup","Auto-join and server resource packs"),new Topic("Chat selection & copy","Text selection and chat appearance"),new Topic("Auction notifications","Sale sounds, volume and previews"),new Topic("Sound Library","Choose and preview every Toolkit alert"),new Topic("Display & visuals","Fullbright and lighting"),new Topic("Blackout (AFK)","Screen dimming and wake controls"));
+        case 6->List.of(new Topic("Keyboard shortcuts","Global keybinds & tooltip copy"),new Topic("Startup","Auto-join & resource packs"),new Topic("Chat selection & copy","Drag select, copy & chat look"),new Topic("Auction notifications","Sale alerts, volume & previews"),new Topic("Sound Library","Browse & preview alert sounds"),new Topic("Display & visuals","Fullbright & lighting"),new Topic("Blackout (AFK)","AFK screen dim & wake controls"));
         default->List.of();
     };}
     private boolean topic(String title,int top){
@@ -65,16 +65,22 @@ public final class ToolkitScreen extends Screen {
         return true;
     }
     private void topicOverview(){
+        var list=topics();
+        boolean grid=!layout.compact()&&list.size()>5&&layout.bodyWidth()>=340;
+        int gap=8,colW=grid?(layout.bodyWidth()-gap)/2:layout.bodyWidth();
         int top=0;
-        for(var topic:topics()){
+        for(int i=0;i<list.size();i++){
+            var topic=list.get(i);
             String title=topic.title();
             var item=page==3?SeasonalRegistry.ITEMS.stream().filter(it->it.name().equals(title)).findFirst().orElse(null):null;
+            int cardX=layout.bodyX()+(grid?(i%2)*(colW+gap):0);
+            int rowTop=grid?(i/2)*38:top;
             var row=addRenderableWidget(item==null
-                ?ToolkitButton.topic(title,topic.summary(),b->openTopic(title),layout.bodyX(),layout.bodyY(),layout.bodyWidth())
-                :ToolkitButton.seasonalCard(title,item.subtitle(),item.icon(),false,b->openTopic(title),layout.bodyX(),layout.bodyY(),layout.bodyWidth()));
+                ?ToolkitButton.topic(title,topic.summary(),b->openTopic(title),cardX,layout.bodyY(),colW)
+                :ToolkitButton.seasonalCard(title,item.subtitle(),item.icon(),false,b->openTopic(title),cardX,layout.bodyY(),colW));
             int height=item==null?40:32;
-            controls.add(new Control(row,top,height));contentHeight=Math.max(contentHeight,top+height);
-            top+=height;
+            controls.add(new Control(row,rowTop,height));contentHeight=Math.max(contentHeight,rowTop+height);
+            if(!grid)top+=height;
         }
     }
     private void openTopic(String title){
@@ -130,6 +136,8 @@ public final class ToolkitScreen extends Screen {
     private Button clearSearch;
     private int savedScroll,layoutReturnPage=1;
     private final List<EditBox> settingFields=new ArrayList<>();
+    private final List<ToolkitButton> navButtons=new ArrayList<>();
+    private final List<Integer> dividers=new ArrayList<>();
     private ToolkitLayout layout;
     private final List<Control> controls=new ArrayList<>();
     private final List<Label> labels=new ArrayList<>();
@@ -183,18 +191,11 @@ public final class ToolkitScreen extends Screen {
             openingPrices=false;
             if(ToolkitConfig.get().liveFishPrices)FishMarketPrices.INSTANCE.refresh(true);
         }
-        layout=ToolkitLayout.hub(width,height,appearance);topicBack=null;haulResetButton=null;controls.clear();statsItemTooltips.clear();labels.clear();haulAmounts.clear();haulPanels.clear();settingFields.clear();contentHeight=0;
+        layout=ToolkitLayout.hub(width,height,appearance);topicBack=null;haulResetButton=null;navButtons.clear();controls.clear();statsItemTooltips.clear();labels.clear();dividers.clear();haulAmounts.clear();haulPanels.clear();settingFields.clear();contentHeight=0;
         if(page==5){initLayout();return;}
         int x=layout.x(),y=layout.y(),w=layout.width();
         addThemeButton(x,y,w);
-        int[] targets={1,2,3,13,PRICES_PAGE,4,6};String[] names={"Boosters","Skills","Seasonals","Stats","Prices","HUD & Overlays","Utilities"};
-        String[] compactNames={"Boost","Skills","Season","Stats","Prices","HUD","Utils"};
-        for(int i=0;i<targets.length;i++){
-            final int target=targets[i];int bx=layout.compact()?x+6+i*((w-12)/targets.length):x+12;
-            int by=layout.compact()?y+40:y+82+i*27,bw=layout.compact()?(w-12)/targets.length-2:112;
-            var nav=addRenderableWidget(ToolkitButton.nav(layout.compact()?compactNames[i]:names[i],button->go(target),bx,by,bw,20,page==target));
-            nav.setTooltip(Tooltip.create(Component.literal(names[i])));
-        }
+        rebuildNavButtons();
         addRenderableWidget(ToolkitButton.action(appearance.editHudLabel(),b->go(5),x+12,layout.footerY(),96,20));
         addRenderableWidget(ToolkitButton.action(appearance.closeLabel(),b->onClose(),x+w-76,layout.footerY(),64,20));
         if(UpdateManager.isUpdateAvailable()){
@@ -210,6 +211,21 @@ public final class ToolkitScreen extends Screen {
 
         initSearch();
         buildBody();
+    }
+    private void rebuildNavButtons(){
+        for(var nav:navButtons)removeWidget(nav);
+        navButtons.clear();
+        int x=layout.x(),y=layout.y(),w=layout.width();
+        int[] targets={1,2,3,13,PRICES_PAGE,4,6};String[] names={"Boosters","Skills","Seasonals","Stats","Prices","HUD & Overlays","Utilities"};
+        String[] compactNames={"Boost","Skills","Season","Stats","Prices","HUD","Utils"};
+        boolean highlightCategory=query.isBlank();
+        for(int i=0;i<targets.length;i++){
+            final int target=targets[i];int bx=layout.compact()?x+6+i*((w-12)/targets.length):x+12;
+            int by=layout.compact()?y+40:y+82+i*27,bw=layout.compact()?(w-12)/targets.length-2:112;
+            var nav=addRenderableWidget(ToolkitButton.nav(layout.compact()?compactNames[i]:names[i],button->go(target),bx,by,bw,20,highlightCategory&&page==target));
+            nav.setTooltip(Tooltip.create(Component.literal(names[i])));
+            navButtons.add(nav);
+        }
     }
     private void go(int next){
         persist();
@@ -240,12 +256,14 @@ public final class ToolkitScreen extends Screen {
         clearSearch.setTooltip(Tooltip.create(Component.literal("Clear search (Escape)")));
         clearSearch.visible=!query.isBlank();
         searchBox.setResponder(text->{
-            if(query.isBlank()&&!text.isBlank())savedScroll=scroll;
-            if(!query.isBlank()&&text.isBlank())scroll=savedScroll;
+            boolean wasBlank=query.isBlank();
+            if(wasBlank&&!text.isBlank())savedScroll=scroll;
+            if(!wasBlank&&text.isBlank())scroll=savedScroll;
             else if(!text.isBlank())scroll=0;
             query=text;
             clearSearch.visible=!text.isBlank();
             dropdown=null;bindingTarget=0;
+            if(wasBlank!=text.isBlank())rebuildNavButtons();
             clearBody();buildBody();
         });
     }
@@ -256,7 +274,7 @@ public final class ToolkitScreen extends Screen {
             if(getFocused()==control.widget())setFocused(null);
             removeWidget(control.widget());
         }
-        controls.clear();statsItemTooltips.clear();labels.clear();haulAmounts.clear();haulPanels.clear();settingFields.clear();contentHeight=0;
+        controls.clear();statsItemTooltips.clear();labels.clear();dividers.clear();haulAmounts.clear();haulPanels.clear();settingFields.clear();contentHeight=0;
     }
     private void buildBody(){
         layout=ToolkitLayout.hub(width,height,appearance);
@@ -329,7 +347,11 @@ public final class ToolkitScreen extends Screen {
         if(searchTopic!=null)return;
         top-=topicOffset;labels.add(new Label(text,top,color,scale));contentHeight=Math.max(contentHeight,top+(int)(10*scale));}
     private void label(String text,int top){label(()->text,top,ToolkitTheme.palette().muted(),1);}
-    private void button(String text,int top,Runnable action){button(()->text,top,0,Math.min(144,layout.bodyWidth()),action);}
+    private void button(String text,int top,Runnable action){
+        int half=(layout.bodyWidth()-8)/2;
+        int w=Math.min(layout.bodyWidth(),Math.max(half,ToolkitTheme.textWidth(font,text)+24));
+        button(()->text,top,0,w,action);
+    }
     private void button(Supplier<String> text,int top,int offset,int w,Runnable action){
         top=settingTop(text.get(),top,20);
         if(top<0)return;
@@ -343,7 +365,7 @@ public final class ToolkitScreen extends Screen {
         return b;
     }
     private void pair(Supplier<String> a,Runnable aa,Supplier<String> b,Runnable bb,int top){
-        int aw=Math.min(144,(layout.bodyWidth()-8)/2),bw=aw;
+        int aw=(layout.bodyWidth()-8)/2,bw=layout.bodyWidth()-8-aw;
         button(a,top,0,aw,aa);button(b,top,aw+8,bw,bb);
     }
     private void slider(String name,int top,double value,DoubleConsumer apply){
@@ -530,7 +552,7 @@ public final class ToolkitScreen extends Screen {
     private void currentItemButton(){
         int top=settingTop("Current item",0,20);
         if(top<0)return;
-        int w=Math.min(144,(layout.bodyWidth()-8)/2);
+        int w=(layout.bodyWidth()-8)/2;
         var button=addAction(()->"Current item",top,0,w,()->{
             statsProfileId=ItemStatsTracker.currentItem();
             statsSessionId=null;
@@ -546,10 +568,10 @@ public final class ToolkitScreen extends Screen {
         if(profile==null){
             statsProfileId=null;statsSessionId=null;
             currentItemButton();
-            int w=Math.min(144,(layout.bodyWidth()-8)/2);
+            int w=(layout.bodyWidth()-8)/2;
             button(()->"Area: "+statsAreaName(),0,w+8,w,this::statsNextArea);
             label("Items appear after their first earnings, harvest or catch.",28);
-            label(ItemStatsTracker::message,44,ToolkitTheme.palette().accent(),0.85f);
+            label(ItemStatsTracker::message,44,ToolkitTheme.palette().muted(),0.85f);
             int top=60;
             var profiles=history.visibleProfiles(ItemStatsTracker.scope(),statsArea);
             if(profiles.isEmpty())label("No earnings recorded here yet. Tracking is automatic.",top);
@@ -668,16 +690,22 @@ public final class ToolkitScreen extends Screen {
             top+=14;
             addHaulPanel(panelTop,top-panelTop);
 
-            top+=10;
+            top+=6;
+            int profitTop=top;
+            top+=2;
             double profit=sale.boosterProfit();
             boolean complete=!value.partial()&&!players.partial();
             String verdict=!complete?"Prices missing":profit>0?"Worth it":profit<0?"Skip booster":"Break even";
             String gain=complete?(profit>0?"+":"")+CompactMoney.display(profit)+" IGM":"—";
-            addHaulAmount(top,"Booster profit",gain,colors.text(),complete&&profit>0?colors.moneyText():colors.text());
+            int profitColor=complete?(profit>0?colors.moneyText():profit<0?colors.error():colors.text()):colors.text();
+            int verdictColor=complete?(profit>0?colors.moneyText():profit<0?colors.error():colors.muted()):colors.muted();
+            addHaulAmount(top,"Booster profit",gain,colors.text(),profitColor);
             top+=HAUL_ROW_STEP;
             String cost="Cost "+CurrentHaul.SELL_BOOSTER_GC+" GC · "+CompactMoney.display(sale.boosterCost())+" IGM";
-            addHaulAmount(top,verdict,cost,complete&&profit>0?colors.moneyText():colors.muted(),colors.muted());
-            top+=20;
+            addHaulAmount(top,verdict,cost,verdictColor,colors.muted());
+            top+=15;
+            addHaulPanel(profitTop,top-profitTop);
+            top+=7;
         }else{
             label("No fish scanned yet.",top);
             top+=18;
@@ -808,7 +836,8 @@ public final class ToolkitScreen extends Screen {
             int offset=card.top()-scroll;
             if(offset>=layout.viewport()||offset+card.height()<=0)continue;
             int y=layout.bodyY()+offset;
-            ToolkitTheme.rounded(g,left,y,width,card.height(),3,colors.surface());
+            ToolkitTheme.fillRound(g,left,y,width,card.height(),4,colors.surface());
+            ToolkitTheme.outlineRound(g,left,y,width,card.height(),4,colors.border());
         }
     }
 
@@ -846,7 +875,7 @@ public final class ToolkitScreen extends Screen {
         if(top<0)return;
         var config=ToolkitMod.FISHING.settings();
         labels.add(new Label(()->"Reel depth: "+(int)config.target+" blocks",top,ToolkitTheme.palette().text(),1,6));
-        int w=Math.min(144,(layout.bodyWidth()-8)/2);
+        int w=(layout.bodyWidth()-8)/2;
         addAction(()->"- 1 block",top+14,0,w,()->config.target=Math.max(1,config.target-1));
         addAction(()->"+ 1 block",top+14,w+8,w,()->config.target=Math.min(1000,config.target+1));
     }
@@ -897,11 +926,7 @@ public final class ToolkitScreen extends Screen {
         if(topic("Layout & positioning",0)){
             button("Edit HUD positions",16,()->go(5));
             label("Drag displays to move them; eyes toggle visibility.",44);
-            button("Reset HUD positions",76,()->{
-                var c=ModConfig.getInstance();c.setPosition(ModConfig.Position.TOP_CENTER);c.setOffset(0,0);c.setAveragePosition(12,42);
-                cfg.fishHudX=12;cfg.fishHudY=58;cfg.xpHudX=12;cfg.xpHudY=74;cfg.cropHarvestHudX=12;cfg.cropHarvestHudY=90;
-                cfg.boneLeggingsHudX=-1;cfg.boneLeggingsHudY=12;cfg.treasureHudX=-1;cfg.treasureHudY=48;cfg.voiceHudX=12;cfg.voiceHudY=110;
-            });
+            button("Reset HUD positions",76,this::resetHudPositions);
         }
         if(topic("Voice & music",0)){
             toggle("Voice & music status","Shows source switches, mute state and input warnings.",16,()->cfg.voiceMusicHud,()->cfg.voiceMusicHud=!cfg.voiceMusicHud);
@@ -1191,7 +1216,8 @@ public final class ToolkitScreen extends Screen {
 
     private void priceHeading(String name,int top){
         if(searchTopic!=null)return;
-        labels.add(new Label(()->name,top,ToolkitTheme.palette().accent(),1,6));
+        labels.add(new Label(()->name,top,ToolkitTheme.palette().text(),1,6));
+        dividers.add(ToolkitLayout.settingY(top-topicOffset+9));
     }
 
     private void priceRow(String name,PriceSettings.Item item,int top,DoubleSupplier read,DoubleConsumer write){
@@ -1264,14 +1290,19 @@ public final class ToolkitScreen extends Screen {
         contentHeight=Math.max(contentHeight,top+20);
         return field;
     }
-    private void initLayout(){} // Only the HUD elements and their eye controls live on this canvas.
-    private int eyeX(int x,int elementWidth){return x+elementWidth+15<=width?x+elementWidth+5:Math.max(1,x-14);}
-    private void eye(GuiGraphicsExtractor g,int x,int y,boolean visible){
-        int color=visible?ToolkitTheme.palette().accent():ToolkitTheme.palette().muted();
-        g.fill(x+2,y+3,x+8,y+7,color);g.fill(x,y+4,x+10,y+6,color);
-        g.fill(x+4,y+3,x+6,y+7,com.skyblocktoolkit.ToolkitTheme.palette().panel());
-        if(!visible)for(int i=0;i<8;i++)g.fill(x+1+i,y+8-i,x+2+i,y+9-i,color);
+    private void resetHudPositions(){
+        var cfg=ToolkitConfig.get();
+        var c=ModConfig.getInstance();c.setPosition(ModConfig.Position.TOP_CENTER);c.setOffset(0,0);c.setAveragePosition(12,42);
+        cfg.fishHudX=12;cfg.fishHudY=58;cfg.xpHudX=12;cfg.xpHudY=74;cfg.cropHarvestHudX=12;cfg.cropHarvestHudY=90;
+        cfg.boneLeggingsHudX=-1;cfg.boneLeggingsHudY=12;cfg.treasureHudX=-1;cfg.treasureHudY=48;cfg.voiceHudX=12;cfg.voiceHudY=110;
+        persist();
     }
+    private static final int LAYOUT_PILL_W=56,LAYOUT_PILL_H=18,LAYOUT_PILL_GAP=6,LAYOUT_DOCK_PAD=4;
+    private static final int LAYOUT_DOCK_W=LAYOUT_PILL_W*2+LAYOUT_PILL_GAP+LAYOUT_DOCK_PAD*2,LAYOUT_DOCK_H=LAYOUT_PILL_H+6;
+    private int layoutDockX(){return (width-LAYOUT_DOCK_W)/2;}
+    private int layoutDockY(){return height-39;}
+    private void initLayout(){} // Only canvas-drawn pills live here so screen.children() stays empty.
+    private int eyeX(int x,int elementWidth){return x+elementWidth+15<=width?x+elementWidth+5:Math.max(1,x-14);}
     private void updateControls(){
         scroll=Math.clamp(scroll,0,layout.maxScroll(contentHeight));
         for(var row:controls){row.widget().setY(layout.bodyY()+row.top()-scroll);row.widget().visible=layout.fits(row.top(),row.rowHeight(),scroll);
@@ -1282,45 +1313,56 @@ public final class ToolkitScreen extends Screen {
         if(page==5){renderLayout(g,mx,my,tick);return;}
         updateControls();int x=layout.x(),y=layout.y(),w=layout.width(),h=layout.height();
         int radius=appearance.radius();
-        g.fill(0,0,width,height,com.skyblocktoolkit.ToolkitTheme.palette().scrim());
-        ToolkitTheme.rounded(g,x-2,y+3,w+4,h+2,radius+1,com.skyblocktoolkit.ToolkitTheme.palette().shadow());
-        ToolkitTheme.rounded(g,x-1,y-1,w+2,h+2,radius+1,ToolkitTheme.palette().border());
-        ToolkitTheme.rounded(g,x,y,w,h,radius,ToolkitTheme.palette().panel());
+        var p=ToolkitTheme.palette();
+        g.fill(0,0,width,height,p.scrim());
+        ToolkitTheme.rounded(g,x-2,y+3,w+4,h+2,radius+1,p.shadow());
+        ToolkitTheme.rounded(g,x-1,y-1,w+2,h+2,radius+1,p.border());
+        ToolkitTheme.rounded(g,x,y,w,h,radius,p.panel());
         ToolkitTheme.brandHeader(g,x,y,w,layout.compact());
         if(!layout.compact()){
-            ToolkitTheme.rounded(g,x,y,132,h,radius,ToolkitTheme.palette().sidebar());g.fill(x+124,y,x+132,y+h,ToolkitTheme.palette().sidebar());
+            ToolkitTheme.rounded(g,x,y,132,h,radius,p.sidebar());g.fill(x+124,y,x+132,y+h,p.sidebar());
             ToolkitTheme.brandFrame(g,x,y,w,h,false);
             g.blit(LOGO,x+10,y+8,x+44,y+42,0f,1f,0f,1f);
-            ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(appearance.title()),79),x+49,y+15,ToolkitTheme.palette().text());
-            ToolkitTheme.text(g,font,"v"+UpdateManager.getCurrentVersion(),x+49,y+28,ToolkitTheme.palette().muted());
-            g.text(font,query.isBlank()?(page<PAGES.length?PAGES[page]:""):"Search settings",layout.bodyX(),y+20,ToolkitTheme.palette().text(),false);
-            ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(query.isBlank()?topics().stream().filter(t->t.title().equals(selectedTopics.get(page))).map(Topic::summary).findFirst().orElse(page<DESCRIPTIONS.length?DESCRIPTIONS[page]:""):"Across all categories"),layout.bodyWidth()-100),layout.bodyX(),y+39,ToolkitTheme.palette().muted());
-            g.fill(layout.bodyX(),y+55,layout.bodyX()+layout.bodyWidth(),y+56,ToolkitTheme.palette().border());
-            g.fill(layout.bodyX(),y+55,layout.bodyX()+32,y+56,ToolkitTheme.palette().brand());
+            ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(appearance.title()),79),x+49,y+15,p.text());
+            ToolkitTheme.text(g,font,"v"+UpdateManager.getCurrentVersion(),x+49,y+28,p.muted());
+            g.text(font,query.isBlank()?(page<PAGES.length?PAGES[page]:""):"Search settings",layout.bodyX(),y+20,p.text(),false);
+            ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(query.isBlank()?topics().stream().filter(t->t.title().equals(selectedTopics.get(page))).map(Topic::summary).findFirst().orElse(page<DESCRIPTIONS.length?DESCRIPTIONS[page]:""):"Across all categories"),layout.bodyWidth()-100),layout.bodyX(),y+39,p.muted());
+            g.fill(layout.bodyX(),y+55,layout.bodyX()+layout.bodyWidth(),y+56,p.border());
+            g.fill(layout.bodyX(),y+55,layout.bodyX()+32,y+56,p.brand());
             int sx=x+12,sy=y+52,sw=112;
-            ToolkitTheme.rounded(g,sx,sy,sw,20,3,ToolkitTheme.palette().surface());
-            if(searchBox.isFocused())g.fill(sx+4,sy+19,sx+sw-4,sy+20,ToolkitTheme.palette().accent());
-            if(query.isEmpty()&&!searchBox.isFocused())g.text(font,font.plainSubstrByWidth(appearance.searchPlaceholder(),searchBox.getWidth()),searchBox.getX(),searchBox.getY()+3,ToolkitTheme.palette().muted(),false);
+            ToolkitTheme.fillRound(g,sx,sy,sw,20,3,p.surface());
+            ToolkitTheme.outlineRound(g,sx,sy,sw,20,3,searchBox.isFocused()?p.accent():p.border());
+            if(query.isEmpty()&&!searchBox.isFocused())g.text(font,font.plainSubstrByWidth(appearance.searchPlaceholder(),searchBox.getWidth()),searchBox.getX(),searchBox.getY()+3,p.muted(),false);
         }else{
             ToolkitTheme.brandFrame(g,x,y,w,h,true);
             g.blit(LOGO,x+8,y+10,x+26,y+28,0f,1f,0f,1f);
-            g.text(font,font.plainSubstrByWidth(appearance.compactTitle(),Math.max(0,w-108)),x+30,y+15,ToolkitTheme.palette().text(),false);
+            g.text(font,font.plainSubstrByWidth(appearance.compactTitle(),Math.max(0,w-108)),x+30,y+15,p.text(),false);
             int sx=layout.bodyX(),sy=y+68,sw=layout.bodyWidth();
-            ToolkitTheme.rounded(g,sx,sy,sw-(clearSearch!=null&&clearSearch.visible?26:0),20,3,ToolkitTheme.palette().surface());
-            if(searchBox.isFocused())g.fill(sx+4,sy+19,sx+sw-(clearSearch!=null&&clearSearch.visible?30:4),sy+20,ToolkitTheme.palette().accent());
-            if(query.isEmpty()&&!searchBox.isFocused())g.text(font,font.plainSubstrByWidth(appearance.compactSearchPlaceholder(),searchBox.getWidth()),searchBox.getX(),searchBox.getY()+3,ToolkitTheme.palette().muted(),false);
+            int sboxW=sw-(clearSearch!=null&&clearSearch.visible?26:0);
+            ToolkitTheme.fillRound(g,sx,sy,sboxW,20,3,p.surface());
+            ToolkitTheme.outlineRound(g,sx,sy,sboxW,20,3,searchBox.isFocused()?p.accent():p.border());
+            if(query.isEmpty()&&!searchBox.isFocused())g.text(font,font.plainSubstrByWidth(appearance.compactSearchPlaceholder(),searchBox.getWidth()),searchBox.getX(),searchBox.getY()+3,p.muted(),false);
         }
         g.enableScissor(layout.bodyX(),layout.bodyY(),layout.bodyX()+layout.bodyWidth(),layout.bodyY()+layout.viewport());
         extractHaulPanels(g);
         extractHaulAmounts(g);
+        for(int divTop:dividers){
+            if(!layout.fits(divTop,1,scroll))continue;
+            int dy=layout.bodyY()+divTop-scroll;
+            g.fill(layout.bodyX()+6,dy,layout.bodyX()+layout.bodyWidth()-6,dy+1,p.divider());
+        }
         for(var label:labels){String text=label.text().get();if(text.isEmpty()||!layout.fits(label.top(),(int)Math.ceil(10*label.scale()),scroll))continue;
             g.pose().pushMatrix();g.pose().translate(layout.bodyX()+label.offset(),layout.bodyY()+label.top()-scroll);g.pose().scale(label.scale(),label.scale());
             String clipped=font.substrByWidth(Component.literal(text),(int)((layout.bodyWidth()-label.offset())/label.scale())).getString();
             g.text(font,clipped,0,0,label.color(),false);g.pose().popMatrix();
         }
-        for(var field:settingFields)if(field.visible)ToolkitTheme.rounded(g,field.getX()-6,field.getY()-4,field.getWidth()+12,20,3,field.isFocused()?ToolkitTheme.palette().hover():ToolkitTheme.palette().surface());
+        for(var field:settingFields)if(field.visible){
+            int fx=field.getX()-6,fy=field.getY()-4,fw=field.getWidth()+12;
+            ToolkitTheme.fillRound(g,fx,fy,fw,20,3,field.isFocused()?p.panel():p.sidebar());
+            ToolkitTheme.outlineRound(g,fx,fy,fw,20,3,field.isFocused()?p.accent():p.border());
+        }
         g.disableScissor();
-        if(layout.maxScroll(contentHeight)>0){int track=layout.viewport(),thumb=Math.max(12,track*track/contentHeight),ty=layout.bodyY()+scroll*(track-thumb)/layout.maxScroll(contentHeight);g.fill(x+w-5,ty,x+w-3,ty+thumb,com.skyblocktoolkit.ToolkitTheme.palette().muted());}
+        if(layout.maxScroll(contentHeight)>0){int track=layout.viewport(),thumb=Math.max(12,track*track/contentHeight),ty=layout.bodyY()+scroll*(track-thumb)/layout.maxScroll(contentHeight);g.fill(x+w-5,ty,x+w-3,ty+thumb,p.muted());}
         super.extractRenderState(g,mx,my,tick);
 
         if(bindingTarget==0&&dropdown==null){
@@ -1333,9 +1375,9 @@ public final class ToolkitScreen extends Screen {
         }
 
         if(bindingTarget>0){
-            ToolkitTheme.rounded(g,x,y,w,h,radius,ToolkitTheme.palette().panel());
-            g.centeredText(font,Component.literal(switch(bindingTarget){case 1->"Press your menu key";case 2->"Press your black screen key";case 4->"Press your fullbright key";case 5->"Press your earnings details key";default->"Press your sell all key";}),x+w/2,y+h/2-12,com.skyblocktoolkit.ToolkitTheme.palette().text());
-            g.centeredText(font,Component.literal("Escape cancels · Delete clears"),x+w/2,y+h/2+8,ToolkitTheme.palette().muted());
+            ToolkitTheme.rounded(g,x,y,w,h,radius,p.panel());
+            g.centeredText(font,Component.literal(switch(bindingTarget){case 1->"Press your menu key";case 2->"Press your black screen key";case 4->"Press your fullbright key";case 5->"Press your earnings details key";default->"Press your sell all key";}),x+w/2,y+h/2-12,p.text());
+            g.centeredText(font,Component.literal("Escape cancels · Delete clears"),x+w/2,y+h/2+8,p.muted());
         }
         if(VisualAlertOverlay.isActive()){
             VisualAlertOverlay.render(g,width,height);
@@ -1357,44 +1399,152 @@ public final class ToolkitScreen extends Screen {
             new HudPart(7,"Treasure chests",TreasureChestTracker.x(mc,true),TreasureChestTracker.y(mc,true),cfg.treasureChestHud),
             new HudPart(8,"Voice & music",VoiceMusicHud.x(mc,true),VoiceMusicHud.y(mc),cfg.voiceMusicHud));
     }
+    private int partWidth(HudPart part,Minecraft mc){
+        return switch(part.id()){
+            case 8->VoiceMusicHud.width(mc,true);
+            case 7->TreasureChestTracker.width(mc,true);
+            case 6->BoneLeggingsTracker.getWidth(mc);
+            case 2->BoosterHudOverlay.averageWidth(mc,part.text());
+            default->font.width(part.text());
+        };
+    }
+    private int partHeight(HudPart part){
+        return switch(part.id()){
+            case 8->VoiceMusicHud.height();
+            case 7->TreasureChestTracker.height(true);
+            case 6->BoneLeggingsTracker.getHeight();
+            default->11;
+        };
+    }
+    private static String hudPartName(int id){
+        return switch(id){
+            case 1->"Booster timers";
+            case 2->"Crop earnings";
+            case 3->"Fishing earnings";
+            case 4->"XP per hour";
+            case 5->"Harvest / hour";
+            case 6->"Bone Leggings";
+            case 7->"Treasure chests";
+            case 8->"Voice & music";
+            default->"HUD element";
+        };
+    }
+    private static boolean isHudPartVisible(int id){
+        var cfg=ToolkitConfig.get();
+        return switch(id){
+            case 1->cfg.boosterHud||cfg.xpBoosterHud;
+            case 2->cfg.cropEarningsHud;
+            case 3->cfg.fishEarningsHud;
+            case 4->cfg.xpEarningsHud;
+            case 5->cfg.cropHarvestHud;
+            case 6->cfg.boneLeggingsHud;
+            case 7->cfg.treasureChestHud;
+            case 8->cfg.voiceMusicHud;
+            default->true;
+        };
+    }
+    private static boolean hitEye(double mx,double my,int ex,int ey){
+        return mx>=ex&&mx<ex+10&&my>=ey&&my<ey+10;
+    }
+    private static boolean hitBox(double mx,double my,int x,int y,int w,int h){
+        return mx>=x&&mx<=x+w&&my>=y&&my<=y+h;
+    }
+    private int hoveredHudId(double mx,double my,Minecraft mc,int bx,int by,List<HudPart> parts){
+        if(hitBox(mx,my,layoutDockX(),layoutDockY(),LAYOUT_DOCK_W,LAYOUT_DOCK_H))return 0;
+        var hud=ToolkitAppearance.hud();
+        int tx=eyeX(bx,hud.timerWidth());
+        for(var type:BoosterTimers.Type.values()){
+            int rowY=by+type.ordinal()*hud.timerSpacing();
+            if(hitEye(mx,my,tx,rowY-10)||hitBox(mx,my,bx-4,rowY-12,hud.timerWidth()+8,hud.timerHeight()+17))return 1;
+        }
+        for(var part:parts){
+            int pw=partWidth(part,mc),ph=partHeight(part),pad=part.id()>=6?2:3;
+            if(hitEye(mx,my,eyeX(part.x(),pw),part.y()-pad)||hitBox(mx,my,part.x()-pad,part.y()-pad,pw+pad*2,ph+pad*2))return part.id();
+        }
+        return 0;
+    }
+    private void renderSnapGuides(GuiGraphicsExtractor g,Minecraft mc,int bx,int by,List<HudPart> parts){
+        var hud=ToolkitAppearance.hud();
+        int ax=bx,ay=by,aw=hud.timerWidth(),ah=hud.timerSpacing()+hud.timerHeight();
+        if(dragging!=1)for(var part:parts)if(part.id()==dragging){ax=part.x();ay=part.y();aw=partWidth(part,mc);ah=partHeight(part);break;}
+        int cx=width/2,cy=height/2;
+        boolean matchCX=Math.abs(ax+aw/2-cx)<=2,matchCY=Math.abs(ay+ah/2-cy)<=2;
+        boolean matchL=Math.abs(ax-12)<=2,matchR=Math.abs(ax+aw-(width-12))<=2;
+        boolean matchT=Math.abs(ay-12)<=2,matchB=Math.abs(ay+ah-(height-12))<=2;
+        int guideDim=0x22FFFFFF,guideActive=0xAAE5254A;
+        g.fill(cx,4,cx+1,height-4,matchCX?guideActive:guideDim);
+        g.fill(4,cy,width-4,cy+1,matchCY?guideActive:guideDim);
+        if(matchL)g.fill(12,4,13,height-4,guideActive);
+        if(matchR)g.fill(width-12,4,width-11,height-4,guideActive);
+        if(matchT)g.fill(4,12,width-4,13,guideActive);
+        if(matchB)g.fill(4,height-12,width-4,height-11,guideActive);
+    }
     private void renderLayout(GuiGraphicsExtractor g,int mx,int my,float tick){
         var mc=Minecraft.getInstance();g.fill(0,0,width,height,0x3506090E);
         var hud=ToolkitAppearance.hud();
         int bx=BoosterHudOverlay.getBarX(width),by=BoosterHudOverlay.getBarY(mc);
         var cfg=ToolkitConfig.get();
+        var parts=hudParts();
+        if(dragging!=0)renderSnapGuides(g,mc,bx,by,parts);
+        int hoveredId=dragging==0?hoveredHudId(mx,my,mc,bx,by,parts):0;
+        int activeId=dragging!=0?dragging:hoveredId;
+        int tx=eyeX(bx,hud.timerWidth());
         for(var type:BoosterTimers.Type.values()){
             int rowY=by+type.ordinal()*hud.timerSpacing();
             boolean visible=type==BoosterTimers.Type.MONEY?cfg.boosterHud:cfg.xpBoosterHud;
             String label=type==BoosterTimers.Type.MONEY?hud.moneyLabel()+" +39%: §f0m 42s":hud.xpLabel()+" +150%: §f2m 10s";
             BoosterHudOverlay.renderTimerBar(g,mc,bx,rowY,label,type==BoosterTimers.Type.MONEY?.7f:.85f,type,false);
-            g.outline(bx-4,rowY-12,hud.timerWidth()+8,hud.timerHeight()+17,visible?ToolkitTheme.palette().accent():ToolkitTheme.palette().muted());
-            eye(g,eyeX(bx,hud.timerWidth()),rowY-10,visible);
+            boolean rowActive=activeId==1;
+            String badge=rowActive&&type.ordinal()==0?"Booster timers":null;
+            BoosterHudOverlay.renderEditFrame(g,font,bx-4,rowY-12,hud.timerWidth()+8,hud.timerHeight()+17,visible,rowActive,badge);
+            BoosterHudOverlay.renderEyePill(g,tx,rowY-10,visible,hitEye(mx,my,tx,rowY-10));
         }
-        for(var part:hudParts()){
+        for(var part:parts){
+            int pw=partWidth(part,mc),ph=partHeight(part);
+            boolean partActive=activeId==part.id();
+            String badge=partActive?hudPartName(part.id()):null;
             if(part.id()==8){
-                VoiceMusicHud.render(g,mc,true);int pw=VoiceMusicHud.width(mc,true),ph=VoiceMusicHud.height();
-                g.outline(part.x()-2,part.y()-2,pw+4,ph+4,part.visible()?ToolkitTheme.palette().accent():ToolkitTheme.palette().muted());
-                eye(g,eyeX(part.x(),pw),part.y()-2,part.visible());
+                VoiceMusicHud.render(g,mc,true);
+                BoosterHudOverlay.renderEditFrame(g,font,part.x()-2,part.y()-2,pw+4,ph+4,part.visible(),partActive,badge);
+                int ex=eyeX(part.x(),pw);BoosterHudOverlay.renderEyePill(g,ex,part.y()-2,part.visible(),hitEye(mx,my,ex,part.y()-2));
             }else if(part.id()==7){
-                TreasureChestTracker.render(g,mc,true);int pw=TreasureChestTracker.width(mc,true),ph=TreasureChestTracker.height(true);
-                g.outline(part.x()-2,part.y()-2,pw+4,ph+4,part.visible()?ToolkitTheme.palette().accent():ToolkitTheme.palette().muted());
-                eye(g,eyeX(part.x(),pw),part.y()-2,part.visible());
+                TreasureChestTracker.render(g,mc,true);
+                BoosterHudOverlay.renderEditFrame(g,font,part.x()-2,part.y()-2,pw+4,ph+4,part.visible(),partActive,badge);
+                int ex=eyeX(part.x(),pw);BoosterHudOverlay.renderEyePill(g,ex,part.y()-2,part.visible(),hitEye(mx,my,ex,part.y()-2));
             }else if(part.id()==6){
                 BoneLeggingsTracker.renderWidget(g,mc,part.x(),part.y(),true);
-                int pw=BoneLeggingsTracker.getWidth(mc);
-                int ph=BoneLeggingsTracker.getHeight();
-                g.outline(part.x()-2,part.y()-2,pw+4,ph+4,part.visible()?ToolkitTheme.palette().accent():ToolkitTheme.palette().muted());
-                eye(g,eyeX(part.x(),pw),part.y()-2,part.visible());
+                BoosterHudOverlay.renderEditFrame(g,font,part.x()-2,part.y()-2,pw+4,ph+4,part.visible(),partActive,badge);
+                int ex=eyeX(part.x(),pw);BoosterHudOverlay.renderEyePill(g,ex,part.y()-2,part.visible(),hitEye(mx,my,ex,part.y()-2));
             }else{
-                int pw = part.id() == 2 ? BoosterHudOverlay.averageWidth(mc, part.text()) : font.width(part.text());
-                if (part.id() == 2) BoosterHudOverlay.renderAverage(g, mc, part.text(), part.x(), part.y());
-                else g.text(font,part.text(),part.x(),part.y(),hud.readoutColorOr(ToolkitPalette.DARK.text()),true);
-                g.outline(part.x()-3,part.y()-3,pw+6,15,part.visible()?ToolkitTheme.palette().accent():ToolkitTheme.palette().muted());
-                eye(g,eyeX(part.x(),pw),part.y()-3,part.visible());
+                if(part.id()==2)BoosterHudOverlay.renderAverage(g,mc,part.text(),part.x(),part.y());
+                else BoosterHudOverlay.renderReadout(g,font,part.text(),part.x(),part.y(),hud.readoutColorOr(ToolkitPalette.DARK.text()));
+                BoosterHudOverlay.renderEditFrame(g,font,part.x()-3,part.y()-3,pw+6,15,part.visible(),partActive,badge);
+                int ex=eyeX(part.x(),pw);BoosterHudOverlay.renderEyePill(g,ex,part.y()-3,part.visible(),hitEye(mx,my,ex,part.y()-3));
             }
         }
-        if(dragging==0)g.centeredText(font,Component.literal(font.plainSubstrByWidth(hud.editorHint(),Math.max(0,width-16))),width/2,height-14,ToolkitPalette.DARK.muted());
+        int dockX=layoutDockX(),dockY=layoutDockY(),pillY=dockY+3;
+        int resetX=dockX+LAYOUT_DOCK_PAD,doneX=resetX+LAYOUT_PILL_W+LAYOUT_PILL_GAP;
+        var p=ToolkitTheme.palette();
+        ToolkitTheme.shadow(g,dockX,dockY,LAYOUT_DOCK_W,LAYOUT_DOCK_H,5);
+        ToolkitTheme.fillRound(g,dockX,dockY,LAYOUT_DOCK_W,LAYOUT_DOCK_H,5,p.panel());
+        ToolkitTheme.outlineRound(g,dockX,dockY,LAYOUT_DOCK_W,LAYOUT_DOCK_H,5,p.border());
+        renderLayoutPill(g,"Reset",resetX,pillY,hitBox(mx,my,resetX,pillY,LAYOUT_PILL_W,LAYOUT_PILL_H),false);
+        renderLayoutPill(g,"Done",doneX,pillY,hitBox(mx,my,doneX,pillY,LAYOUT_PILL_W,LAYOUT_PILL_H),true);
+        String status=dragging!=0?"Moving: "+hudPartName(dragging)+" · Hold Shift to snap"
+            :hoveredId!=0?hudPartName(hoveredId)+" · "+(isHudPartVisible(hoveredId)?"Visible":"Hidden")+" · Drag or click eye"
+            :hud.editorHint();
+        int statusColor=dragging!=0||hoveredId!=0?ToolkitPalette.DARK.text():ToolkitPalette.DARK.muted();
+        g.centeredText(font,Component.literal(font.plainSubstrByWidth(status,Math.max(0,width-16))),width/2,height-12,statusColor);
         super.extractRenderState(g,mx,my,tick);
+    }
+    private void renderLayoutPill(GuiGraphicsExtractor g,String label,int x,int y,boolean hovered,boolean primary){
+        var p=ToolkitTheme.palette();
+        int fill=primary?(hovered?p.hover():p.accentSurface()):(hovered?p.hover():p.surface());
+        int border=primary?p.accentTrack():(hovered?p.accent():p.border());
+        int text=primary?p.accent():p.text();
+        ToolkitTheme.fillRound(g,x,y,LAYOUT_PILL_W,LAYOUT_PILL_H,3,fill);
+        ToolkitTheme.outlineRound(g,x,y,LAYOUT_PILL_W,LAYOUT_PILL_H,3,border);
+        ToolkitTheme.text(g,font,label,x+(LAYOUT_PILL_W-ToolkitTheme.textWidth(font,label))/2,y+(LAYOUT_PILL_H-8)/2,text);
     }
     @Override public boolean mouseScrolled(double mx,double my,double horizontal,double vertical){
         if(dropdown!=null){
@@ -1458,14 +1608,17 @@ public final class ToolkitScreen extends Screen {
         }
         if(bindingTarget>0)return true;
         if(page==5&&event.button()==0){
-            for(var child:children())if(child instanceof AbstractWidget w&&w.visible&&w.isMouseOver(event.x(),event.y()))return super.mouseClicked(event,handled);
+            int dockX=layoutDockX(),dockY=layoutDockY(),pillY=dockY+3;
+            int resetX=dockX+LAYOUT_DOCK_PAD,doneX=resetX+LAYOUT_PILL_W+LAYOUT_PILL_GAP;
+            if(hitBox(event.x(),event.y(),resetX,pillY,LAYOUT_PILL_W,LAYOUT_PILL_H)){resetHudPositions();return true;}
+            if(hitBox(event.x(),event.y(),doneX,pillY,LAYOUT_PILL_W,LAYOUT_PILL_H)){go(layoutReturnPage);return true;}
+            if(hitBox(event.x(),event.y(),dockX,dockY,LAYOUT_DOCK_W,LAYOUT_DOCK_H))return true;
             var mc=Minecraft.getInstance();var cfg=ToolkitConfig.get();
             var hud=ToolkitAppearance.hud();
             int bx=BoosterHudOverlay.getBarX(width),by=BoosterHudOverlay.getBarY(mc),tx=eyeX(bx,hud.timerWidth());
             for(var part:hudParts()){
-                int pw=part.id()==8?VoiceMusicHud.width(mc,true):part.id()==7?TreasureChestTracker.width(mc,true):part.id()==6?BoneLeggingsTracker.getWidth(mc):part.id()==2?BoosterHudOverlay.averageWidth(mc,part.text()):font.width(part.text());
-                int ex=eyeX(part.x(),pw);
-                if(event.x()>=ex&&event.x()<ex+10&&event.y()>=part.y()-3&&event.y()<part.y()+7){
+                int pw=partWidth(part,mc),ex=eyeX(part.x(),pw),ey=part.y()-(part.id()>=6?2:3);
+                if(hitEye(event.x(),event.y(),ex,ey)){
                     if(part.id()==2)cfg.cropEarningsHud=!cfg.cropEarningsHud;
                     else if(part.id()==3)cfg.fishEarningsHud=!cfg.fishEarningsHud;
                     else if(part.id()==4)cfg.xpEarningsHud=!cfg.xpEarningsHud;
@@ -1478,50 +1631,78 @@ public final class ToolkitScreen extends Screen {
             }
             for(var type:BoosterTimers.Type.values()){
                 int rowY=by+type.ordinal()*hud.timerSpacing();
-                if(event.x()>=tx&&event.x()<tx+10&&event.y()>=rowY-10&&event.y()<rowY){
+                if(hitEye(event.x(),event.y(),tx,rowY-10)){
                     if(type==BoosterTimers.Type.MONEY)cfg.boosterHud=!cfg.boosterHud;else cfg.xpBoosterHud=!cfg.xpBoosterHud;
                     persist();return true;
                 }
             }
             for(var part:hudParts()){
-                int pw=part.id()==8?VoiceMusicHud.width(mc,true):part.id()==7?TreasureChestTracker.width(mc,true):part.id()==6?BoneLeggingsTracker.getWidth(mc):part.id()==2?BoosterHudOverlay.averageWidth(mc,part.text()):font.width(part.text());
-                int ph=part.id()==8?VoiceMusicHud.height():part.id()==7?TreasureChestTracker.height(true):part.id()==6?BoneLeggingsTracker.getHeight():11;
-                if(event.x()>=part.x()-3&&event.x()<=part.x()+pw+3&&event.y()>=part.y()-3&&event.y()<=part.y()+ph+3){
+                int pw=partWidth(part,mc),ph=partHeight(part),pad=part.id()>=6?2:3;
+                if(hitBox(event.x(),event.y(),part.x()-pad,part.y()-pad,pw+pad*2,ph+pad*2)){
                     dragging=part.id();grabX=event.x()-part.x();grabY=event.y()-part.y();return true;
                 }
             }
-            if(event.x()>=bx-4&&event.x()<=bx+hud.timerWidth()+4&&event.y()>=by-12&&event.y()<=by+hud.timerSpacing()+hud.timerHeight()+5){var c=ModConfig.getInstance();c.setOffset(bx-10,by-16);c.setPosition(ModConfig.Position.TOP_LEFT);dragging=1;grabX=event.x()-bx;grabY=event.y()-by;return true;}
+            if(hitBox(event.x(),event.y(),bx-4,by-12,hud.timerWidth()+8,hud.timerSpacing()+hud.timerHeight()+17)){var c=ModConfig.getInstance();c.setOffset(bx-10,by-16);c.setPosition(ModConfig.Position.TOP_LEFT);dragging=1;grabX=event.x()-bx;grabY=event.y()-by;return true;}
 
         }
         return super.mouseClicked(event,handled);
     }
+    private boolean shiftDown(){
+        long h=Minecraft.getInstance().getWindow().handle();
+        return GLFW.glfwGetKey(h,GLFW.GLFW_KEY_LEFT_SHIFT)==GLFW.GLFW_PRESS||GLFW.glfwGetKey(h,GLFW.GLFW_KEY_RIGHT_SHIFT)==GLFW.GLFW_PRESS;
+    }
+    private int snapX(int x,int w,int minX,int maxX){
+        int centerX=(width-w)/2;
+        if(Math.abs(x-centerX)<=3)return Math.clamp(centerX,minX,maxX);
+        if(shiftDown()){
+            if(Math.abs(x-12)<=6)return Math.clamp(12,minX,maxX);
+            if(Math.abs(x+w-(width-12))<=6)return Math.clamp(width-12-w,minX,maxX);
+        }
+        return Math.clamp(x,minX,maxX);
+    }
+    private int snapY(int y,int h,int minY,int maxY){
+        if(shiftDown()){
+            int centerY=(height-h)/2;
+            if(Math.abs(y-centerY)<=6)return Math.clamp(centerY,minY,maxY);
+            if(Math.abs(y-12)<=6)return Math.clamp(12,minY,maxY);
+            if(Math.abs(y+h-(height-12))<=6)return Math.clamp(height-12-h,minY,maxY);
+        }
+        return Math.clamp(y,minY,maxY);
+    }
     @Override public boolean mouseDragged(MouseButtonEvent event,double dx,double dy){
         var cfg=ModConfig.getInstance();
+        int rawX=(int)(event.x()-grabX),rawY=(int)(event.y()-grabY);
         if(dragging==8){var c=ToolkitConfig.get();var mc=Minecraft.getInstance();
-            c.voiceHudX=Math.clamp((int)(event.x()-grabX),4,Math.max(4,width-VoiceMusicHud.width(mc,true)-4));
-            c.voiceHudY=Math.clamp((int)(event.y()-grabY),4,Math.max(4,height-VoiceMusicHud.height()-4));return true;
+            int pw=VoiceMusicHud.width(mc,true),ph=VoiceMusicHud.height();
+            c.voiceHudX=snapX(rawX,pw,4,Math.max(4,width-pw-4));
+            c.voiceHudY=snapY(rawY,ph,4,Math.max(4,height-ph-4));return true;
         }
         if(dragging==7){var c=ToolkitConfig.get();var mc=Minecraft.getInstance();
-            c.treasureHudX=Math.clamp((int)(event.x()-grabX),2,Math.max(2,width-TreasureChestTracker.width(mc,true)-2));
-            c.treasureHudY=Math.clamp((int)(event.y()-grabY),2,Math.max(2,height-TreasureChestTracker.height(true)-2));return true;
+            int pw=TreasureChestTracker.width(mc,true),ph=TreasureChestTracker.height(true);
+            c.treasureHudX=snapX(rawX,pw,2,Math.max(2,width-pw-2));
+            c.treasureHudY=snapY(rawY,ph,2,Math.max(2,height-ph-2));return true;
         }
         if(dragging==6){
             var c=ToolkitConfig.get();
-            int pw=BoneLeggingsTracker.getWidth(Minecraft.getInstance());
-            int ph=BoneLeggingsTracker.getHeight();
-            c.boneLeggingsHudX=Math.clamp((int)(event.x()-grabX),2,Math.max(2,width-pw-2));
-            c.boneLeggingsHudY=Math.clamp((int)(event.y()-grabY),2,Math.max(2,height-ph-2));
+            int pw=BoneLeggingsTracker.getWidth(Minecraft.getInstance()),ph=BoneLeggingsTracker.getHeight();
+            c.boneLeggingsHudX=snapX(rawX,pw,2,Math.max(2,width-pw-2));
+            c.boneLeggingsHudY=snapY(rawY,ph,2,Math.max(2,height-ph-2));
             return true;
         }
-        if(dragging==5){var c=ToolkitConfig.get();c.cropHarvestHudX=Math.clamp((int)(event.x()-grabX),2,Math.max(2,width-font.width(CropHarvestTracker.averageLabel())-2));c.cropHarvestHudY=Math.clamp((int)(event.y()-grabY),2,Math.max(2,height-11));return true;}
-        if(dragging==4){var c=ToolkitConfig.get();c.xpHudX=Math.clamp((int)(event.x()-grabX),2,Math.max(2,width-font.width(XpTracker.averageLabel())-2));c.xpHudY=Math.clamp((int)(event.y()-grabY),2,Math.max(2,height-11));return true;}
-        if(dragging==3){var c=ToolkitConfig.get();String fish=ToolkitMod.fishingLabel();if(fish.isEmpty())fish="Fishing est. ("+(ToolkitMod.FISHING.settings().earningsWindow==300?"5m":"60s")+"): $0/h";c.fishHudX=Math.clamp((int)(event.x()-grabX),2,Math.max(2,width-font.width(fish)-2));c.fishHudY=Math.clamp((int)(event.y()-grabY),2,Math.max(2,height-11));return true;}
-        if(dragging==2){cfg.setAveragePosition(Math.clamp((int)(event.x()-grabX),2,Math.max(2,width-BoosterHudOverlay.averageWidth(Minecraft.getInstance(),BoosterStatsManager.averageLabel())-2)),Math.clamp((int)(event.y()-grabY),2,Math.max(2,height-11)));return true;}
+        if(dragging==5){var c=ToolkitConfig.get();int pw=font.width(CropHarvestTracker.averageLabel());
+            c.cropHarvestHudX=snapX(rawX,pw,2,Math.max(2,width-pw-2));c.cropHarvestHudY=snapY(rawY,11,2,Math.max(2,height-11));return true;}
+        if(dragging==4){var c=ToolkitConfig.get();int pw=font.width(XpTracker.averageLabel());
+            c.xpHudX=snapX(rawX,pw,2,Math.max(2,width-pw-2));c.xpHudY=snapY(rawY,11,2,Math.max(2,height-11));return true;}
+        if(dragging==3){var c=ToolkitConfig.get();String fish=ToolkitMod.fishingLabel();if(fish.isEmpty())fish="Fishing est. ("+(ToolkitMod.FISHING.settings().earningsWindow==300?"5m":"60s")+"): $0/h";
+            int pw=font.width(fish);
+            c.fishHudX=snapX(rawX,pw,2,Math.max(2,width-pw-2));c.fishHudY=snapY(rawY,11,2,Math.max(2,height-11));return true;}
+        if(dragging==2){int pw=BoosterHudOverlay.averageWidth(Minecraft.getInstance(),BoosterStatsManager.averageLabel());
+            cfg.setAveragePosition(snapX(rawX,pw,2,Math.max(2,width-pw-2)),snapY(rawY,11,2,Math.max(2,height-11)));return true;}
         if(dragging==1){
             var hud=ToolkitAppearance.hud();
-            int maxX=Math.max(2,width-hud.timerWidth()-2),maxY=Math.max(14,height-19-hud.timerHeight()-hud.timerSpacing());
-            cfg.setOffset(Math.clamp((int)(event.x()-grabX),2,maxX)-10,Math.clamp((int)(event.y()-grabY),14,maxY)-16);
-            return true;
+            int pw=hud.timerWidth(),ph=hud.timerSpacing()+hud.timerHeight();
+            int maxY=Math.max(14,height-19-hud.timerHeight()-hud.timerSpacing());
+            cfg.setOffset(snapX(rawX,pw,2,Math.max(2,width-pw-2))-10,snapY(rawY,ph,14,maxY)-16);return true;
         }
         return super.mouseDragged(event,dx,dy);
     }

@@ -23,18 +23,18 @@ final class ArtisanFish {
         int color(ToolkitPalette palette) {
             boolean light = palette.lightMode();
             return switch (grade.toLowerCase(Locale.ROOT)) {
-                case "crude" -> light ? 0xFF596171 : 0xFFAAAAAA;
+                case "crude" -> light ? 0xFF596171 : 0xFF9EA5B3;
                 case "common" -> palette.text();
-                case "uncommon" -> light ? 0xFF1E7A34 : 0xFF55FF55;
-                case "rare" -> light ? 0xFF0E7A9B : 0xFF55FFFF;
-                case "epic", "legendary" -> light ? 0xFF7B2D8E : 0xFFFF55FF;
-                case "mythic", "mythical" -> light ? 0xFF9A6B00 : 0xFFFFAA00;
+                case "uncommon" -> light ? 0xFF1E7A34 : 0xFF67C982;
+                case "rare" -> light ? 0xFF0E7A9B : 0xFF5FB8E6;
+                case "epic", "legendary" -> light ? 0xFF7B2D8E : 0xFFC582EC;
+                case "mythic", "mythical" -> light ? 0xFF9A6B00 : 0xFFE6B450;
                 default -> switch (sellPercent) {
-                    case 50 -> light ? 0xFF596171 : 0xFFAAAAAA;
-                    case 120 -> light ? 0xFF1E7A34 : 0xFF55FF55;
-                    case 140 -> light ? 0xFF0E7A9B : 0xFF55FFFF;
-                    case 160 -> light ? 0xFF7B2D8E : 0xFFFF55FF;
-                    case 200 -> light ? 0xFF9A6B00 : 0xFFFFAA00;
+                    case 50 -> light ? 0xFF596171 : 0xFF9EA5B3;
+                    case 120 -> light ? 0xFF1E7A34 : 0xFF67C982;
+                    case 140 -> light ? 0xFF0E7A9B : 0xFF5FB8E6;
+                    case 160 -> light ? 0xFF7B2D8E : 0xFFC582EC;
+                    case 200 -> light ? 0xFF9A6B00 : 0xFFE6B450;
                     default -> palette.text();
                 };
             };

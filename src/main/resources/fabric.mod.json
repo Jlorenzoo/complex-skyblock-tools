@@ -8,6 +8,7 @@
     "Jeremy"
   ],
   "license": "MIT",
+  "icon": "assets/skyblocktoolkit/textures/gui/logo.png",
   "environment": "client",
   "provides": [
     "moneyboosterhud",

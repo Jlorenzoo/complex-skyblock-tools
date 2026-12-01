@@ -232,7 +232,7 @@ public final class BoneLeggingsTracker {
         }
         if (style == STYLE_BADGE_ONLY) {
             int padding = cfg.boneLeggingsBackground ? 3 : 0;
-            if (cfg.boneLeggingsBackground) extractor.fill(x, y, x + MODE_BADGE_SIZE + 6, y + MODE_BADGE_SIZE + 4, 0x40000000);
+            if (cfg.boneLeggingsBackground) com.moneybooster.BoosterHudOverlay.drawGlassPill(extractor, x, y, MODE_BADGE_SIZE + 6, MODE_BADGE_SIZE + 4, com.moneybooster.BoosterHudOverlay.HUD_GLASS_BG, com.moneybooster.BoosterHudOverlay.HUD_GLASS_BORDER);
             renderModeBadge(extractor, x + padding, y + (padding == 0 ? 0 : 2), speed);
             return;
         }
@@ -245,7 +245,7 @@ public final class BoneLeggingsTracker {
     public static void renderEffectIcon(GuiGraphicsExtractor g, ItemStack stack, int x, int y,
                                         boolean speed, boolean background) {
         if (g == null || stack == null || stack.isEmpty()) return;
-        if (background) g.fill(x, y, x + MODE_BADGE_X + MODE_BADGE_SIZE + 6, y + MODE_BADGE_Y + MODE_BADGE_SIZE + 4, 0x40000000);
+        if (background) com.moneybooster.BoosterHudOverlay.drawGlassPill(g, x, y, MODE_BADGE_X + MODE_BADGE_SIZE + 6, MODE_BADGE_Y + MODE_BADGE_SIZE + 4, com.moneybooster.BoosterHudOverlay.HUD_GLASS_BG, com.moneybooster.BoosterHudOverlay.HUD_GLASS_BORDER);
         int dx = x + (background ? 3 : 0), dy = y + (background ? 2 : 0);
         g.item(stack, dx, dy);
         renderModeBadge(g, dx + MODE_BADGE_X, dy + MODE_BADGE_Y, speed);
@@ -285,8 +285,7 @@ public final class BoneLeggingsTracker {
         int totalH = contentH + (background ? 4 : 0);
 
         if (background) {
-            // Subtle, non-intrusive dark glass background with no harsh border
-            extractor.fill(x, y, x + totalW, y + totalH, 0x40000000);
+            com.moneybooster.BoosterHudOverlay.drawGlassPill(extractor, x, y, totalW, totalH, com.moneybooster.BoosterHudOverlay.HUD_GLASS_BG, com.moneybooster.BoosterHudOverlay.HUD_GLASS_BORDER);
         }
 
         int drawX = x + (background ? 3 : 0);

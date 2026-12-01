@@ -88,11 +88,12 @@ public final class ToolkitButton extends Button {
     }
     @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float tick){
         var font=Minecraft.getInstance().font;boolean hover=isHoveredOrFocused()&&active;
+        var palette=ToolkitTheme.palette();
         int x=getX(),y=getY(),w=getWidth(),h=getHeight();
+        int borderColor=isFocused()?palette.accent():hover?palette.accentTrack():palette.border();
         if(kind==8||kind==9){
-            var palette=ToolkitTheme.palette();
-            ToolkitTheme.rounded(g,x,y,w,h,3,hover?palette.hover():palette.surface());
-            if(isFocused())g.fill(x+4,y+h-1,x+w-4,y+h,palette.accent());
+            ToolkitTheme.fillRound(g,x,y,w,h,4,hover?palette.hover():palette.surface());
+            ToolkitTheme.outlineRound(g,x,y,w,h,4,borderColor);
             if(kind==9){
                 String back=ToolkitTheme.clipText(font,Component.literal(label),w/2);
                 ToolkitTheme.text(g,font,back,x+6,y+6,palette.muted());
@@ -100,17 +101,18 @@ public final class ToolkitButton extends Button {
                 ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(description),w-offset-8),x+offset,y+6,palette.text());
             }else{
                 ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(label),w-30),x+6,y+6,selected?palette.accent():palette.text());
-                ToolkitTheme.text(g,font,selected?"-":"+",x+w-14,y+6,palette.muted());
+                ToolkitTheme.text(g,font,selected?"-":"+",x+w-14,y+6,selected?palette.accent():palette.muted());
             }
             return;
         }
         if(kind==5){
-            var palette=ToolkitTheme.palette();String current=value.get();
+            String current=value.get();
             setMessage(Component.literal(description+": "+current));
             int arrowSpace=dropdown?14:0;
             int valueWidth=Math.min(w/2,Math.max(62,ToolkitTheme.textWidth(font,current)+16+arrowSpace));
             ToolkitTheme.text(g,font,description,x+6,y+6,palette.text());
-            ToolkitTheme.rounded(g,x+w-valueWidth,y+1,valueWidth,18,3,hover?palette.hover():palette.surface());
+            ToolkitTheme.fillRound(g,x+w-valueWidth,y+1,valueWidth,18,4,hover?palette.hover():palette.surface());
+            ToolkitTheme.outlineRound(g,x+w-valueWidth,y+1,valueWidth,18,4,borderColor);
             String clipped=ToolkitTheme.clipText(font,Component.literal(current),valueWidth-12-arrowSpace);
             ToolkitTheme.text(g,font,clipped,x+w-(valueWidth+arrowSpace+ToolkitTheme.textWidth(font,clipped))/2,y+6,palette.accent());
             if(dropdown){
@@ -121,39 +123,54 @@ public final class ToolkitButton extends Button {
             return;
         }
         if(kind==4){
-            var palette=ToolkitTheme.palette();
-            ToolkitTheme.rounded(g,x,y,w,h,h/2,hover?palette.accent():palette.border());
-            ToolkitTheme.rounded(g,x+1,y+1,w-2,h-2,h/2-1,palette.surface());
+            ToolkitTheme.fillRound(g,x,y,w,h,h/2,palette.surface());
+            ToolkitTheme.outlineRound(g,x,y,w,h,h/2,isFocused()?palette.accent():hover?palette.accentTrack():palette.border());
             int segment=(w-4)/2;
-            ToolkitTheme.rounded(g,x+2+(selected?0:segment),y+2,segment,h-4,(h-4)/2,palette.accentTrack());
+            ToolkitTheme.fillRound(g,x+2+(selected?0:segment),y+2,segment,h-4,(h-4)/2,palette.accentTrack());
             sun(g,x+2+segment/2,y+h/2,selected?palette.onAccent():palette.muted());
             moon(g,x+2+segment+segment/2,y+h/2,selected?palette.muted():palette.onAccent(),selected?palette.surface():palette.accentTrack());
             return;
         }
         if(kind==1){
-            if(selected){
-                ToolkitTheme.rounded(g,x,y,w,h,3,ToolkitTheme.palette().accentSurface());
-                g.fill(x,y+4,x+2,y+h-4,ToolkitTheme.palette().brand());
-            }else if(hover)ToolkitTheme.rounded(g,x,y,w,h,4,ToolkitTheme.palette().surface());
-            int pad=w<44?3:w<70?4:8;
-            String clipped=ToolkitTheme.clipText(font,getMessage(),w-pad*2);
-            ToolkitTheme.text(g,font,clipped,x+pad,y+(h-8)/2,selected?ToolkitTheme.palette().accent():ToolkitTheme.palette().muted());return;
+            boolean compactTab=w<72;
+            if(compactTab){
+                if(selected){
+                    ToolkitTheme.fillRound(g,x,y,w,h,4,palette.accentSurface());
+                    g.fill(x+6,y+h-2,x+w-6,y+h,palette.brand());
+                }else if(hover){
+                    ToolkitTheme.fillRound(g,x,y,w,h,4,palette.surface());
+                }
+                if(isFocused())ToolkitTheme.outlineRound(g,x,y,w,h,4,palette.accent());
+                String clipped=ToolkitTheme.clipText(font,getMessage(),w-6);
+                int tx=x+Math.max(3,(w-ToolkitTheme.textWidth(font,clipped))/2);
+                ToolkitTheme.text(g,font,clipped,tx,y+(h-8)/2-(selected?1:0),selected?palette.accent():hover?palette.text():palette.muted());
+            }else{
+                if(selected){
+                    ToolkitTheme.fillRound(g,x,y,w,h,4,palette.accentSurface());
+                    ToolkitTheme.fillRound(g,x+2,y+4,2,h-8,1,palette.brand());
+                }else if(hover){
+                    ToolkitTheme.fillRound(g,x,y,w,h,4,palette.surface());
+                }
+                if(isFocused())ToolkitTheme.outlineRound(g,x,y,w,h,4,palette.accent());
+                int pad=8;
+                String clipped=ToolkitTheme.clipText(font,getMessage(),w-pad-6);
+                ToolkitTheme.text(g,font,clipped,x+pad,y+(h-8)/2,selected?palette.accent():hover?palette.text():palette.muted());
+            }
+            return;
         }
         if(kind==14){
-            var palette=ToolkitTheme.palette();
-            if(hover)ToolkitTheme.rounded(g,x,y,w,h,3,palette.hover());
+            if(hover)ToolkitTheme.fillRound(g,x,y,w,h,4,palette.hover());
+            if(isFocused()||hover)ToolkitTheme.outlineRound(g,x,y,w,h,4,isFocused()?palette.accent():palette.border());
             int cx=x+w/2,cy=y+h/2,color=hover?palette.text():palette.muted();
             ToolkitTheme.line(g,cx-3,cy-3,cx+3,cy+3,color);
             ToolkitTheme.line(g,cx-3,cy+3,cx+3,cy-3,color);
-            if(isFocused())g.fill(x+3,y+h-1,x+w-3,y+h,palette.accent());
             return;
         }
-        if(kind!=11&&kind!=12&&(kind!=2||hover)){
-            ToolkitTheme.rounded(g,x,y,w,h,3,hover?ToolkitTheme.palette().hover():ToolkitTheme.palette().surface());
-            if(isFocused())g.fill(x+4,y+h-1,x+w-4,y+h,ToolkitTheme.palette().accent());
+        if(kind!=6&&kind!=7&&kind!=11&&kind!=12&&(kind!=2||hover)){
+            ToolkitTheme.fillRound(g,x,y,w,h,4,hover?palette.hover():palette.surface());
+            ToolkitTheme.outlineRound(g,x,y,w,h,4,kind==2?(isFocused()?palette.accent():palette.border()):borderColor);
         }
         if(kind==13){
-            var palette=ToolkitTheme.palette();
             int cx=x+w/2,cy=y+h/2,color=hover?palette.text():palette.muted();
             g.fill(cx-1,cy-5,cx+2,cy-4,color);
             g.fill(cx-5,cy-4,cx+6,cy-3,color);
@@ -167,40 +184,35 @@ public final class ToolkitButton extends Button {
         if(kind==2){
             boolean enabled=state.getAsBoolean();setMessage(Component.literal(label+": "+(enabled?"on":"off")));
             int cy=description==null?y+h/2:y+9;
-            ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(label),w-39),x+6,description==null?y+(h-8)/2:y+5,ToolkitTheme.palette().text());
+            ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(label),w-39),x+6,description==null?y+(h-8)/2:y+5,palette.text());
             if(description!=null)ToolkitTheme.hint(g,font,description,x+6,y+15,w-12);
-            ToolkitTheme.rounded(g,x+w-26,cy-5,20,10,5,enabled?ToolkitTheme.palette().accentTrack():ToolkitTheme.palette().track());
-            ToolkitTheme.rounded(g,x+w-(enabled?14:24),cy-3,6,6,3,ToolkitTheme.palette().onAccent());return;
+            ToolkitTheme.fillRound(g,x+w-26,cy-5,20,10,5,enabled?palette.accentTrack():palette.track());
+            if(!enabled)ToolkitTheme.outlineRound(g,x+w-26,cy-5,20,10,5,palette.border());
+            ToolkitTheme.fillRound(g,x+w-(enabled?14:24),cy-3,6,6,3,palette.onAccent());return;
         }
         if(kind==3){
             boolean hasIcon=!icon.isEmpty();
             if(hasIcon)g.item(icon,x+10,y+12);
-            ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(label),w-(hasIcon?52:32)),x+(hasIcon?34:12),y+16,ToolkitTheme.palette().text());
-            ToolkitTheme.text(g,font,">",x+w-16,y+16,ToolkitTheme.palette().muted());
-            ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(description),w-24),x+12,y+43,ToolkitTheme.palette().muted());return;
+            ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(label),w-(hasIcon?52:32)),x+(hasIcon?34:12),y+16,palette.text());
+            ToolkitTheme.text(g,font,">",x+w-16,y+16,hover?palette.accent():palette.muted());
+            ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(description),w-24),x+12,y+43,palette.muted());return;
         }
         if(kind==6||kind==7){
-            var palette=ToolkitTheme.palette();
-            ToolkitTheme.rounded(g,x,y,w,h,4,hover?palette.hover():palette.surface());
-            if(isFocused())g.fill(x+4,y+h-1,x+w-4,y+h,palette.accent());
+            ToolkitTheme.fillRound(g,x,y,w,h,4,hover?palette.hover():palette.surface());
+            ToolkitTheme.outlineRound(g,x,y,w,h,4,borderColor);
             boolean hasIcon=icon!=null&&!icon.isEmpty();
-            if(kind==7){
-                ToolkitTheme.rounded(g,x+6,y+6,28,28,4,palette.accentSurface());
-                ToolkitTheme.line(g,x+w-32,y+h-1,x+w-12,y+1,palette.motif());
-                g.fill(x+8,y+h-1,x+(hover?w-8:40),y+h,hover?palette.brand():palette.motif());
-            }
+            if(kind==7)ToolkitTheme.itemBadge(g,x+6,y+6,28,hover||isFocused());
             if(hasIcon)g.item(icon,x+(kind==7?12:8),y+(h-16)/2);
             int textX=x+(kind==7?44:hasIcon?30:8);
             int maxTextW=w-(kind==7?70:hasIcon?48:26);
             ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(label),maxTextW),textX,y+(kind==7?9:6),selected?palette.accent():palette.text());
             ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(description),maxTextW),textX,y+(kind==7?24:18),palette.muted());
-            String chevron=kind==7?">":selected?"▾":"▸";
-            ToolkitTheme.text(g,font,chevron,x+w-14,y+(h-8)/2,palette.muted());return;
+            String chevron=kind==7?">":selected?"v":">";
+            ToolkitTheme.text(g,font,chevron,x+w-14,y+(h-8)/2,hover?palette.accent():palette.muted());return;
         }
         if(kind==11||kind==12){
-            var palette=ToolkitTheme.palette();
-            ToolkitTheme.rounded(g,x,y,w,h,4,selected?palette.accentSurface():hover?palette.hover():palette.surface());
-            if(isFocused())g.fill(x+4,y+h-1,x+w-4,y+h,palette.accent());
+            ToolkitTheme.fillRound(g,x,y,w,h,4,selected?palette.accentSurface():hover?palette.hover():palette.surface());
+            ToolkitTheme.outlineRound(g,x,y,w,h,4,isFocused()?palette.accent():selected||hover?palette.accentTrack():palette.border());
             if(kind==12){
                 int textY=y+(h-8)/2;
                 int rateWidth=ToolkitTheme.textWidth(font,detailValue);
@@ -210,7 +222,7 @@ public final class ToolkitButton extends Button {
                 ToolkitTheme.text(g,font,date,x+8,textY,palette.text());
                 ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(description),rateX-durationX-8),durationX,textY,palette.muted());
                 ToolkitTheme.text(g,font,detailValue,rateX,textY,palette.accent());
-                ToolkitTheme.text(g,font,">",x+w-14,textY,palette.muted());
+                ToolkitTheme.text(g,font,">",x+w-14,textY,hover?palette.accent():palette.muted());
             }else{
                 g.item(icon,x+7,y+(h-16)/2);
                 int textX=x+30;
@@ -222,7 +234,7 @@ public final class ToolkitButton extends Button {
             return;
         }
         String text=ToolkitTheme.clipText(font,getMessage(),w-12);
-        ToolkitTheme.text(g,font,text,x+(w-ToolkitTheme.textWidth(font,text))/2,y+(h-8)/2,active?ToolkitTheme.palette().text():ToolkitTheme.palette().muted());
+        ToolkitTheme.text(g,font,text,x+(w-ToolkitTheme.textWidth(font,text))/2,y+(h-8)/2,active?palette.text():palette.muted());
     }
     private static void sun(GuiGraphicsExtractor g,int cx,int cy,int color){
         ToolkitTheme.rounded(g,cx-3,cy-3,6,6,3,color);

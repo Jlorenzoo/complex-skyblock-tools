@@ -24,6 +24,90 @@ import com.skyblocktoolkit.mixin.BossHealthOverlayAccessor;
 
 public class BoosterHudOverlay implements HudElement {
     private static final float RATE_TEST_TEXT_SCALE = 0.75f;
+    public static final int HUD_GLASS_BG = 0x980B0D12;
+    public static final int HUD_GLASS_CARD = 0xB80B0D12;
+    public static final int HUD_GLASS_BORDER = 0x26FFFFFF;
+    public static final int HUD_CARD_BORDER = 0x28FFFFFF;
+    public static final int HUD_CRIMSON = 0xFFE5254A;
+
+    /** Non-overlapping 1px-chamfered translucent glass pill so interior alpha never double-blends. */
+    public static void drawGlassPill(GuiGraphicsExtractor g, int x, int y, int w, int h, int bg, int border) {
+        if (w < 3 || h < 3) {
+            if (w > 0 && h > 0) g.fill(x, y, x + w, y + h, bg);
+            return;
+        }
+        g.fill(x + 1, y, x + w - 1, y + 1, border);
+        g.fill(x, y + 1, x + 1, y + h - 1, border);
+        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, bg);
+        g.fill(x + w - 1, y + 1, x + w, y + h - 1, border);
+        g.fill(x + 1, y + h - 1, x + w - 1, y + h, border);
+    }
+
+    /** Non-overlapping 2px-rounded translucent glass card for multi-line HUD widgets and toasts. */
+    public static void drawGlassCard(GuiGraphicsExtractor g, int x, int y, int w, int h, int bg, int border) {
+        if (w < 6 || h < 6) {
+            drawGlassPill(g, x, y, w, h, bg, border);
+            return;
+        }
+        g.fill(x + 2, y, x + w - 2, y + 1, border);
+        g.fill(x + 1, y + 1, x + 2, y + 2, border);
+        g.fill(x + 2, y + 1, x + w - 2, y + 2, bg);
+        g.fill(x + w - 2, y + 1, x + w - 1, y + 2, border);
+        g.fill(x, y + 2, x + 1, y + h - 2, border);
+        g.fill(x + 1, y + 2, x + w - 1, y + h - 2, bg);
+        g.fill(x + w - 1, y + 2, x + w, y + h - 2, border);
+        g.fill(x + 1, y + h - 2, x + 2, y + h - 1, border);
+        g.fill(x + 2, y + h - 2, x + w - 2, y + h - 1, bg);
+        g.fill(x + w - 2, y + h - 2, x + w - 1, y + h - 1, border);
+        g.fill(x + 2, y + h - 1, x + w - 2, y + h, border);
+    }
+
+    /** Renders a compact HUD text readout inside a consistent obsidian glass pill. */
+    public static void renderReadout(GuiGraphicsExtractor g, Font font, String text, int x, int y, int color) {
+        drawGlassPill(g, x - 2, y - 2, font.width(text) + 4, 12, HUD_GLASS_BG, HUD_GLASS_BORDER);
+        g.text(font, text, x, y, color, true);
+    }
+
+    /** Sleek obsidian/crimson edit frame for HUD layout positioning, with optional hover/drag label badge. */
+    public static void renderEditFrame(GuiGraphicsExtractor g, Font font, int x, int y, int w, int h,
+                                       boolean visible, boolean active, String label) {
+        int outline = active ? HUD_CRIMSON : visible ? 0x42FFFFFF : 0x308A93A2;
+        if (active && w > 2 && h > 2) {
+            g.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0x18E5254A);
+        }
+        g.outline(x, y, w, h, outline);
+        if (active && label != null && !label.isEmpty() && font != null) {
+            float scale = 0.75f;
+            int badgeW = (int) Math.ceil(font.width(label) * scale) + 8;
+            int badgeH = 10;
+            int bx = Math.clamp(x, 2, Math.max(2, g.guiWidth() - badgeW - 2));
+            int by = y >= 13 ? y - 12 : Math.min(g.guiHeight() - badgeH - 2, y + h + 2);
+            drawGlassPill(g, bx, by, badgeW, badgeH, 0xE60B0D12, HUD_CRIMSON);
+            g.pose().pushMatrix();
+            g.pose().translate(bx + 4, by + 2);
+            g.pose().scale(scale, scale);
+            g.text(font, label, 0, 0, 0xFFF4F5F7, false);
+            g.pose().popMatrix();
+        }
+    }
+
+    /** Single-eye show/hide pill matching the 10x10 HUD editor hit box. */
+    public static void renderEyePill(GuiGraphicsExtractor g, int x, int y, boolean visible, boolean hovered) {
+        int border = hovered ? HUD_CRIMSON : visible ? 0x45FFFFFF : 0x26FFFFFF;
+        drawGlassPill(g, x, y, 10, 10, 0xCC0B0D12, border);
+        int icon = visible ? (hovered ? 0xFFFF7089 : 0xFFF4F5F7) : 0xFF7B8391;
+        g.fill(x + 3, y + 3, x + 7, y + 4, icon);
+        g.fill(x + 2, y + 4, x + 3, y + 6, icon);
+        g.fill(x + 7, y + 4, x + 8, y + 6, icon);
+        g.fill(x + 3, y + 6, x + 7, y + 7, icon);
+        if (visible) {
+            g.fill(x + 4, y + 4, x + 6, y + 6, HUD_CRIMSON);
+        } else {
+            for (int i = 0; i < 6; i++) {
+                g.fill(x + 2 + i, y + 7 - i, x + 3 + i, y + 8 - i, icon);
+            }
+        }
+    }
 
     public static int getBossBarCount(Minecraft mc) {
         if (mc.gui != null && mc.gui.hud != null) {
@@ -154,9 +238,8 @@ public class BoosterHudOverlay implements HudElement {
         int pillH = 10;
         int pillX = anchorX + (ToolkitAppearance.hud().timerWidth() - pillW) / 2;
 
-        // Subtle dark translucent pill background
-        extractor.fill(pillX, y, pillX + pillW, y + pillH, 0x90000000);
-        extractor.outline(pillX, y, pillW, pillH, 0x30FFFFFF);
+        // Subtle obsidian glass pill background
+        drawGlassPill(extractor, pillX, y, pillW, pillH, 0xB00B0D12, HUD_GLASS_BORDER);
 
         // Scaled text inside pill
         extractor.pose().pushMatrix();
@@ -221,8 +304,8 @@ public class BoosterHudOverlay implements HudElement {
             String label = CropHarvestTracker.averageLabel();
             int x = cropHarvestX(mc, label);
             int y = cropHarvestY(mc);
-            g.text(mc.font, label, x, y, ToolkitAppearance.hud().readoutColorOr(0xFFFFFFFF), true);
-            if (expanded) harvestBounds = new ScreenRectangle(x, y, mc.font.width(label) + 1, 10);
+            renderReadout(g, mc.font, label, x, y, ToolkitAppearance.hud().readoutColorOr(0xFFFFFFFF));
+            if (expanded) harvestBounds = new ScreenRectangle(x - 2, y - 2, mc.font.width(label) + 4, 12);
         }
         if (showEarnings) renderAverage(g, mc, expanded, harvestBounds);
     }
@@ -245,6 +328,8 @@ public class BoosterHudOverlay implements HudElement {
 
     private static void renderAverage(GuiGraphicsExtractor g, Minecraft mc, String label, int x, int y,
                                       boolean cropRegistered, boolean keyVisible) {
+        int pillW = averageWidth(mc, label, cropRegistered, keyVisible);
+        drawGlassPill(g, x - 2, y - 2, pillW + 4, 12, HUD_GLASS_BG, HUD_GLASS_BORDER);
         g.text(mc.font, label, x, y, ToolkitAppearance.hud().readoutColorOr(0xFFFFFFFF), true);
         var config = ToolkitConfig.get();
         int iconX = x + mc.font.width(label) + 2;
@@ -318,9 +403,7 @@ public class BoosterHudOverlay implements HudElement {
         }
         int lastTop = Math.max(2, g.guiHeight() - height - 2);
         int top = below <= lastTop ? below : above >= 2 ? above : lastTop;
-        int background = (ToolkitTheme.ALERT_SURFACE & 0x00FFFFFF) | 0xCC000000;
-        g.fill(left, top, left + width, top + height, background);
-        g.outline(left, top, width, height, 0x30FFFFFF);
+        drawGlassCard(g, left, top, width, height, 0xCC0B0D12, HUD_CARD_BORDER);
         if (lines.isEmpty()) {
             g.text(font, "Waiting for income data", left + 8, top + 7, ToolkitTheme.ALERT_MUTED, true);
             return;
@@ -395,7 +478,7 @@ public class BoosterHudOverlay implements HudElement {
             return;
         }
         if (boneActive) com.skyblocktoolkit.BoneLeggingsTracker.render(extractor, mc);
-        if (toolkit.xpEarningsHud && XpTracker.shouldShowHud()) { String label=XpTracker.averageLabel();extractor.text(mc.font,label,xpX(mc,label),xpY(mc),readoutColor,true); }
+        if (toolkit.xpEarningsHud && XpTracker.shouldShowHud()) { String label=XpTracker.averageLabel();renderReadout(extractor,mc.font,label,xpX(mc,label),xpY(mc),readoutColor); }
 
         boolean holdingRod = mc.player.getMainHandItem().is(Items.FISHING_ROD)
                 || mc.player.getOffhandItem().is(Items.FISHING_ROD);
@@ -407,7 +490,7 @@ public class BoosterHudOverlay implements HudElement {
         renderCropHud(extractor, mc, showCropEarnings, showCropEarnings && ToolkitMod.earningsDetailsHeld(mc));
         if(earnings == EarningsActivity.Tracker.FISHING && fishActive){
             String label=oni?fishing.oniLabel(now):com.skyblocktoolkit.ToolkitMod.fishingLabel();
-            if(!label.isEmpty())extractor.text(mc.font,label,fishX(mc,label),fishY(mc),readoutColor,true);
+            if(!label.isEmpty())renderReadout(extractor,mc.font,label,fishX(mc,label),fishY(mc),readoutColor);
         }
         int barX = getBarX(extractor.guiWidth());
         int barY = getBarY(mc, timerRows.size());

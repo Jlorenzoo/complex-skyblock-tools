@@ -54,7 +54,7 @@ def fetch_dependencies(spec):
 
 
 def make_readme(minecraft, loader, java_ver):
-    return f"""Skyblock Toolkit - Minecraft {minecraft}
+    return f"""Complexify - Minecraft {minecraft}
 
 Prism Launcher: Add Instance > Import > choose Full-Pack-Prism-{minecraft}.zip.
 Modrinth App: Add Instance > Import > choose Full-Pack-Modrinth-{minecraft}.mrpack.
@@ -63,7 +63,7 @@ Then launch the new instance using your own Minecraft account.
 Already use Fabric? Put just the toolkit jar in your mods folder with Minecraft closed.
 Required: Fabric Loader {loader} or newer, Fabric API for {minecraft}, and Java {java_ver}.
 
-Right Shift opens Toolkit. M opens Litematica. V sets up voice chat.
+Right Shift opens Complexify. M opens Litematica. V sets up voice chat.
 Hold Caps Lock to talk; F8 mutes your microphone.
 The full pack joins skyblock.mc-complex.com at startup and accepts its resource pack.
 Use Complexify > Utilities > Startup to pick Off, Complex Hub, or Complex Skyblock.
@@ -148,13 +148,20 @@ def package(minecraft, toolkit_jar=None, output_dir=None):
         files['mods/' + jar_name] = public_jar.read_bytes()
         files['config/skyblocktoolkit.json'] = (ROOT / 'modpack/skyblocktoolkit.json').read_bytes()
 
+    logo_path = next(
+        (p for p in (ROOT / 'src/main/resources/assets/skyblocktoolkit/textures/gui/logo.png', ROOT / 'assets/logo.png')
+         if p.is_file()),
+        None
+    )
+    icon_key = 'complexify' if logo_path is not None else 'default'
+
     # 1. Prism ZIP
     prism_zip = out / f'Full-Pack-Prism-{minecraft}.zip'
     prism_files = {
         **common,
         **{'.minecraft/' + name: data for name, data in files.items()},
         **{'.minecraft/mods/' + name: path.read_bytes() for name, path in dependencies.items()},
-        'instance.cfg': f'[General]\nConfigVersion=1.3\nInstanceType=OneSix\nname=Complex Skyblock Toolkit ({minecraft})\nOverrideJavaLocation=false\n'.encode('utf-8'),
+        'instance.cfg': f'[General]\nConfigVersion=1.3\nInstanceType=OneSix\nname=Complexify ({minecraft})\niconKey={icon_key}\nOverrideJavaLocation=false\n'.encode('utf-8'),
         'mmc-pack.json': json.dumps({
             'formatVersion': 1,
             'components': [
@@ -163,6 +170,8 @@ def package(minecraft, toolkit_jar=None, output_dir=None):
             ]
         }, indent=2).encode('utf-8')
     }
+    if logo_path is not None:
+        prism_files['complexify.png'] = logo_path.read_bytes()
     write_archive(prism_zip, prism_files)
 
     # 2. Modrinth MRPACK
@@ -171,7 +180,7 @@ def package(minecraft, toolkit_jar=None, output_dir=None):
         'formatVersion': 1,
         'game': 'minecraft',
         'versionId': f'{version}+mc{minecraft}',
-        'name': f'Complex Skyblock Toolkit ({minecraft})',
+        'name': f'Complexify ({minecraft})',
         'dependencies': {
             'minecraft': spec['minecraft'],
             'fabric-loader': spec['loader']

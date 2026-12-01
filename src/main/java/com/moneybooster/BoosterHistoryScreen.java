@@ -1,5 +1,6 @@
 package com.moneybooster;
 
+import com.skyblocktoolkit.ToolkitTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -44,11 +45,13 @@ public final class BoosterHistoryScreen extends Screen {
         return icons.computeIfAbsent(e.id, key -> BoosterSources.icon(e));
     }
     private void text(GuiGraphicsExtractor g, String value, int tx, int ty, int maxWidth, int color) {
-        g.text(font, font.substrByWidth(Component.literal(value), Math.max(0, maxWidth)).getString(), tx, ty, color, false);
+        ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(value), Math.max(0, maxWidth)), tx, ty, color);
     }
     private void row(GuiGraphicsExtractor g, int yy, String label, String value) {
-        g.text(font, label, x + 12, yy, com.skyblocktoolkit.ToolkitTheme.palette().muted(), false);
-        text(g, value, x + w - 12 - font.width(value), yy, w - 24, com.skyblocktoolkit.ToolkitTheme.palette().text());
+        var palette = ToolkitTheme.palette();
+        ToolkitTheme.text(g, font, label, x + 12, yy, palette.muted());
+        int vw = ToolkitTheme.textWidth(font, value);
+        text(g, value, x + w - 12 - vw, yy, w - 24, palette.text());
     }
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float tick) {
         var list = BoosterStatsManager.history().newestFirst(ModConfig.getInstance().isHistoryMoneyOnly());
@@ -59,44 +62,61 @@ public final class BoosterHistoryScreen extends Screen {
         filter.setMessage(Component.literal(ModConfig.getInstance().isHistoryMoneyOnly()?"Show: Money boosts only":"Show: All consumables"));
         previous.visible = next.visible = !details; previous.active = page > 0; next.active = page + 1 < pages;
         for (int i = 0; i < rows.length; i++) rows[i].visible = !details && i<perPage && page * perPage + i < list.size();
-        g.fill(0, 0, width, height, com.skyblocktoolkit.ToolkitTheme.palette().scrim());
-        g.fill(x, y, x + w, y + panelH, com.skyblocktoolkit.ToolkitTheme.palette().panel());
+        var palette = ToolkitTheme.palette();
+        g.fill(0, 0, width, height, palette.scrim());
+        ToolkitTheme.shadow(g, x, y, w, panelH, 6);
+        ToolkitTheme.fillRound(g, x, y, w, panelH, 6, palette.panel());
+        ToolkitTheme.outlineRound(g, x, y, w, panelH, 6, palette.border());
+        g.fill(x + 8, y, x + Math.min(w - 8, 84), y + 2, palette.brand());
 
-        g.text(font, details ? "Activation details" : "Booster item history", x + 12, y + 11, com.skyblocktoolkit.ToolkitTheme.palette().text(), false);
-        if(details)g.text(font, "Extra booster earnings / shop trades excluded", x + 12, y + 26, com.skyblocktoolkit.ToolkitTheme.palette().muted(), false);
+        g.text(font, details ? "Activation details" : "Booster item history", x + 12, y + 10, palette.text(), false);
+        if (details) {
+            ToolkitTheme.text(g, font, "Extra booster earnings · shop trades excluded", x + 12, y + 23, palette.muted());
+            g.fill(x + 12, y + 35, x + w - 12, y + 36, palette.border());
+        } else {
+            g.fill(x + 12, y + 21, x + w - 12, y + 22, palette.border());
+        }
         super.extractRenderState(g, mx, my, tick);
         if (details) {
             detailScroll=Math.max(0,Math.min(detailScroll,Math.max(0,y+182-(footerY-18))));
             g.enableScissor(x+8,y+45,x+w-8,footerY-18);g.pose().pushMatrix();g.pose().translate(0,-detailScroll);
-            g.item(icon(detail), x + 14, y + 49);
-            text(g, detail.source, x + 38, y + 49, w - 50, com.skyblocktoolkit.ToolkitTheme.palette().text());
-            text(g, detail.itemName, x + 38, y + 62, w - 50, com.skyblocktoolkit.ToolkitTheme.palette().muted());
+            ItemStack item = icon(detail);
+            boolean hasIcon = !item.isEmpty();
+            if (hasIcon) g.item(item, x + 14, y + 49);
+            int detailX = x + (hasIcon ? 38 : 12);
+            int detailW = w - (hasIcon ? 50 : 24);
+            text(g, detail.source, detailX, y + 49, detailW, palette.text());
+            text(g, detail.itemName, detailX, y + 61, detailW, palette.muted());
             row(g, y + 84, "Boost", detail.percentage > 0 ? "+" + detail.percentage + "%" : "No money boost");
             row(g, y + 101, "Announced duration", detail.durationSeconds < 0 ? "Unknown" : time(detail.durationSeconds));
             row(g, y + 118, "Time tracked", time(detail.elapsedSeconds(System.currentTimeMillis())));
             row(g, y + 135, "Booster bonus (est.)", detail.excluded?"Unavailable":"+" + BoosterStatsManager.formatMoney(detail.bonus));
-            text(g, detail.status + " / " + DATE.format(Instant.ofEpochMilli(detail.started).atZone(ZoneId.systemDefault())), x + 12, y + 154, w - 24, com.skyblocktoolkit.ToolkitTheme.palette().muted());
-            text(g, detail.excluded?detail.exclusionReason:detail.percentage == 0 ? "Effect: " + detail.effect : detail.inferredSource ? "Source matched to an item used within 5s." : "Source: " + detail.source, x + 12, y + 170, w - 24, com.skyblocktoolkit.ToolkitTheme.palette().muted());
+            text(g, detail.status + " · " + DATE.format(Instant.ofEpochMilli(detail.started).atZone(ZoneId.systemDefault())), x + 12, y + 154, w - 24, palette.muted());
+            text(g, detail.excluded?detail.exclusionReason:detail.percentage == 0 ? "Effect: " + detail.effect : detail.inferredSource ? "Source matched to an item used within 5s." : "Source: " + detail.source, x + 12, y + 170, w - 24, palette.muted());
             g.pose().popMatrix();g.disableScissor();
-            if(panelH<230)g.text(font,"Scroll for details",x+12,footerY-12,com.skyblocktoolkit.ToolkitTheme.palette().muted(),false);
+            if(panelH<230)ToolkitTheme.hint(g,font,"Scroll for details",x+12,footerY-12,w-24);
         } else {
-            g.text(font, "Item / boost / time", x + 12, y + 46, com.skyblocktoolkit.ToolkitTheme.palette().muted(), false);
-            g.text(font, "Bonus", x + w - 12 - font.width("Bonus"), y + 46, com.skyblocktoolkit.ToolkitTheme.palette().muted(), false);
+            ToolkitTheme.text(g, font, "Item / boost / time", x + 12, y + 48, palette.muted());
+            ToolkitTheme.text(g, font, "Bonus", x + w - 12 - ToolkitTheme.textWidth(font, "Bonus"), y + 48, palette.muted());
             for (int i = 0; i < perPage; i++) {
                 int index = page * perPage + i; if (index >= list.size()) break;
                 var e = list.get(index); int ry = y + 58 + i * 27;
-                g.item(icon(e), x + 15, ry + 5);
-                text(g, e.source, x + 38, ry + 4, w - 156, com.skyblocktoolkit.ToolkitTheme.palette().text());
-                String subtitle = e.percentage > 0 ? "+" + e.percentage + "% / " + (e.durationSeconds < 0 ? "?" : time(e.durationSeconds)) : e.effect;
-                text(g, subtitle, x + 38, ry + 16, w - 156, com.skyblocktoolkit.ToolkitTheme.palette().muted());
+                ItemStack item = icon(e);
+                boolean hasIcon = !item.isEmpty();
+                if (hasIcon) g.item(item, x + 15, ry + 5);
+                int textX = x + (hasIcon ? 38 : 16);
+                int maxW = w - (hasIcon ? 156 : 134);
+                text(g, e.source, textX, ry + 4, maxW, palette.text());
+                String subtitle = e.percentage > 0 ? "+" + e.percentage + "% · " + (e.durationSeconds < 0 ? "?" : time(e.durationSeconds)) : e.effect;
+                text(g, subtitle, textX, ry + 15, maxW, palette.muted());
                 String bonus = e.excluded?"Unavailable":"+" + BoosterStatsManager.formatMoney(e.bonus);
-                g.text(font, bonus, x + w - 17 - font.width(bonus), ry + 9, com.skyblocktoolkit.ToolkitTheme.palette().accent(), false);
+                ToolkitTheme.text(g, font, bonus, x + w - 17 - ToolkitTheme.textWidth(font, bonus), ry + 9, palette.accent());
             }
             if (list.isEmpty()) {
-                g.text(font, ModConfig.getInstance().isHistoryMoneyOnly()?"No money boosts recorded yet.":"New item uses will appear here.", x + 12, y + 83, com.skyblocktoolkit.ToolkitTheme.palette().text(), false);
-                g.text(font, "Older totals have no per-item records.", x + 12, y + 99, com.skyblocktoolkit.ToolkitTheme.palette().muted(), false);
+                ToolkitTheme.text(g, font, ModConfig.getInstance().isHistoryMoneyOnly()?"No money boosts recorded yet.":"New item uses will appear here.", x + 12, y + 83, palette.text());
+                ToolkitTheme.text(g, font, "Older totals have no per-item records.", x + 12, y + 99, palette.muted());
             }
-            if(panelH>=132)g.text(font, "Page " + (page + 1) + "/" + pages + " / click a row for details", x + 12, footerY-12, com.skyblocktoolkit.ToolkitTheme.palette().muted(), false);
+            if(panelH>=132)ToolkitTheme.hint(g, font, "Page " + (page + 1) + "/" + pages + " · click a row for details", x + 12, footerY-12, w-24);
         }
     }
     @Override public boolean mouseScrolled(double mx,double my,double horizontal,double vertical){

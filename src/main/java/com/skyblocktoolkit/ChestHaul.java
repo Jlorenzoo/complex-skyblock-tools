@@ -6,7 +6,9 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -28,7 +30,7 @@ public final class ChestHaul {
     private static final int GAP = 4;
 
     private final AbstractContainerScreen<?> screen;
-    private ToolkitButton button;
+    private Button button;
     private boolean held;
     private boolean capturedClick;
     private boolean saved;
@@ -57,7 +59,10 @@ public final class ChestHaul {
             }
         }
 
-        button = ToolkitButton.action("Add to Haul", ignored -> capture(), x, y, buttonWidth, BUTTON_HEIGHT);
+        button = ToolkitMod.obsidianButton(Component.literal("Add to Haul"), ignored -> capture(),
+                x, y, buttonWidth, BUTTON_HEIGHT,
+                () -> saved ? ToolkitTheme.MONEY_TIMER : !feedback.isEmpty() ? 0xFFF59E0B : 0xFFE5254A);
+        button.setTooltip(Tooltip.create(Component.literal("Scan chest & shulkers into Current Haul")));
         ScreenKeyboardEvents.allowKeyPress(screen).register((current, key) -> {
             if (screen.getFocused() instanceof EditBox || !ToolkitMod.earningsDetailsKey.matches(key)) return true;
             if (!held) feedback = "";

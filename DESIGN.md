@@ -42,19 +42,19 @@ The menu header switches between **Dark mode** and **Light mode** using a compac
 
 | Palette accessor | Dark / red | Light / red | Purpose |
 | :--- | :--- | :--- | :--- |
-| `panel()` | `#1B1D21` | `#FAFAFC` | Main panel |
-| `sidebar()` | `#101216` | `#EEEFF3` | Sidebar |
-| `surface()` | `#24272D` | `#E8E9F0` | Controls and fields |
-| `hover()` | `#30343B` | `#DDDFE8` | Hover / focus fill |
-| `text()` | `#F4F5F7` | `#232632` | Primary text |
-| `muted()` | `#ADB4BF` | `#596171` | Secondary text |
-| `accent()` | `#FF7089` | `#AE1939` | Brand, selection, focus |
-| `accentSurface()` | `#361923` | `#F8DDE4` | Selected navigation fill |
+| `panel()` | `#111318` | `#FAFAFC` | Main panel |
+| `sidebar()` | `#0A0B0E` | `#F1F2F6` | Sidebar |
+| `surface()` | `#181B22` | `#E8E9F0` | Controls and fields |
+| `hover()` | `#222630` | `#DDDFE8` | Hover / focus fill |
+| `text()` | `#F4F5F7` | `#1E212B` | Primary text |
+| `muted()` | `#A2A9B8` | `#555D6D` | Secondary text |
+| `accent()` | `#FF526E` | `#AE1939` | Brand, selection, focus |
+| `accentSurface()` | `#2D121A` | `#F6E9ED` | Selected navigation fill |
 | `accentTrack()` | `#E5254A` | `#D51F43` | Enabled switch / slider |
-| `border()` | `#373B44` | `#CCD0DB` | Subtle panel / control edge |
-| `error()` | `#FF9EAD` | `#AA2140` | Invalid input |
+| `border()` | `#282C37` | `#C9CEDB` | Subtle panel / control edge |
+| `error()` | `#FF6B81` | `#A61C3A` | Invalid input |
 
-The hub echoes the artwork with a larger shield emblem, broken crimson edge rails, filled crystal facets, and a faint carbon weave confined to the sidebar. A burgundy / pale rose header carries a small crystal constellation. Topic rows use 40px surfaces with native item icons on burgundy / pale rose badges, angular end details, and a crimson hover rail; the settings body stays neutral. Compact layouts retain a reduced header crystal cluster, the emblem and edge rails. Decorations stay outside the scrolling settings and use palette-backed colors. Selected tabs have a crimson marker as well as a tinted fill.
+The hub uses a minimalist obsidian-and-crimson frame with the official shield emblem, a restrained top crimson accent rail, `1px` rounded borders (`palette().border()`), and a clean sidebar divider. Topic rows use 40px rounded surfaces with `1px` borders (highlighting in crimson on hover or focus), neutral `itemBadge` icon tiles, and `>` chevrons; the settings body stays neutral. Compact layouts retain the emblem, top accent rail, header divider, and centered horizontal tabs with bottom crimson active underlines. Selected sidebar tabs use a tinted fill and a subtle left crimson pill marker.
 
 Both themes use deliberate surface contrast, restrained red accents, matching subtle borders, a small header accent, and soft shadows. Light mode uses an off-white canvas and deep ink text, rather than reversing the colors mechanically. Toggles and slider thumbs stay warm white against their tracks. History, rate tests, inputs and detail screens use the same shared palette.
 
@@ -119,12 +119,13 @@ Search stays above the scrolling content. It searches individual setting labels,
 - **Default State**: Transparent surface and `palette().muted()` text.
 - **Hover State**: `palette().surface()` rounded pill.
 - **Selected Tab**:
-  - Text: `palette().accent()`, without an outer outline.
+  - Text: `palette().accent()`, with a `1px` `palette().accent()` focus ring only when keyboard-focused.
   - Inner fill: `palette().accentSurface()`.
+  - Marker: subtle `2px` left crimson pill (`palette().brand()`) on sidebar tabs, or bottom crimson underline on compact horizontal tabs.
 
 ### 4.2. Toggle Switches
 - **Track**: `20px` × `10px` rounded capsule.
-  - Off: `palette().track()`.
+  - Off: `palette().track()` with a `1px` `palette().border()` edge.
   - On: `palette().accentTrack()`.
 - **Slider Thumb**: `6px` × `6px` rounded pill.
   - Both states: `palette().onAccent()`, with position indicating off/on.

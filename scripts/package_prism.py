@@ -54,17 +54,26 @@ def main():
                  'modpack/voicechat.json', 'modpack/voicechat-26.2.json', 'scripts/voicechat.py', 'scripts/install.py', 'scripts/local_paths.py', 'scripts/build_version.py'):
         files['toolkit-source/' + name] = PROJECT / name
 
-    readme = f'''COMPLEX SKYBLOCK - PRISM PACK
+    logo_path = next(
+        (p for p in (PROJECT / 'src/main/resources/assets/skyblocktoolkit/textures/gui/logo.png', PROJECT / 'assets/logo.png')
+         if p.is_file()),
+        None
+    )
+    icon_key = 'complexify' if logo_path is not None else 'default'
+    if logo_path is not None:
+        files['complexify.png'] = logo_path
+
+    readme = f'''COMPLEXIFY - PRISM PACK
 
 Import this ZIP without extracting it:
 Prism Launcher > Add Instance > Import > Browse > choose this ZIP > OK.
-Then launch the new Complex Skyblock Toolkit instance using your own account.
+Then launch the new Complexify instance using your own account.
 Prism downloads Minecraft 26.2 and Fabric Loader 0.19.5. Java 25 is required;
 use Prism's automatic Java management or select Java 25 if prompted.
 
-Included: Skyblock Toolkit {VERSION}, Fabric API 0.160.0+26.2, Simple Voice Chat 2.6.22+26.2,
+Included: Complexify {VERSION}, Fabric API 0.160.0+26.2, Simple Voice Chat 2.6.22+26.2,
 Clear Harvest crop visibility texture pack (built-in & enabled), and toolkit settings.
-Press Right Shift in-game to open the Toolkit (toggle crop textures in Right Shift > Farming).
+Press Right Shift in-game to open Complexify (toggle crop textures in Right Shift > Farming).
 Simple Voice Chat is by Max Henkel: https://modrinth.com/plugin/simple-voice-chat
 Controls: V menu, hold Caps Lock to talk, hold Right Alt to whisper, F8 mute, N disable voice.
 Press V to select your own microphone/speakers and choose push-to-talk.
@@ -81,7 +90,7 @@ Toolkit GPL source and licenses are in toolkit-source.
     args.output.parent.mkdir(parents=True, exist_ok=True)
     temporary = args.output.with_suffix('.tmp')
     with zipfile.ZipFile(temporary, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr('instance.cfg', '[General]\nConfigVersion=1.3\nInstanceType=OneSix\nname=Complex Skyblock Toolkit\niconKey=default\nOverrideJavaLocation=false\nOverrideCommands=false\nOverrideMemory=false\n')
+        archive.writestr('instance.cfg', f'[General]\nConfigVersion=1.3\nInstanceType=OneSix\nname=Complexify\niconKey={icon_key}\nOverrideJavaLocation=false\nOverrideCommands=false\nOverrideMemory=false\n')
         archive.writestr('mmc-pack.json', json.dumps(components, indent=2) + '\n')
         archive.writestr('.minecraft/options.txt', control_options('resourcePacks:["vanilla","skyblocktoolkit:clear_harvest","file/' + pack.name + '"]\nincompatibleResourcePacks:[]\n', minecraft='26.2'))
         archive.writestr('READ-ME.txt', readme)

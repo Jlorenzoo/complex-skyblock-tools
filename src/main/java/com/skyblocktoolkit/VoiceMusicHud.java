@@ -46,10 +46,10 @@ public final class VoiceMusicHud {
     public static int x(Minecraft mc,boolean editor){return Math.clamp(ToolkitConfig.get().voiceHudX,4,Math.max(4,mc.getWindow().getGuiScaledWidth()-width(mc,editor)-4));}
     public static int y(Minecraft mc){return Math.clamp(ToolkitConfig.get().voiceHudY,4,Math.max(4,mc.getWindow().getGuiScaledHeight()-height()-4));}
     public static void render(GuiGraphicsExtractor g,Minecraft mc,boolean editor){
-        var d=current(editor);var p=ToolkitTheme.palette();int x=x(mc,editor),y=y(mc),w=width(mc,editor);
-        ToolkitTheme.rounded(g,x,y,w,height(),4,p.panel());
-        g.text(mc.font,mc.font.plainSubstrByWidth(d.title(),w-12),x+6,y+5,d.warning()?p.error():p.text(),false);
-        g.text(mc.font,mc.font.plainSubstrByWidth(d.detail(),w-12),x+6,y+17,p.muted(),false);
+        var d=current(editor);int x=x(mc,editor),y=y(mc),w=width(mc,editor);
+        com.moneybooster.BoosterHudOverlay.drawGlassCard(g,x,y,w,height(),com.moneybooster.BoosterHudOverlay.HUD_GLASS_CARD,com.moneybooster.BoosterHudOverlay.HUD_CARD_BORDER);
+        g.text(mc.font,mc.font.plainSubstrByWidth(d.title(),w-12),x+6,y+5,d.warning()?0xFFFF7089:0xFFF4F5F7,true);
+        g.text(mc.font,mc.font.plainSubstrByWidth(d.detail(),w-12),x+6,y+17,0xFFADB4BF,true);
     }
     private VoiceMusicHud(){}
 }

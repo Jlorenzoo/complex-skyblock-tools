@@ -2,7 +2,6 @@ package com.skyblocktoolkit;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 /** Restrained shared colors and small native-pixel corner radii. */
 public final class ToolkitTheme {
     public static ToolkitPalette palette(){
@@ -29,10 +28,8 @@ public final class ToolkitTheme {
         g.text(font,font.substrByWidth(Component.literal(text),(int)(width/MENU_HELP_SCALE)).getString(),0,0,palette().muted(),false);
         g.pose().popMatrix();
     }
-    private static final Identifier CRYSTAL_DARK=Identifier.fromNamespaceAndPath("skyblocktoolkit","textures/gui/crystal-dark.png");
-    private static final Identifier CRYSTAL_LIGHT=Identifier.fromNamespaceAndPath("skyblocktoolkit","textures/gui/crystal-light.png");
     private ToolkitTheme(){}
-    /** Static, native-pixel geometry echoes the artwork without loading a background image. */
+    /** Static, native-pixel line primitive for icons and borders. */
     public static void line(GuiGraphicsExtractor g,int x,int y,int endX,int endY,int color){
         int dx=Math.abs(endX-x),dy=-Math.abs(endY-y),sx=x<endX?1:-1,sy=y<endY?1:-1,error=dx+dy;
         while(true){
@@ -45,48 +42,59 @@ public final class ToolkitTheme {
     }
     public static void brandFrame(GuiGraphicsExtractor g,int x,int y,int w,int h,boolean compact){
         var p=palette();
-        // Broken crimson rails and clipped facets mirror the shield's angular framing.
-        g.fill(x+12,y,x+Math.min(w-12,108),y+2,p.brand());
-        line(g,x+w-42,y,x+w-20,y+12,p.motif());
-        line(g,x+w-20,y+12,x+w-8,y+4,p.motif());
-        g.fill(x+w-48,y+h-1,x+w-12,y+h,p.brand());
-        if(compact)return;
-        // Carbon weave belongs only to the navigation rail, away from setting text.
-        for(int row=78;row<h-34;row+=10)
-            line(g,x+2,y+row,x+128,y+Math.min(h-30,row+36),p.carbon());
-        if(h>=370){
-            int cy=y+h-108;
-            line(g,x+12,cy+27,x+54,cy+5,p.motif());
-            line(g,x+54,cy+5,x+118,cy+51,p.motif());
-            line(g,x+118,cy+51,x+37,cy+69,p.motif());
-            crystal(g,x+38,cy+7,29,57);
-            crystal(g,x+82,cy+29,19,34);
-            crystal(g,x+14,cy+51,12,22);
-            g.fill(x+46,cy+76,x+82,cy+77,p.motif());
-            g.fill(x+61,cy+75,x+67,cy+78,p.brand());
-        }
-        g.fill(x+132,y+12,x+133,y+h-12,p.border());
-    }
-    /** A single textured quad keeps the facets stable in the GUI batching tree. */
-    public static void crystal(GuiGraphicsExtractor g,int x,int y,int w,int h){
-        g.blit(palette().lightMode()?CRYSTAL_LIGHT:CRYSTAL_DARK,x,y,x+w,y+h,0f,1f,0f,1f);
+        int railW=Math.max(0,Math.min(w-16,compact?84:112));
+        if(railW>0)g.fill(x+8,y,x+8+railW,y+2,p.brand());
+        if(!compact)g.fill(x+132,y+1,x+133,y+h-1,p.border());
     }
     public static void brandHeader(GuiGraphicsExtractor g,int x,int y,int w,boolean compact){
+        if(compact)g.fill(x+1,y+35,x+w-1,y+36,palette().border());
+    }
+    public static void shadow(GuiGraphicsExtractor g,int x,int y,int w,int h,int radius){
+        rounded(g,x-2,y+3,w+4,h+2,radius+1,palette().shadow());
+    }
+    public static void itemBadge(GuiGraphicsExtractor g,int x,int y,int size){
+        itemBadge(g,x,y,size,false);
+    }
+    public static void itemBadge(GuiGraphicsExtractor g,int x,int y,int size,boolean highlighted){
         var p=palette();
-        int left=compact?x+1:x+133,height=compact?35:61;
-        // Keep the header on the neutral canvas; artwork provides the crimson accent.
-        line(g,x+w-170,y+height-1,x+w-124,y+5,p.motif());
-        line(g,x+w-124,y+5,x+w-82,y+height-1,p.motif());
-        crystal(g,x+w-146,y+5,compact?19:28,compact?26:45);
-        crystal(g,x+w-112,y+15,compact?10:16,compact?17:29);
-        g.fill(left,y+height,x+w-6,y+height+1,p.border());
+        fillRound(g,x,y,size,size,4,p.sidebar());
+        outlineRound(g,x,y,size,size,4,highlighted?p.accentTrack():p.border());
+    }
+    public static void fillRound(GuiGraphicsExtractor g,int x,int y,int w,int h,int radius,int color){
+        rounded(g,x,y,w,h,radius,color);
+    }
+    public static void outlineRound(GuiGraphicsExtractor g,int x,int y,int w,int h,int radius,int color){
+        if(w<=0||h<=0)return;
+        int r=Math.clamp(radius,0,Math.min(w,h)/2);
+        if(r<=0){g.outline(x,y,w,h,color);return;}
+        int topInset=roundInset(r,0);
+        g.fill(x+topInset,y,x+w-topInset,y+1,color);
+        if(h>1)g.fill(x+topInset,y+h-1,x+w-topInset,y+h,color);
+        if(h>2*r)g.fill(x,y+r,x+1,y+h-r,color);
+        if(w>1&&h>2*r)g.fill(x+w-1,y+r,x+w,y+h-r,color);
+        for(int row=1;row<r;row++){
+            int cur=roundInset(r,row),prev=roundInset(r,row-1),next=row+1<r?roundInset(r,row+1):0;
+            int span=Math.max(1,Math.max(prev,next)-cur);
+            int topY=y+row,botY=y+h-1-row;
+            g.fill(x+cur,topY,x+cur+span,topY+1,color);
+            g.fill(x+w-cur-span,topY,x+w-cur,topY+1,color);
+            if(botY>topY){
+                g.fill(x+cur,botY,x+cur+span,botY+1,color);
+                g.fill(x+w-cur-span,botY,x+w-cur,botY+1,color);
+            }
+        }
+    }
+    private static int roundInset(int r,int row){
+        double distance=r-row-.5;
+        return (int)Math.ceil(r-Math.sqrt(r*r-distance*distance));
     }
     public static void rounded(GuiGraphicsExtractor g,int x,int y,int w,int h,int radius,int color){
+        if(w<=0||h<=0)return;
         int r=Math.clamp(radius,0,Math.min(w,h)/2);
         if(r<=0){g.fill(x,y,x+w,y+h,color);return;}
         g.fill(x,y+r,x+w,y+h-r,color);
         for(int row=0;row<r;row++){
-            double distance=r-row-.5;int inset=(int)Math.ceil(r-Math.sqrt(r*r-distance*distance));
+            int inset=roundInset(r,row);
             g.fill(x+inset,y+row,x+w-inset,y+row+1,color);
             g.fill(x+inset,y+h-row-1,x+w-inset,y+h-row,color);
         }
