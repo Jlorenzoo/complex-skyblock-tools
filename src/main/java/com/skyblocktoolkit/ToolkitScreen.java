@@ -629,26 +629,34 @@ public final class ToolkitScreen extends Screen {
         top+=23;
         if(total.fish()>0){
             var players=total.playerShops(config,haulMarket);
-            double boosted=CurrentHaul.boostedSell(value);
-            double cost=CurrentHaul.boosterCost(config);
-            double net=CurrentHaul.boosterNet(value,players,config);
-            addHaulAmount(top,"335% /sell",CompactMoney.display(boosted)+" IGM",ItemStack.EMPTY,true,0);
+            var sale=CurrentHaul.estimateSell(value,players,config);
+            addHaulAmount(top,sale.percent()+"% /sell",CompactMoney.display(sale.gross())+" IGM",ItemStack.EMPTY,true,0);
             top+=19;
             addHaulAmount(top,players.partial()?"Player shops (partial)":"Player shops (best rate)",
                     players.unpricedFish()==total.fish()?"Price missing":CompactMoney.display(players.igm())+" IGM",ItemStack.EMPTY,true,0);
             top+=19;
             addHaulAmount(top,"Offer (nearest GC)",players.gcOffer(config.prices),ItemStack.EMPTY,true,0);
             top+=19;
-            label("Sell booster: "+CompactMoney.display(cost)+" IGM (15 GC) · 335% minus booster minus player shops: "
-                    +(net>=0?"+":"")+CompactMoney.display(net)+" IGM",top);
-            top+=12;
-            String comparison = "Booster comparison is partial.";
-            if(!value.partial()&&!players.partial()){
-                comparison=net>=0?"Booster beats player shops — buy the 200% sell booster for this haul."
-                        :"Player shops beat boosted /sell — skip the booster for this haul.";
+            String cost=config.haulSellBonusEnabled(CurrentHaul.SellBonus.BOOSTER)
+                    ?CompactMoney.display(sale.boosterCost())+" IGM · "+CurrentHaul.SELL_BOOSTER_GC+" GC":"0 GC";
+            addHaulAmount(top,"Sell booster cost",cost,ItemStack.EMPTY,true,0);
+            top+=19;
+            double delta=sale.deltaToPlayers();
+            String comparison=value.partial()||players.partial()?"Price incomplete"
+                    :(delta>0?"+":"")+CompactMoney.display(delta)+" IGM";
+            addHaulAmount(top,"Net /sell vs player shops",comparison,ItemStack.EMPTY,true,0);
+            top+=19;
+        }
+        boolean showBonuses=details("Sell bonuses",top);
+        top+=26;
+        if(showBonuses){
+            for(var bonus:CurrentHaul.SellBonus.values()){
+                toggle(bonus.label,top,()->config.haulSellBonusEnabled(bonus),()->{
+                    config.setHaulSellBonus(bonus,!config.haulSellBonusEnabled(bonus));
+                    refreshHaul();
+                });
+                top+=22;
             }
-            label(comparison,top);
-            top+=14;
         }
         int entries=haul.entries().size();
         label(entries+" saved "+(entries==1?"scan":"scans")+" · /sell prices",top);
@@ -714,7 +722,11 @@ public final class ToolkitScreen extends Screen {
     }
 
     private void refreshHaul(){
+        String focused=getFocused() instanceof AbstractWidget w?w.getMessage().getString():null;
         clearBody();buildBody();
+        if(focused!=null)for(var row:controls)if(row.widget().visible&&row.widget().getMessage().getString().equals(focused)){
+            setFocused(row.widget());break;
+        }
     }
 
     private void seasonals(){

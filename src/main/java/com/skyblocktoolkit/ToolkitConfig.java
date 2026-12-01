@@ -3,6 +3,8 @@ import com.google.gson.*;
 import net.fabricmc.loader.api.FabricLoader;
 import java.nio.file.*;
 import java.util.EnumMap;
+import java.util.EnumSet;
+import com.skyblocktoolkit.CurrentHaul.SellBonus;
 import com.skyblocktoolkit.ToolkitAudio.Cue;
 import com.skyblocktoolkit.ToolkitAudio.Sample;
 public final class ToolkitConfig {
@@ -34,6 +36,7 @@ public final class ToolkitConfig {
     FishSaleSource fishSaleSource=FishSaleSource.PLAYER_WARP;
     private final EnumMap<PriceSettings.Item,Double> shopFishPrices=new EnumMap<>(PriceSettings.Item.class);
     public final PriceSettings prices = new PriceSettings();
+    private final EnumSet<SellBonus> haulSellBonuses = EnumSet.of(SellBonus.BOOSTER, SellBonus.MISSION, SellBonus.PHARAOH);
     public int cropHarvestHudX=12,cropHarvestHudY=90;
     public boolean fishEarningsHud=com.moneybooster.ModConfig.getInstance().isAverageEnabled(),rateTestHud=true;
     public boolean clearHarvest=true;
@@ -115,6 +118,12 @@ public final class ToolkitConfig {
                     setShopFishPrice(fish,readPrice(shop,fish.name()));
                 }
             }
+            if(j.get("haulSellBonuses") instanceof JsonObject bonuses){
+                for(var bonus:SellBonus.values()){
+                    if(bonuses.get(bonus.name()) instanceof JsonPrimitive enabled&&enabled.isBoolean())
+                        setHaulSellBonus(bonus,enabled.getAsBoolean());
+                }
+            }
             if(j.has("cropHarvestHud"))cropHarvestHud=j.get("cropHarvestHud").getAsBoolean();
             if(j.has("cropHarvestHudX"))cropHarvestHudX=Math.clamp(j.get("cropHarvestHudX").getAsInt(),0,10000);
             if(j.has("cropHarvestHudY"))cropHarvestHudY=Math.clamp(j.get("cropHarvestHudY").getAsInt(),0,10000);
@@ -190,6 +199,11 @@ public final class ToolkitConfig {
         if(amount==0)shopFishPrices.remove(fish);
         else shopFishPrices.put(fish,amount);
     }
+    boolean haulSellBonusEnabled(SellBonus bonus){return haulSellBonuses.contains(bonus);}
+    void setHaulSellBonus(SellBonus bonus,boolean enabled){
+        if(enabled)haulSellBonuses.add(bonus);
+        else haulSellBonuses.remove(bonus);
+    }
     public double fishIgm(PriceSettings.Item item,double savedPrice){
         if(fishSaleSource==FishSaleSource.SERVER_SHOP)return shopFishPrice(item);
         return playerFishIgm(item,savedPrice);
@@ -260,6 +274,9 @@ public final class ToolkitConfig {
             shopFishPrices.forEach((fish,amount)->shop.addProperty(fish.name(),amount));
             j.add("shopFishPrices",shop);
             j.add("priceSettings",prices.toJson());
+            var bonuses=new JsonObject();
+            for(var bonus:SellBonus.values())bonuses.addProperty(bonus.name(),haulSellBonusEnabled(bonus));
+            j.add("haulSellBonuses",bonuses);
             j.addProperty("cropHarvestHudX",cropHarvestHudX);
             j.addProperty("cropHarvestHudY",cropHarvestHudY);
             j.addProperty("fishEarningsHud",fishEarningsHud);j.addProperty("rateTestHud",rateTestHud);

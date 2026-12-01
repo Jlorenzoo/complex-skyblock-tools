@@ -157,17 +157,35 @@ final class CurrentHaul {
         }
     }
 
-    /** 100% base + 200% money + 20% pharaoh + 15% island mission = 335% of normal value. */
-    static final double BOOSTED_TOTAL = 3.35;
-    /** Sell booster cost in GC; converted with the configured 1 GC in IGM rate. */
-    static final double SELL_BOOSTER_GC = 15;
+    enum SellBonus {
+        BOOSTER("booster", 200),
+        MISSION("mission", 15),
+        PHARAOH("pharaoh", 5),
+        POND("pond (PvP event)", 10),
+        OUTPOST("outpost (PvP event)", 10);
 
-    static double boostedSell(Value sell) { return sell.igm() * BOOSTED_TOTAL; }
-    static double boosterCost(ToolkitConfig config) { return SELL_BOOSTER_GC * config.prices.cashPerGc(); }
-    /** Net gain of boosted /sell over player shops after paying for the booster. */
-    static double boosterNet(Value sell, Value players, ToolkitConfig config) {
-        return boostedSell(sell) - boosterCost(config) - players.igm();
+        final String label;
+        final int percent;
+
+        SellBonus(String name, int percent) {
+            this.label = "+" + percent + "% " + name;
+            this.percent = percent;
+        }
     }
+
+    static final int SELL_BOOSTER_GC = 15;
+
+    static SellEstimate estimateSell(Value sell, Value players, ToolkitConfig config) {
+        int percent = 100;
+        for (var bonus : SellBonus.values()) {
+            if (config.haulSellBonusEnabled(bonus)) percent += bonus.percent;
+        }
+        double gross = sell.igm() * (percent / 100.0);
+        double cost = config.haulSellBonusEnabled(SellBonus.BOOSTER) ? SELL_BOOSTER_GC * config.prices.cashPerGc() : 0;
+        return new SellEstimate(percent, gross, cost, gross - cost - players.igm());
+    }
+
+    record SellEstimate(int percent, double gross, double boosterCost, double deltaToPlayers) {}
 
     record FishLine(Fish fish, String label, long count, double unitPrice, int color) {
         double igm() { return count * unitPrice; }

@@ -29,6 +29,7 @@ import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.item.component.ItemContainerContents;
 import com.moneybooster.*;
+import com.skyblocktoolkit.CurrentHaul.SellBonus;
 import java.nio.file.*;
 import org.lwjgl.glfw.GLFW;
 
@@ -46,11 +47,11 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
 
     private void haulPreview(Minecraft mc, int step) throws Exception {
         var haul = CurrentHaul.get();
-        int sample = step / 9;
+        int sample = step / 12;
         boolean compact = sample >= 2;
         String suffix = (sample % 2 == 0 ? "dark" : "light") + (compact ? "-compact" : "");
         var key = new KeyEvent(GLFW.GLFW_KEY_GRAVE_ACCENT, 0, 0);
-        switch (step % 9) {
+        switch (step % 12) {
             case 0 -> {
                 haul.reset();
                 var config = ToolkitConfig.get();
@@ -58,6 +59,9 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 config.liveFishPrices = false;
                 config.fishSaleSource = ToolkitConfig.FishSaleSource.PLAYER_WARP;
                 config.prices.setCashPerGc(80_000_000);
+                for (var bonus : SellBonus.values()) {
+                    config.setHaulSellBonus(bonus, bonus == SellBonus.BOOSTER || bonus == SellBonus.MISSION || bonus == SellBonus.PHARAOH);
+                }
                 config.codPrice = config.salmonPrice = config.pufferPrice = config.tropicalPrice = 9000;
                 config.setShopFishPrice(PriceSettings.Item.COD, 1000);
                 config.setShopFishPrice(PriceSettings.Item.SALMON, 2000);
@@ -142,11 +146,11 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         "Partial player-shop values do not produce a whole-haul offer");
                 config.liveFishPrices = false;
                 config.fishSaleSource = ToolkitConfig.FishSaleSource.PLAYER_WARP;
-                check(Math.abs(CurrentHaul.boostedSell(value) - 3_975_780) < 0.001
-                        && CurrentHaul.BOOSTED_TOTAL == 3.35,
-                        "335% total is 100 plus 200 money plus 20 pharaoh plus 15 island");
-                check(CurrentHaul.boosterNet(value, playerShops, ToolkitConfig.get()) < 0,
-                        "The 15 GC booster does not pay for itself on a small haul");
+                var sale = CurrentHaul.estimateSell(value, playerShops, config);
+                check(sale.percent() == 320 && Math.abs(sale.gross() - 3_797_760) < 0.001,
+                        "The default 320% adds 200 booster, 15 mission and 5 pharaoh to the base");
+                check(sale.boosterCost() == 1_200_000_000 && sale.deltaToPlayers() < 0,
+                        "The paid booster costs 15 GC at the configured IGM rate");
                 var reopened = new CurrentHaul(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("complexify-haul.json"));
                 check(reopened.entries().equals(haul.entries()), "Saved scans survive reopening the local store");
                 if (sample == 0) {
@@ -220,10 +224,53 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             }
             case 7 -> {
                 capture(mc, "haul-cooked-cod-" + suffix);
+                revealHaulControl(mc, "Sell bonuses");
+                clickWidget(mc, "Sell bonuses");
+                revealHaulControl(mc, "Sell bonuses");
+            }
+            case 8 -> {
+                capture(mc, "haul-sell-bonuses-" + suffix);
+                assertControls(mc);
+                var config = ToolkitConfig.get();
+                var contents = haul.totals();
+                var base = contents.value(config);
+                var players = contents.playerShops(config, FishMarketPrices.INSTANCE.state());
+                var bonuses = new SellBonus[]{SellBonus.POND, SellBonus.OUTPOST, SellBonus.BOOSTER, SellBonus.MISSION, SellBonus.PHARAOH};
+                int[] percents = {330, 340, 140, 125, 120};
+                for (int i = 0; i < bonuses.length; i++) {
+                    var bonus = bonuses[i];
+                    boolean enabled = config.haulSellBonusEnabled(bonus);
+                    revealHaulControl(mc, bonus.label);
+                    clickWidget(mc, bonus.label);
+                    check(config.haulSellBonusEnabled(bonus) != enabled, "Click toggles " + bonus.label);
+                    var sale = CurrentHaul.estimateSell(base, players, config);
+                    check(sale.percent() == percents[i], "The selected bonuses immediately change the /sell percentage");
+                    check(Math.abs(sale.gross() - base.igm() * percents[i] / 100) < 0.001, "The percentage changes the estimated payout");
+                    double cost = i < 2 ? 1_200_000_000 : 0;
+                    check(sale.boosterCost() == cost && Math.abs(sale.deltaToPlayers() - (sale.gross() - cost - players.igm())) < 0.001,
+                            "The comparison only charges for the paid booster");
+                }
+                var constructor = ToolkitConfig.class.getDeclaredConstructor();
+                constructor.setAccessible(true);
+                var reloaded = constructor.newInstance();
+                for (var bonus : bonuses) {
+                    check(config.haulSellBonusEnabled(bonus) == reloaded.haulSellBonusEnabled(bonus), "Saved toggle for " + bonus.label);
+                }
+                revealHaulControl(mc, SellBonus.POND.label);
+            }
+            case 9 -> {
+                capture(mc, "haul-pvp-bonuses-" + suffix);
+                revealHaulControl(mc, "Sell bonuses");
+                clickWidget(mc, "Sell bonuses");
+                scrollHaul(mc, 100);
+                if (compact) scrollHaul(mc, -1);
+            }
+            case 10 -> {
+                capture(mc, "haul-pvp-total-" + suffix);
                 mc.setScreenAndShow(new ToolkitScreen(null, ToolkitScreen.PRICES_PAGE));
                 scrollHaul(mc, -8);
             }
-            case 8 -> capture(mc, "haul-player-prices-" + suffix);
+            case 11 -> capture(mc, "haul-player-prices-" + suffix);
             default -> throw new AssertionError(step);
         }
     }
@@ -241,7 +288,17 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         throw new AssertionError("Reset haul action not found");
     }
 
-    private static void scrollHaul(Minecraft mc, int steps) {
+    private static void revealHaulControl(Minecraft mc, String name) {
+        var screen = mc.gui.screen();
+        var control = screen.children().stream().filter(c -> c instanceof Button b && matchesSetting(b, name))
+                .map(c -> (Button) c).findFirst().orElseThrow();
+        var layout = ToolkitLayout.hub(screen.width, screen.height);
+        int targetY = layout.bodyY() + 30;
+        scrollHaul(mc, (targetY - control.getY()) / 26.0);
+        check(control.visible, "Scroll exposes " + name);
+    }
+
+    private static void scrollHaul(Minecraft mc, double steps) {
         var screen = mc.gui.screen();
         var layout = ToolkitLayout.hub(screen.width, screen.height);
         screen.mouseScrolled(layout.bodyX() + 12, layout.footerY() - 4, 0, steps);
@@ -972,9 +1029,9 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 if(ticks%Integer.getInteger("toolkit.menuTickInterval",20)!=0)return;
                 if(Boolean.getBoolean("toolkit.haulPreviewOnly")) {
                     mc.setWindowActive(true);
-                    if(stage < 36) haulPreview(mc, stage++);
+                    if(stage < 48) haulPreview(mc, stage++);
                     else if(Files.exists(output.resolve("screenshots/haul-player-prices-light-compact.png"))) {
-                        Files.writeString(output.resolve("PASS.txt"), "PASS: 20 full shulkers, Artisan grade multipliers, distinct raw and cooked /sell prices, shared best player-shop rates, rounded GC offers, legacy scans, per-fish icons, update, totals, removal, confirmation and four layouts\n");
+                        Files.writeString(output.resolve("PASS.txt"), "PASS: 20 full shulkers, Artisan grade multipliers, distinct raw and cooked /sell prices, shared best player-shop rates, rounded GC offers, selectable sell bonuses and persistence, legacy scans, per-fish icons, update, totals, removal, confirmation and four layouts\n");
                         System.exit(0);
                     }
                     return;
