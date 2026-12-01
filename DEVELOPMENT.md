@@ -288,8 +288,8 @@ writes the existing address and resource pack settings. A custom address already
 in the config stays active until the player selects a destination in the menu.
 Startup waits for the title screen; existing connections and vanilla Quick Play
 take priority. Auto-joining the Complex Hub or Skyblock can accept the pack through Minecraft's normal
-server pack flow. Only the exact early Complex redirect timeout allows one
-reconnect; later failures and manual joins do not trigger retries. The isolated
+server pack flow. Auto-join makes one connection and leaves it open so Complex
+can finish the Skyblock transfer even if it reports a redirect timeout. The isolated
 runtime smoke intercepts the vanilla connection to check the address and pack
 policy without network access.
 

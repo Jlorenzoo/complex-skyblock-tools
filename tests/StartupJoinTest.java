@@ -15,30 +15,15 @@ public final class StartupJoinTest {
         check(manual.poll(false,false,true)==null,"Existing/manual/quick-play connection wins");
         for(int i=0;i<40;i++)check(manual.poll(false,true,false)==null,"No retry after disconnect or failed manual connection");
         var hub=new StartupJoin("  HUB.MC-COMPLEX.COM:25565  ");
-        check(hub.isComplexServer()&&!hub.isComplexSkyblock(),"Hub accepts packs without Skyblock redirect retries");
-        for(int i=0;i<20;i++)hub.poll(false,true,false);
-        hub.onSystemMessage(StartupJoin.REDIRECT_TIMEOUT);
-        check(!hub.takeRedirectRetry(true),"Hub never retries a Skyblock redirect");
+        check(hub.isComplexServer(),"Hub can accept the Complex resource pack");
         check(!startup.isComplexServer(),"Custom startup servers keep their normal pack policy");
         var complex=new StartupJoin("Skyblock.MC-Complex.com:25565");
-        for(int i=0;i<20;i++)complex.poll(false,true,false);
-        complex.onSystemMessage("Redirect timed out");
-        check(!complex.takeRedirectRetry(true),"Unrelated messages cannot trigger a retry");
-        complex.onSystemMessage(StartupJoin.REDIRECT_TIMEOUT);
-        check(complex.takeRedirectRetry(true),"Retry the initial Complex proxy timeout");
-        for(int i=0;i<19;i++)check(complex.poll(false,true,false)==null,"Retry waits for stable title");
-        check(complex.poll(false,true,false)!=null,"Retry connects to Complex");
-        complex.onSystemMessage(StartupJoin.REDIRECT_TIMEOUT);
-        check(!complex.takeRedirectRetry(true),"Never retry twice");
-        var expired=new StartupJoin(StartupJoin.COMPLEX_SKYBLOCK);
-        for(int i=0;i<420;i++)expired.poll(false,true,false);
-        expired.onSystemMessage(StartupJoin.REDIRECT_TIMEOUT);
-        check(!expired.takeRedirectRetry(true),"Ignore errors outside the initial startup window");
-        var cancelled=new StartupJoin(StartupJoin.COMPLEX_SKYBLOCK);
-        for(int i=0;i<20;i++)cancelled.poll(false,true,false);
-        cancelled.onSystemMessage(StartupJoin.REDIRECT_TIMEOUT);
-        check(!cancelled.takeRedirectRetry(false)&&!cancelled.takeRedirectRetry(true),"Never replace a different world or interrupt an open screen");
-        System.out.println("PASS: startup join is optional, waits for title/loading, respects existing connections and bounds Complex redirect retries");
+        check(complex.isComplexServer(),"Skyblock can accept the Complex resource pack");
+        for(int i=0;i<19;i++)check(complex.poll(false,true,false)==null,"Skyblock waits for stable title");
+        check("Skyblock.MC-Complex.com:25565".equals(complex.poll(false,true,false)),"Join the selected Skyblock address once");
+        for(int i=0;i<200;i++)check(complex.poll(false,false,true)==null,"Leave the active Skyblock connection alone");
+        for(int i=0;i<40;i++)check(complex.poll(false,true,false)==null,"Returning to title never repeats auto-join");
+        System.out.println("PASS: startup join is optional, waits for title/loading, and connects once");
     }
     static void check(boolean ok,String label){if(!ok)throw new AssertionError(label);}
 }
