@@ -21,7 +21,7 @@ final class ArtisanFish {
         }
 
         int color(ToolkitPalette palette) {
-            boolean light = palette == ToolkitPalette.LIGHT;
+            boolean light = palette.lightMode();
             return switch (grade.toLowerCase(Locale.ROOT)) {
                 case "crude" -> light ? 0xFF596171 : 0xFFAAAAAA;
                 case "common" -> palette.text();

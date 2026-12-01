@@ -28,7 +28,9 @@ def fetch(url, path, sha1=None):
 def main():
     parser = argparse.ArgumentParser(description="Render and exercise the 1.21.11 menus in an isolated Linux client")
     parser.add_argument('--profile', type=Path, help='Copy the configured pack into the disposable offline client')
-    parser.add_argument('--haul', action='store_true', help='Exercise Current Haul and capture its four layouts')
+    preview = parser.add_mutually_exclusive_group()
+    preview.add_argument('--haul', action='store_true', help='Exercise Current Haul and capture its four layouts')
+    preview.add_argument('--appearance', action='store_true', help='Exercise live menu and HUD appearance reloads')
     parser.add_argument('--output', type=Path, default=ROOT / 'artifacts/menu-preview-linux', help='Separate output directory for screenshots and runtime evidence')
     cli = parser.parse_args()
     PRISM = Path.home() / ".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher"
@@ -104,9 +106,11 @@ def main():
         values['startupServerPacks'] = True
         config.parent.mkdir(parents=True, exist_ok=True)
         config.write_text(json.dumps(values), encoding='utf-8')
+        (config.parent / 'complexify-appearance.json').unlink(missing_ok=True)
         (game / "options.txt").write_text("onboardAccessibility:false\nshowMusicToast:false\nmaxFps:30\nrenderDistance:2\npauseOnLostFocus:false\n")
         args = ["-Xmx1G", "-Dtoolkit.preview=" + str(output), "-Dfabric.log.disableAnsi=true",
                 "-Dtoolkit.haulPreviewOnly=" + str(cli.haul).lower(),
+                "-Dtoolkit.appearancePreviewOnly=" + str(cli.appearance).lower(),
                 "-Dtoolkit.menuTickInterval=7",
                 "-Dtoolkit.testStartupConnect=true",
                 "-cp", os.pathsep.join(map(str, [*libraries, client])), profile["mainClass"],

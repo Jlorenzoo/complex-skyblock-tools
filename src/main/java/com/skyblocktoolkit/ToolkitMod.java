@@ -49,6 +49,8 @@ public final class ToolkitMod implements ClientModInitializer {
 
     @Override public void onInitializeClient(){
         ToolkitConfig.get();
+        var appearanceFile=net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve(ToolkitAppearance.FILE_NAME);
+        ToolkitAppearance.reload(appearanceFile);
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(mc->ItemStatsTracker.shutdown());
         StartupConnection.init();
         ClearHarvest.init();
@@ -108,6 +110,7 @@ public final class ToolkitMod implements ClientModInitializer {
                 if(ToolkitConfig.get().voiceMusicHud&&net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("voicechat")&&mc.player!=null&&mc.gui.screen()==null&&!mc.gui.hud.isHidden()&&!BlackoutManager.isActive())VoiceMusicHud.render(g,mc,false);
             });
         ClientTickEvents.END_CLIENT_TICK.register(mc->{
+            ToolkitAppearance.tick(appearanceFile);
             optimizeOptions(mc);
             VoiceMusicHud.tick();
             TreasureChestTracker.tick(mc);

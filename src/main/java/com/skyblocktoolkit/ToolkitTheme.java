@@ -5,7 +5,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 /** Restrained shared colors and small native-pixel corner radii. */
 public final class ToolkitTheme {
-    public static ToolkitPalette palette(){return ToolkitPalette.of(ToolkitConfig.get().lightMode);}
+    public static ToolkitPalette palette(){
+        var menu=ToolkitAppearance.menu();
+        return ToolkitConfig.get().lightMode?menu.light():menu.dark();
+    }
     public static final int MONEY_TIMER=0xFF67C982,MONEY_TRACK=0xFF10291B,MONEY_HIGHLIGHT=0xFF8DDEA3,MONEY_SHADOW=0xFF398953;
     public static final int XP_TIMER=0xFF9D9AEB,XP_TRACK=0xFF201D35,XP_HIGHLIGHT=0xFFBBB8FA,XP_SHADOW=0xFF6C68A8;
     // Gameplay notifications stay neutral and translucent in either menu theme.
@@ -51,20 +54,22 @@ public final class ToolkitTheme {
         // Carbon weave belongs only to the navigation rail, away from setting text.
         for(int row=78;row<h-34;row+=10)
             line(g,x+2,y+row,x+128,y+Math.min(h-30,row+36),p.carbon());
-        int cy=y+h-108;
-        line(g,x+12,cy+27,x+54,cy+5,p.motif());
-        line(g,x+54,cy+5,x+118,cy+51,p.motif());
-        line(g,x+118,cy+51,x+37,cy+69,p.motif());
-        crystal(g,x+38,cy+7,29,57);
-        crystal(g,x+82,cy+29,19,34);
-        crystal(g,x+14,cy+51,12,22);
-        g.fill(x+46,cy+76,x+82,cy+77,p.motif());
-        g.fill(x+61,cy+75,x+67,cy+78,p.brand());
+        if(h>=370){
+            int cy=y+h-108;
+            line(g,x+12,cy+27,x+54,cy+5,p.motif());
+            line(g,x+54,cy+5,x+118,cy+51,p.motif());
+            line(g,x+118,cy+51,x+37,cy+69,p.motif());
+            crystal(g,x+38,cy+7,29,57);
+            crystal(g,x+82,cy+29,19,34);
+            crystal(g,x+14,cy+51,12,22);
+            g.fill(x+46,cy+76,x+82,cy+77,p.motif());
+            g.fill(x+61,cy+75,x+67,cy+78,p.brand());
+        }
         g.fill(x+132,y+12,x+133,y+h-12,p.border());
     }
     /** A single textured quad keeps the facets stable in the GUI batching tree. */
     public static void crystal(GuiGraphicsExtractor g,int x,int y,int w,int h){
-        g.blit(palette()==ToolkitPalette.LIGHT?CRYSTAL_LIGHT:CRYSTAL_DARK,x,y,x+w,y+h,0f,1f,0f,1f);
+        g.blit(palette().lightMode()?CRYSTAL_LIGHT:CRYSTAL_DARK,x,y,x+w,y+h,0f,1f,0f,1f);
     }
     public static void brandHeader(GuiGraphicsExtractor g,int x,int y,int w,boolean compact){
         var p=palette();

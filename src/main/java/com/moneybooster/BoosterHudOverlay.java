@@ -15,6 +15,7 @@ import com.skyblocktoolkit.CompactMoney;
 import com.skyblocktoolkit.PriceSettings.Item;
 import com.skyblocktoolkit.ToolkitMod;
 import com.skyblocktoolkit.ToolkitConfig;
+import com.skyblocktoolkit.ToolkitAppearance;
 import com.skyblocktoolkit.ToolkitTheme;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
@@ -22,10 +23,7 @@ import net.minecraft.resources.Identifier;
 import com.skyblocktoolkit.mixin.BossHealthOverlayAccessor;
 
 public class BoosterHudOverlay implements HudElement {
-    public static final int BAR_WIDTH = 104;
-    public static final int BAR_HEIGHT = 5;
-    public static final float TEXT_SCALE = 0.75f;
-    public static final int TIMER_SPACING = 24;
+    private static final float RATE_TEST_TEXT_SCALE = 0.75f;
 
     public static int getBossBarCount(Minecraft mc) {
         if (mc.gui != null && mc.gui.hud != null) {
@@ -37,10 +35,11 @@ public class BoosterHudOverlay implements HudElement {
 
     public static int getBarX(int screenWidth) {
         ModConfig config = ModConfig.getInstance();
+        int width = ToolkitAppearance.hud().timerWidth();
         if (config.getPosition() == ModConfig.Position.TOP_LEFT) {
-            return Math.max(2, Math.min(screenWidth - BAR_WIDTH - 2, 10 + config.getOffsetX()));
+            return Math.max(2, Math.min(screenWidth - width - 2, 10 + config.getOffsetX()));
         } else {
-            return Math.max(2, Math.min(screenWidth - BAR_WIDTH - 2, (screenWidth - BAR_WIDTH) / 2 + config.getOffsetX()));
+            return Math.max(2, Math.min(screenWidth - width - 2, (screenWidth - width) / 2 + config.getOffsetX()));
         }
     }
 
@@ -63,7 +62,10 @@ public class BoosterHudOverlay implements HudElement {
     }
 
     private static int clampY(Minecraft mc, int y, int rows) {
-        return Math.max(14, Math.min(mc.getWindow().getGuiScaledHeight() - 24 - Math.max(0, rows - 1) * TIMER_SPACING, y));
+        var appearance = ToolkitAppearance.hud();
+        int bottom = mc.getWindow().getGuiScaledHeight() - 19 - appearance.timerHeight()
+                - Math.max(0, rows - 1) * appearance.timerSpacing();
+        return Math.max(14, Math.min(bottom, y));
     }
 
     public static void renderBar(GuiGraphicsExtractor extractor, Minecraft mc, int barX, int barY, String label, float progress, boolean isLowTime, boolean flash) {
@@ -71,51 +73,55 @@ public class BoosterHudOverlay implements HudElement {
     }
     public static void renderTimerBar(GuiGraphicsExtractor extractor, Minecraft mc, int barX, int barY, String label, float progress, BoosterTimers.Type type, boolean reminder) {
         Font font = mc.font;
+        var appearance = ToolkitAppearance.hud();
+        int width = appearance.timerWidth(), height = appearance.timerHeight();
+        float scale = appearance.timerTextScale();
         boolean money = type == BoosterTimers.Type.MONEY;
         int color = money ? ToolkitTheme.MONEY_TIMER : ToolkitTheme.XP_TIMER;
-        float scaledTextWidth = font.width(label) * TEXT_SCALE;
-        float textX = barX + (BAR_WIDTH - scaledTextWidth) / 2.0f;
-        float textY = barY - 8.0f;
+        float scaledTextWidth = font.width(label) * scale;
+        float textX = Math.max(0, Math.min(extractor.guiWidth() - scaledTextWidth,
+                barX + (width - scaledTextWidth) / 2.0f));
+        float textY = barY - Math.max(8, (int)Math.ceil(9 * scale));
 
         // 1. Text with MC font
         extractor.pose().pushMatrix();
         extractor.pose().translate(textX, textY);
-        extractor.pose().scale(TEXT_SCALE, TEXT_SCALE);
+        extractor.pose().scale(scale, scale);
         extractor.text(font, label, 0, 0, color, true);
         extractor.pose().popMatrix();
 
-        // 2. Boss-bar styled progress bar (5px high)
+        // 2. Boss-bar styled progress bar
         // Outer dark border (1px black outline)
-        extractor.fill(barX - 1, barY - 1, barX + BAR_WIDTH + 1, barY + BAR_HEIGHT + 1, 0xFF000000);
+        extractor.fill(barX - 1, barY - 1, barX + width + 1, barY + height + 1, 0xFF000000);
 
         // Empty track (deep dark green background)
         int emptyTrackColor = money ? ToolkitTheme.MONEY_TRACK : ToolkitTheme.XP_TRACK;
-        extractor.fill(barX, barY, barX + BAR_WIDTH, barY + BAR_HEIGHT, emptyTrackColor);
+        extractor.fill(barX, barY, barX + width, barY + height, emptyTrackColor);
 
         // Filled portion
-        int fillWidth = Math.max(0, Math.min(BAR_WIDTH, (int) (BAR_WIDTH * progress)));
+        int fillWidth = Math.clamp((int)(width * progress), 0, width);
         if (fillWidth > 0) {
             int mainColor = color;
             int highlightColor = money ? ToolkitTheme.MONEY_HIGHLIGHT : ToolkitTheme.XP_HIGHLIGHT;
             int shadowColor = money ? ToolkitTheme.MONEY_SHADOW : ToolkitTheme.XP_SHADOW;
 
             // Core fill
-            extractor.fill(barX, barY, barX + fillWidth, barY + BAR_HEIGHT, mainColor);
+            extractor.fill(barX, barY, barX + fillWidth, barY + height, mainColor);
             // Top highlight line
             extractor.fill(barX, barY, barX + fillWidth, barY + 1, highlightColor);
             // Bottom shadow line
-            extractor.fill(barX, barY + BAR_HEIGHT - 1, barX + fillWidth, barY + BAR_HEIGHT, shadowColor);
+            extractor.fill(barX, barY + height - 1, barX + fillWidth, barY + height, shadowColor);
         }
 
         // Segment notches (dividers at 1/4, 2/4, 3/4)
         for (int i = 1; i <= 3; i++) {
-            int notchX = barX + (BAR_WIDTH * i) / 4;
-            extractor.fill(notchX, barY, notchX + 1, barY + BAR_HEIGHT, 0x80000000);
+            int notchX = barX + (width * i) / 4;
+            extractor.fill(notchX, barY, notchX + 1, barY + height, 0x80000000);
         }
         if (reminder) {
             // A slow, low-opacity outline; no sound, full-screen flash or chat spam.
             int alpha = 28 + (int)(16 * (1 + Math.sin(System.currentTimeMillis() / 500.0)));
-            extractor.outline(barX - 2, barY - 2, BAR_WIDTH + 4, BAR_HEIGHT + 4, (alpha << 24) | (color & 0xFFFFFF));
+            extractor.outline(barX - 2, barY - 2, width + 4, height + 4, (alpha << 24) | (color & 0xFFFFFF));
         }
     }
 
@@ -143,10 +149,10 @@ public class BoosterHudOverlay implements HudElement {
         }
 
         Font font = mc.font;
-        float scaledTextW = font.width(label) * TEXT_SCALE;
+        float scaledTextW = font.width(label) * RATE_TEST_TEXT_SCALE;
         int pillW = (int) scaledTextW + 8;
         int pillH = 10;
-        int pillX = anchorX + (BAR_WIDTH - pillW) / 2;
+        int pillX = anchorX + (ToolkitAppearance.hud().timerWidth() - pillW) / 2;
 
         // Subtle dark translucent pill background
         extractor.fill(pillX, y, pillX + pillW, y + pillH, 0x90000000);
@@ -155,7 +161,7 @@ public class BoosterHudOverlay implements HudElement {
         // Scaled text inside pill
         extractor.pose().pushMatrix();
         extractor.pose().translate(pillX + 4, y + 1.5f);
-        extractor.pose().scale(TEXT_SCALE, TEXT_SCALE);
+        extractor.pose().scale(RATE_TEST_TEXT_SCALE, RATE_TEST_TEXT_SCALE);
         extractor.text(font, label, 0, 0, 0xFFFFFFFF, true);
         extractor.pose().popMatrix();
     }
@@ -215,7 +221,7 @@ public class BoosterHudOverlay implements HudElement {
             String label = CropHarvestTracker.averageLabel();
             int x = cropHarvestX(mc, label);
             int y = cropHarvestY(mc);
-            g.text(mc.font, label, x, y, 0xFFFFFFFF, true);
+            g.text(mc.font, label, x, y, ToolkitAppearance.hud().readoutColorOr(0xFFFFFFFF), true);
             if (expanded) harvestBounds = new ScreenRectangle(x, y, mc.font.width(label) + 1, 10);
         }
         if (showEarnings) renderAverage(g, mc, expanded, harvestBounds);
@@ -239,7 +245,7 @@ public class BoosterHudOverlay implements HudElement {
 
     private static void renderAverage(GuiGraphicsExtractor g, Minecraft mc, String label, int x, int y,
                                       boolean cropRegistered, boolean keyVisible) {
-        g.text(mc.font, label, x, y, 0xFFFFFFFF, true);
+        g.text(mc.font, label, x, y, ToolkitAppearance.hud().readoutColorOr(0xFFFFFFFF), true);
         var config = ToolkitConfig.get();
         int iconX = x + mc.font.width(label) + 2;
         if (!cropRegistered) {
@@ -368,6 +374,8 @@ public class BoosterHudOverlay implements HudElement {
     @Override
     public void extractRenderState(GuiGraphicsExtractor extractor, DeltaTracker deltaTracker) {
         var toolkit=com.skyblocktoolkit.ToolkitConfig.get();
+        var appearance = ToolkitAppearance.hud();
+        int readoutColor = appearance.readoutColorOr(0xFFFFFFFF);
         long now = System.currentTimeMillis();
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) return;
@@ -387,7 +395,7 @@ public class BoosterHudOverlay implements HudElement {
             return;
         }
         if (boneActive) com.skyblocktoolkit.BoneLeggingsTracker.render(extractor, mc);
-        if (toolkit.xpEarningsHud && XpTracker.shouldShowHud()) { String label=XpTracker.averageLabel();extractor.text(mc.font,label,xpX(mc,label),xpY(mc),0xFFFFFFFF,true); }
+        if (toolkit.xpEarningsHud && XpTracker.shouldShowHud()) { String label=XpTracker.averageLabel();extractor.text(mc.font,label,xpX(mc,label),xpY(mc),readoutColor,true); }
 
         boolean holdingRod = mc.player.getMainHandItem().is(Items.FISHING_ROD)
                 || mc.player.getOffhandItem().is(Items.FISHING_ROD);
@@ -399,7 +407,7 @@ public class BoosterHudOverlay implements HudElement {
         renderCropHud(extractor, mc, showCropEarnings, showCropEarnings && ToolkitMod.earningsDetailsHeld(mc));
         if(earnings == EarningsActivity.Tracker.FISHING && fishActive){
             String label=oni?fishing.oniLabel(now):com.skyblocktoolkit.ToolkitMod.fishingLabel();
-            if(!label.isEmpty())extractor.text(mc.font,label,fishX(mc,label),fishY(mc),0xFFFFFFFF,true);
+            if(!label.isEmpty())extractor.text(mc.font,label,fishX(mc,label),fishY(mc),readoutColor,true);
         }
         int barX = getBarX(extractor.guiWidth());
         int barY = getBarY(mc, timerRows.size());
@@ -409,14 +417,15 @@ public class BoosterHudOverlay implements HudElement {
             var type = timerRows.get(row);
             var clock = BoosterManager.timers.clock(type);
             boolean reminder = BoosterManager.timers.reminding(type, now, toolkit.boosterReminder);
-            String label = type.label + " +" + BoosterManager.timers.percentage(type) + "%: §f"
+            String name = type == BoosterTimers.Type.MONEY ? appearance.moneyLabel() : appearance.xpLabel();
+            String label = name + " +" + BoosterManager.timers.percentage(type) + "%: §f"
                 + BoosterTimers.formatTime(clock.remaining(now), clock.hasTimer(now)) + (reminder ? " §7· ending" : "");
-            renderTimerBar(extractor, mc, barX, barY + row * TIMER_SPACING, label, clock.progress(now), type, reminder);
+            renderTimerBar(extractor, mc, barX, barY + row * appearance.timerSpacing(), label, clock.progress(now), type, reminder);
         }
 
         // 2. Render Rate Test countdown indicator if running, preparing, or recently finished
         if (rateActive) {
-            int rateY = timerRows.isEmpty() ? barY : barY + (timerRows.size() - 1) * TIMER_SPACING + BAR_HEIGHT + 4;
+            int rateY = timerRows.isEmpty() ? barY : barY + (timerRows.size() - 1) * appearance.timerSpacing() + appearance.timerHeight() + 4;
             renderRateTestHud(extractor, mc, barX, rateY);
 
             // Center-screen 3-2-1 Countdown Banner during prep

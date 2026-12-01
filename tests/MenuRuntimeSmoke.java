@@ -39,6 +39,8 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
     Path output=Path.of(System.getProperty("toolkit.preview"));
     String statsFixtureId, statsFarmFixtureId;
     boolean statsLibraryHovered;
+    private Screen openAppearanceScreen;
+    private long invalidAppearanceWritten;
     private static final String ITEM_NAME = "✥ Void Hoe ✥";
     private static final String FIRST_LORE = "✦ Greedy Greens XVI";
     private static final String LAST_LORE = "❖ Ascended by JLORENZOO \uE123";
@@ -1027,11 +1029,138 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
     }
 
     private static Path outputPath() { return Path.of(System.getProperty("toolkit.preview")); }
+
+    private void appearancePreview(Minecraft mc) throws Exception {
+        var path = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve(ToolkitAppearance.FILE_NAME);
+        switch (stage) {
+            case 0 -> {
+                ToolkitConfig.get().lightMode = false;
+                mc.getWindow().setWindowed(1280, 800);
+                mc.options.guiScale().set(2);
+                mc.resizeGui();
+                openAppearanceScreen = new ToolkitScreen(null, 1);
+                mc.setScreenAndShow(openAppearanceScreen);
+                pressTopic(mc, "Coconut alerts");
+                openAppearanceScreen.setFocused(searchField(mc));
+                search(mc, "minimum boost");
+            }
+            case 1 -> {
+                capture(mc, "appearance-before");
+                Files.writeString(path, """
+                        {"menu":{"width":550,"height":354,"rightInset":24,"radius":10,
+                          "title":"COMPLEXIFY LAB","compactTitle":"Complexify Preview","editHudLabel":"HUD Preview",
+                          "dark":{"panel":"#232930","accent":"#FF83A0"},
+                          "light":{"panel":"#EFF3F9","accent":"#8B1939"}}}
+                        """);
+            }
+            case 2 -> {
+                var button = openAppearanceScreen.children().stream().filter(c ->
+                        c instanceof Button b && b.getMessage().getString().equals("HUD Preview"))
+                        .map(c -> (Button)c).findFirst().orElse(null);
+                if (button == null) return;
+                check(mc.gui.screen() == openAppearanceScreen, "Menu reload uses the same open screen");
+                check(searchField(mc).getValue().equals("minimum boost") && openAppearanceScreen.getFocused() == searchField(mc),
+                        "Menu reload preserves the query and search focus");
+                var layout = ToolkitLayout.hub(openAppearanceScreen.width, openAppearanceScreen.height);
+                check(!layout.compact() && layout.width() == 550 && layout.height() == 354
+                        && button.getX() == layout.x() + 12 && button.getY() == layout.footerY(), "Menu widgets use the reloaded geometry");
+                check(ToolkitTheme.palette().panel() == 0xFF232930, "Dark palette reloads");
+                assertControls(mc);
+                capture(mc, "appearance-dark-full");
+                switchTheme(mc);
+            }
+            case 3 -> {
+                check(ToolkitTheme.palette().panel() == 0xFFEFF3F9 && ToolkitTheme.palette().lightMode(), "Light palette reloads");
+                assertControls(mc);
+                capture(mc, "appearance-light-full");
+                mc.getWindow().setWindowed(1000, 800);
+                mc.options.guiScale().set(3);
+                mc.resizeGui();
+                switchTheme(mc);
+            }
+            case 4 -> {
+                check(ToolkitLayout.hub(openAppearanceScreen.width, openAppearanceScreen.height).compact(), "Reloadable menu keeps compact navigation");
+                check(searchField(mc).getValue().equals("minimum boost"), "Query survives changing layouts");
+                assertControls(mc);
+                capture(mc, "appearance-dark-compact");
+                switchTheme(mc);
+            }
+            case 5 -> {
+                assertControls(mc);
+                capture(mc, "appearance-light-compact");
+                var cfg = ToolkitConfig.get();
+                var booster = ModConfig.getInstance();
+                booster.setPosition(ModConfig.Position.TOP_LEFT);
+                booster.setOffset(2, 8);
+                booster.setAveragePosition(12, 86);
+                cfg.fishHudX = 12; cfg.fishHudY = 109;
+                cfg.xpHudX = 12; cfg.xpHudY = 132;
+                cfg.cropHarvestHudX = 12; cfg.cropHarvestHudY = 155;
+                cfg.voiceHudX = 12; cfg.voiceHudY = 182;
+                cfg.boneLeggingsHudX = 196; cfg.boneLeggingsHudY = 18;
+                cfg.treasureHudX = 180; cfg.treasureHudY = 88;
+                press(mc, "HUD Preview");
+                Files.writeString(path, """
+                        {"hud":{"timerWidth":146,"timerHeight":8,"timerSpacing":34,"timerTextScale":0.92,
+                          "moneyLabel":"Cash","xpLabel":"Experience","readoutColor":"#FFE0B6",
+                          "editorHint":"Drag to move · Esc to return"}}
+                        """);
+            }
+            case 6 -> {
+                var hud = ToolkitAppearance.hud();
+                if (hud.timerWidth() != 146) return;
+                check(mc.gui.screen() == openAppearanceScreen && hud.xpLabel().equals("Experience"), "HUD updates inside the open editor");
+                capture(mc, "appearance-hud-compact");
+                var cfg = ToolkitConfig.get();
+                boolean xpWasVisible = cfg.xpBoosterHud;
+                int bx = BoosterHudOverlay.getBarX(openAppearanceScreen.width);
+                int by = BoosterHudOverlay.getBarY(mc);
+                int eyeX = bx + hud.timerWidth() + 15 <= openAppearanceScreen.width
+                        ? bx + hud.timerWidth() + 5 : Math.max(1, bx - 14);
+                var click = new MouseButtonEvent(eyeX+5, by+hud.timerSpacing()-5, new MouseButtonInfo(0,0));
+                openAppearanceScreen.mouseClicked(click, false);
+                openAppearanceScreen.mouseReleased(click);
+                check(cfg.xpBoosterHud != xpWasVisible, "HUD eye input follows the reloaded dimensions");
+                Files.writeString(path, "{\"hud\":{\"timerWidth\":100,");
+                invalidAppearanceWritten = System.nanoTime();
+            }
+            case 7 -> {
+                if (System.nanoTime() - invalidAppearanceWritten < 1_300_000_000L) return;
+                check(ToolkitAppearance.hud().timerWidth() == 146, "Malformed JSON retains the last valid appearance");
+                Files.writeString(path, "{\"hud\":{\"timerWidth\":128}}");
+            }
+            case 8 -> {
+                if (ToolkitAppearance.hud().timerWidth() != 128) return;
+                check(ToolkitAppearance.hud().moneyLabel().equals("Money"), "Removing keys restores those defaults");
+                Files.delete(path);
+            }
+            case 9 -> {
+                if (ToolkitAppearance.hud().timerWidth() != 104) return;
+                check(ToolkitAppearance.menu().dark().equals(ToolkitPalette.DARK), "Deleting the file restores default appearance");
+                openAppearanceScreen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE, 0, 0));
+                check(mc.gui.screen() == openAppearanceScreen, "HUD editor returns to the same menu");
+                check(openAppearanceScreen.children().stream().anyMatch(c -> c instanceof Button b
+                        && b.getMessage().getString().equals("< All Boosters / Coconut alerts")),
+                        "The selected topic survives the reload and HUD preview");
+                check(Files.exists(output.resolve("screenshots/appearance-hud-compact.png")), "HUD preview was captured");
+                Files.writeString(output.resolve("PASS.txt"), "PASS: live menu copy, geometry and palette in both themes and layouts, search state, HUD visuals and input, malformed file recovery and defaults on deletion\n");
+                System.exit(0);
+            }
+            default -> throw new AssertionError("Unexpected appearance preview stage");
+        }
+        stage++;
+    }
+
     @Override public void onInitializeClient(){
         ClientTickEvents.END_CLIENT_TICK.register(mc->{
             try{
                 if(mc.gui.overlay()!=null||++ticks<100)return;
                 if(ticks%Integer.getInteger("toolkit.menuTickInterval",20)!=0)return;
+                if(Boolean.getBoolean("toolkit.appearancePreviewOnly")) {
+                    mc.setWindowActive(true);
+                    appearancePreview(mc);
+                    return;
+                }
                 if(Boolean.getBoolean("toolkit.haulPreviewOnly")) {
                     mc.setWindowActive(true);
                     if(stage < 56) haulPreview(mc, stage++);
@@ -1160,11 +1289,12 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     check(screen.children().isEmpty(),"HUD canvas has no toolbar widgets");
                     var cfg=ToolkitConfig.get();boolean old=cfg.boosterHud;
                     int bx=BoosterHudOverlay.getBarX(screen.width),by=BoosterHudOverlay.getBarY(mc);
-                    int ex=bx+BoosterHudOverlay.BAR_WIDTH+15<=screen.width?bx+BoosterHudOverlay.BAR_WIDTH+5:Math.max(1,bx-14);
+                    var hud=ToolkitAppearance.hud();
+                    int ex=bx+hud.timerWidth()+15<=screen.width?bx+hud.timerWidth()+5:Math.max(1,bx-14);
                     screen.mouseClicked(new MouseButtonEvent(ex+5,by-5,new MouseButtonInfo(0,0)),false);
                     check(cfg.boosterHud!=old,"HUD timer eye toggles visibility");
                     boolean xpWasVisible=cfg.xpBoosterHud;
-                    screen.mouseClicked(new MouseButtonEvent(ex+5,by+BoosterHudOverlay.TIMER_SPACING-5,new MouseButtonInfo(0,0)),false);
+                    screen.mouseClicked(new MouseButtonEvent(ex+5,by+hud.timerSpacing()-5,new MouseButtonInfo(0,0)),false);
                     check(cfg.xpBoosterHud!=xpWasVisible&&cfg.boosterHud!=old,"XP HUD eye toggles independently");
                     screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE,0,0));
                     check(mc.gui.screen()==screen&&!screen.children().isEmpty(),"HUD Escape returns to modules");

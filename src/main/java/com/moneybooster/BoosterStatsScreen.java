@@ -1,5 +1,7 @@
 package com.moneybooster;
 
+import com.skyblocktoolkit.ToolkitAppearance;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -138,9 +140,10 @@ public class BoosterStatsScreen extends Screen {
         if(maxScroll>0){int track=footerY-8-(cardY+58),thumb=Math.max(12,track*track/(track+maxScroll));int top=cardY+58+scroll*(track-thumb)/maxScroll;g.fill(x+w-5,top,x+w-3,top+thumb,com.skyblocktoolkit.ToolkitTheme.palette().muted());}
         Minecraft mc = Minecraft.getInstance();
         int bx = BoosterHudOverlay.getBarX(this.width), by = BoosterHudOverlay.getBarY(mc);
+        var hud = ToolkitAppearance.hud();
         // Keep the draggable preview out of the menu's controls.
-        if (by + 17 < y || by - 12 > y + cardH || bx + BoosterHudOverlay.BAR_WIDTH < x || bx > x + w) {
-            g.outline(bx - 3, by - 11, BoosterHudOverlay.BAR_WIDTH + 6, BoosterHudOverlay.BAR_HEIGHT + 14, 0xFF455A4F);
+        if (by + hud.timerHeight() + 12 < y || by - 12 > y + cardH || bx + hud.timerWidth() < x || bx > x + w) {
+            g.outline(bx - 3, by - 11, hud.timerWidth() + 6, hud.timerHeight() + 14, 0xFF455A4F);
             BoosterHudOverlay.renderBar(g, mc, bx, by, "§a+39% Booster: §f0m 42s", 0.65f, false, false);
         }
         super.extractRenderState(g, mouseX, mouseY, partialTick);
@@ -156,8 +159,9 @@ public class BoosterStatsScreen extends Screen {
     }
 
     private boolean isMouseOverBar(double mouseX, double mouseY, int barX, int barY) {
-        return mouseX >= barX - 5 && mouseX <= barX + BoosterHudOverlay.BAR_WIDTH + 5
-                && mouseY >= barY - 12 && mouseY <= barY + BoosterHudOverlay.BAR_HEIGHT + 12;
+        var hud = ToolkitAppearance.hud();
+        return mouseX >= barX - 5 && mouseX <= barX + hud.timerWidth() + 5
+                && mouseY >= barY - 12 && mouseY <= barY + hud.timerHeight() + 12;
     }
 
     @Override

@@ -163,6 +163,61 @@ checks after one minute. It notifies in chat after entering a world. `/toolkit u
 refreshes a previously up-to-date result; available updates still require clicking
 to download and a restart to activate.
 
+### Live menu and HUD appearance
+
+Edit `config/complexify-appearance.json` in the active Minecraft instance to
+preview visual changes in the running client. Complexify checks the file about
+once per second. It refreshes the open menu in place and applies HUD changes to
+both the HUD editor and gameplay. An active settings field, dropdown or key
+capture can finish before the menu rebuilds. Java and mixin changes still
+activate on the next client launch.
+
+The file is optional and its values are local to the instance. Include only
+the values you want to override. Removing a key restores its default. Invalid
+edits retain the last valid appearance and report the error in the Minecraft log.
+
+```json
+{
+  "menu": {
+    "width": 550,
+    "height": 354,
+    "rightInset": 24,
+    "radius": 10,
+    "title": "COMPLEXIFY LAB",
+    "compactTitle": "Complexify Preview",
+    "editHudLabel": "HUD Preview",
+    "dark": { "panel": "#232930", "accent": "#FF83A0" },
+    "light": { "panel": "#EFF3F9", "accent": "#8B1939" }
+  },
+  "hud": {
+    "timerWidth": 146,
+    "timerHeight": 8,
+    "timerSpacing": 34,
+    "timerTextScale": 0.92,
+    "moneyLabel": "Cash",
+    "xpLabel": "Experience",
+    "readoutColor": "#FFE0B6"
+  }
+}
+```
+
+Menu widths of 500–720 and heights of 320–480 are maximums in GUI pixels.
+The menu still adapts to smaller windows. `rightInset` accepts 16–28 and
+`radius` accepts 0–12. Wording overrides also include `searchPlaceholder`,
+`compactSearchPlaceholder` and `closeLabel`. The two palette objects accept the
+18 color fields in [ToolkitPalette.java](src/main/java/com/skyblocktoolkit/ToolkitPalette.java)
+using `#RRGGBB` or `#AARRGGBB`.
+
+The HUD accepts timer widths of 80–160, heights of 3–10, row spacing of 24–40
+and text scale of 0.6–1. Taller timers reserve the spacing they need. The
+optional `editorHint` changes the layout editor's footer. The `readoutColor`
+applies to the crop, harvest, fishing and XP readouts. Money and XP booster
+timers retain their own colors.
+
+Run `python3 tests/run_menu_linux.py --appearance --profile PATH` after building
+the remapped menu smoke jar to check live edits and capture both themes and
+layouts on a private display.
+
 The additional Java 25 / 26.2 build is explicit: `python build.py --minecraft 26.2`.
 It downloads public dependencies into ignored `.local/fabric-26.2`, verifies their
 upstream checksums, compiles the shared sources and runs the Java regressions.
