@@ -47,11 +47,11 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
 
     private void haulPreview(Minecraft mc, int step) throws Exception {
         var haul = CurrentHaul.get();
-        int sample = step / 12;
+        int sample = step / 13;
         boolean compact = sample >= 2;
         String suffix = (sample % 2 == 0 ? "dark" : "light") + (compact ? "-compact" : "");
         var key = new KeyEvent(GLFW.GLFW_KEY_GRAVE_ACCENT, 0, 0);
-        switch (step % 12) {
+        switch (step % 13) {
             case 0 -> {
                 haul.reset();
                 var config = ToolkitConfig.get();
@@ -173,10 +173,13 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             case 3 -> {
                 assertControls(mc);
                 capture(mc, "haul-summary-" + suffix);
-                if (compact) scrollHaul(mc, -6);
+                revealHaulControl(mc, "Fish breakdown");
+                clickWidget(mc, "Fish breakdown");
+                revealHaulControl(mc, "Fish breakdown");
             }
             case 4 -> {
-                capture(mc, "haul-total-" + suffix);
+                capture(mc, "haul-fish-breakdown-" + suffix);
+                clickWidget(mc, "Fish breakdown");
                 scrollHaul(mc, -100);
             }
             case 5 -> {
@@ -220,7 +223,6 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         "Save a full shulker of cooked cod");
                 mc.setScreenAndShow(new ToolkitScreen(null, 2));
                 pressTopic(mc, "Current Haul");
-                if (compact) scrollHaul(mc, -2);
             }
             case 7 -> {
                 capture(mc, "haul-cooked-cod-" + suffix);
@@ -263,14 +265,17 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 revealHaulControl(mc, "Sell bonuses");
                 clickWidget(mc, "Sell bonuses");
                 scrollHaul(mc, 100);
-                if (compact) scrollHaul(mc, -1);
             }
             case 10 -> {
                 capture(mc, "haul-pvp-total-" + suffix);
+                if (compact) scrollHaul(mc, -63.01 / 26);
+            }
+            case 11 -> {
+                capture(mc, "haul-comparison-" + suffix);
                 mc.setScreenAndShow(new ToolkitScreen(null, ToolkitScreen.PRICES_PAGE));
                 scrollHaul(mc, -8);
             }
-            case 11 -> capture(mc, "haul-player-prices-" + suffix);
+            case 12 -> capture(mc, "haul-player-prices-" + suffix);
             default -> throw new AssertionError(step);
         }
     }
@@ -1029,9 +1034,9 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 if(ticks%Integer.getInteger("toolkit.menuTickInterval",20)!=0)return;
                 if(Boolean.getBoolean("toolkit.haulPreviewOnly")) {
                     mc.setWindowActive(true);
-                    if(stage < 48) haulPreview(mc, stage++);
+                    if(stage < 52) haulPreview(mc, stage++);
                     else if(Files.exists(output.resolve("screenshots/haul-player-prices-light-compact.png"))) {
-                        Files.writeString(output.resolve("PASS.txt"), "PASS: 20 full shulkers, Artisan grade multipliers, distinct raw and cooked /sell prices, shared best player-shop rates, rounded GC offers, selectable sell bonuses and persistence, legacy scans, per-fish icons, update, totals, removal, confirmation and four layouts\n");
+                        Files.writeString(output.resolve("PASS.txt"), "PASS: 20 full shulkers, Artisan grade multipliers, distinct raw and cooked /sell prices, shared best player-shop rates, combined IGM and rounded GC totals, separate sell comparison, expandable fish breakdown, selectable sell bonuses and persistence, legacy scans, per-fish icons, update, totals, removal, confirmation and four layouts\n");
                         System.exit(0);
                     }
                     return;
