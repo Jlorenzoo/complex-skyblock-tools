@@ -41,7 +41,7 @@ public final class ToolkitScreen extends Screen {
     private ItemStatsLocation statsArea;
     private final Set<String> expandedDetails=new HashSet<>();
     private int topicOffset;
-    private Button topicBack;
+    private Button topicBack, haulResetButton;
     private final Map<Integer,String> selectedTopics=new HashMap<>();
     private record SearchTopic(int page,String category,String section){}
     private SearchTopic searchTopic;
@@ -90,8 +90,20 @@ public final class ToolkitScreen extends Screen {
         }
     }
     private void topicBack(){
-        topicBack=addRenderableWidget(ToolkitButton.breadcrumb(PAGES[page],selectedTopics.get(page),b->backToTopics(),layout.bodyX(),layout.bodyY(),layout.bodyWidth()));
-        layout=new ToolkitLayout(layout.x(),layout.y(),layout.width(),layout.height(),layout.bodyX(),layout.bodyY()+28,layout.bodyWidth(),layout.footerY(),layout.compact());
+        String topic=selectedTopics.get(page);
+        boolean haulTopic=page==2&&"Current Haul".equals(topic);
+        boolean canReset=haulTopic&&!CurrentHaul.get().entries().isEmpty();
+        int breadcrumbWidth=layout.bodyWidth()-(canReset?32:0);
+        topicBack=addRenderableWidget(ToolkitButton.breadcrumb(PAGES[page],topic,b->backToTopics(),layout.bodyX(),layout.bodyY(),breadcrumbWidth));
+        if(canReset){
+            haulResetButton=addRenderableWidget(ToolkitButton.iconAction("Reset haul",new ItemStack(Items.BARRIER),b->{
+                confirmingHaulReset=true;
+                scroll=0;
+                refreshHaul();
+            },layout.bodyX()+layout.bodyWidth()-26,layout.bodyY(),26));
+            haulResetButton.setTooltip(Tooltip.create(Component.literal("Reset haul")));
+        }
+        layout=new ToolkitLayout(layout.x(),layout.y(),layout.width(),layout.height(),layout.bodyX(),layout.bodyY()+(haulTopic&&layout.compact()?22:28),layout.bodyWidth(),layout.footerY(),layout.compact());
     }
     private boolean details(String title,int top){
         if(searchTopic!=null)return true;
@@ -118,10 +130,12 @@ public final class ToolkitScreen extends Screen {
     private final List<Control> controls=new ArrayList<>();
     private final List<Label> labels=new ArrayList<>();
     private final List<HaulAmount> haulAmounts=new ArrayList<>();
+    private final List<HaulScanCard> haulScanCards=new ArrayList<>();
     private FishMarketPrices.State haulMarket;
-    private static final int HAUL_ROW_HEIGHT=16, HAUL_ROW_STEP=14;
+    private static final int HAUL_ROW_HEIGHT=16, HAUL_ROW_STEP=13;
     private static final int HAUL_SUMMARY_HEIGHT=ToolkitLayout.settingY(2*HAUL_ROW_STEP)+HAUL_ROW_HEIGHT;
-    private record HaulAmount(int top, String title, String amount, ItemStack icon, boolean summary, int titleColor, int amountColor){}
+    private record HaulAmount(int top, String title, String amount, ItemStack icon, boolean summary, int titleColor, int amountColor, int offset, int width, int height){}
+    private record HaulScanCard(int top,int height,boolean rescanning){}
     private record Control(AbstractWidget widget,int top,int rowHeight){
         Control {top=ToolkitLayout.settingY(top);}
     }
@@ -165,7 +179,7 @@ public final class ToolkitScreen extends Screen {
             openingPrices=false;
             if(ToolkitConfig.get().liveFishPrices)FishMarketPrices.INSTANCE.refresh(true);
         }
-        layout=ToolkitLayout.hub(width,height);topicBack=null;controls.clear();statsItemTooltips.clear();labels.clear();haulAmounts.clear();settingFields.clear();contentHeight=0;
+        layout=ToolkitLayout.hub(width,height);topicBack=null;haulResetButton=null;controls.clear();statsItemTooltips.clear();labels.clear();haulAmounts.clear();haulScanCards.clear();settingFields.clear();contentHeight=0;
         if(page==5){initLayout();return;}
         int x=layout.x(),y=layout.y(),w=layout.width();
         addThemeButton(x,y,w);
@@ -233,11 +247,12 @@ public final class ToolkitScreen extends Screen {
     }
     private void clearBody(){
         if(topicBack!=null){removeWidget(topicBack);topicBack=null;}
+        if(haulResetButton!=null){removeWidget(haulResetButton);haulResetButton=null;}
         for(var control:controls){
             if(getFocused()==control.widget())setFocused(null);
             removeWidget(control.widget());
         }
-        controls.clear();statsItemTooltips.clear();labels.clear();haulAmounts.clear();settingFields.clear();contentHeight=0;
+        controls.clear();statsItemTooltips.clear();labels.clear();haulAmounts.clear();haulScanCards.clear();settingFields.clear();contentHeight=0;
     }
     private void buildBody(){
         layout=ToolkitLayout.hub(width,height);
@@ -618,6 +633,12 @@ public final class ToolkitScreen extends Screen {
         var value=total.value(config);
         var colors=ToolkitTheme.palette();
         int top=16;
+        if(confirmingHaulReset){
+            label("Reset all saved scans?",top);
+            pair(()->"Confirm reset",()->{haul.reset();confirmingHaulReset=false;scroll=0;refreshHaul();},
+                    ()->"Cancel",()->{confirmingHaulReset=false;refreshHaul();},top+12);
+            top+=39;
+        }
         if(total.fish()>0){
             var players=total.playerShops(config,haulMarket);
             var sale=CurrentHaul.estimateSell(value,players,config);
@@ -630,7 +651,7 @@ public final class ToolkitScreen extends Screen {
             if(!players.partial())shopTotal+=" · "+players.gcOffer(config.prices);
             addHaulAmount(top,players.partial()?"Player shops · partial":"Best player-shop rates",shopTotal,true,colors.accent());
 
-            top+=22;
+            top=haulFishRows(total.breakdown(config),top+15,colors);
             label("Sell comparison",top);
             top+=12;
             String cost=config.haulSellBonusEnabled(CurrentHaul.SellBonus.BOOSTER)
@@ -657,74 +678,100 @@ public final class ToolkitScreen extends Screen {
                 top+=22;
             }
         }
-        if(total.fish()>0){
-            boolean showFish=details("Fish breakdown",top);
-            top+=26;
-            if(showFish){
-                for(var row:total.breakdown(config)){
-                    String amount=row.unitPrice()==0?"Value missing":CompactMoney.display(row.igm())+" IGM";
-                    String name=String.format(Locale.ROOT,"%,d %s",row.count(),row.label());
-                    addHaulAmount(top,name,amount,new ItemStack(row.fish().icon),false,
-                            row.color()==0?colors.text():row.color(),colors.text());
-                    top+=HAUL_ROW_STEP;
-                }
-                top+=6;
-            }
+        button("Edit prices",top,()->go(PRICES_PAGE));
+        top+=29;
+        var entries=haul.entries();
+        if(!entries.isEmpty()){
+            label("Saved scans · "+entries.size(),top);
+            top+=14;
         }
-        int entries=haul.entries().size();
-        label(entries+" saved "+(entries==1?"scan":"scans")+" · /sell prices",top);
-        top+=12;
         if(value.unpricedFish()>0){label(value.unpricedFish()+" fish missing /sell values",top);top+=12;}
         if(value.unknownBoxes()>0){
             long boxes=value.unknownBoxes();
             label(boxes+" shulker"+(boxes==1?"":"s")+" without data",top);
             top+=12;
         }
-        top+=6;
         if(!haul.error().isEmpty()){
             label(haul::error,top,colors.error(),1);
             top+=14;
         }
-        if(haul.pendingId()!=0){
-            label("Open the chest and hold the details key to update #"+haul.pendingId()+".",top);
-            button("Cancel update",top+14,()->{haul.armUpdate(0);refreshHaul();});
-            top+=40;
-        }else{
-            var key=ToolkitMod.earningsDetailsKey;
+        var key=ToolkitMod.earningsDetailsKey;
+        if(haul.pendingId()==0){
             label(key.isUnbound()?"Set the earnings details key in Keyboard shortcuts."
                     :"Hold "+key.getTranslatedKeyMessage().getString()+" in an open chest to add it.",top);
-            top+=17;
+            top+=16;
         }
-        if(confirmingHaulReset){
-            pair(()->"Confirm reset",()->{haul.reset();confirmingHaulReset=false;scroll=0;refreshHaul();},
-                    ()->"Cancel",()->{confirmingHaulReset=false;refreshHaul();},top);
-        }else if(entries>0){
-            pair(()->"Edit prices",()->go(PRICES_PAGE),()->"Reset haul",()->{confirmingHaulReset=true;refreshHaul();},top);
-        }else pricesLink(top);
-        top+=30;
-        for(var entry:haul.entries().reversed()){
-            label(entry::name,top,colors.text(),1);
-            label(()->entry.time()+" · "+entry.contents().fish()+" fish · "
-                    +entry.contents().value(config).display(),top+11,colors.muted(),1);
-            pair(()->haul.pendingId()==entry.id()?"Update selected":"Update",()->{haul.armUpdate(entry.id());scroll=0;refreshHaul();},
-                    ()->"Remove",()->{haul.remove(entry.id());refreshHaul();},top+23);
-            top+=53;
+        for(var entry:entries.reversed())top=haulScanCard(haul,entry,config,colors,top);
+    }
+
+    private int haulFishRows(List<CurrentHaul.FishLine> rows,int top,ToolkitPalette colors){
+        int halfWidth=(layout.bodyWidth()-10)/2;
+        boolean twoColumns=rows.size()>1&&rows.stream().allMatch(row->
+                ToolkitTheme.textWidth(font,haulFishName(row))+ToolkitTheme.textWidth(font,haulFishAmount(row))+38<=halfWidth);
+        int columns=twoColumns?2:1, cellWidth=twoColumns?halfWidth:layout.bodyWidth();
+        for(int i=0;i<rows.size();i++){
+            var row=rows.get(i);
+            haulAmounts.add(new HaulAmount(ToolkitLayout.settingY(top-topicOffset+(i/columns)*11),
+                    haulFishName(row),haulFishAmount(row),new ItemStack(row.fish().icon),false,
+                    row.color()==0?colors.text():row.color(),colors.muted(),i%columns*(cellWidth+10),cellWidth,13));
         }
+        return top+((rows.size()+columns-1)/columns)*11+10;
+    }
+
+    private static String haulFishName(CurrentHaul.FishLine row){
+        return String.format(Locale.ROOT,"%,d %s",row.count(),row.label());
+    }
+
+    private static String haulFishAmount(CurrentHaul.FishLine row){
+        return row.unitPrice()==0?"Value missing":CompactMoney.display(row.igm())+" IGM";
+    }
+
+    private int haulScanCard(CurrentHaul haul,CurrentHaul.Entry entry,ToolkitConfig config,ToolkitPalette colors,int top){
+        boolean rescanning=haul.pendingId()==entry.id();
+        int rescanHeight=72;
+        int height=rescanning?rescanHeight:49;
+        int relativeTop=top-topicOffset;
+        haulScanCards.add(new HaulScanCard(ToolkitLayout.settingY(relativeTop),ToolkitLayout.settingY(height),rescanning));
+        contentHeight=Math.max(contentHeight,relativeTop+height);
+        labels.add(new Label(entry::name,relativeTop+5,colors.text(),1,8));
+        var value=entry.contents().value(config);
+        String metadata=String.format(Locale.ROOT,"%,d fish · %s IGM%s · %s",entry.contents().fish(),
+                CompactMoney.display(value.igm()),value.partial()?" (partial)":"",entry.time());
+        labels.add(new Label(()->metadata,relativeTop+15,colors.muted(),1,8));
+
+        String rescan=rescanning?"Cancel rescan":"Rescan";
+        int actions=relativeTop+27;
+        int actionWidth=Math.min(84,(layout.bodyWidth()-23)/2);
+        var rescanButton=addAction(()->rescan,actions,8,actionWidth,()->{
+            haul.armUpdate(rescanning?0:entry.id());
+            if(!rescanning){
+                int cardBottom=ToolkitLayout.settingY(relativeTop+rescanHeight);
+                scroll=layout.compact()?ToolkitLayout.settingY(actions):Math.max(scroll,cardBottom-layout.viewport());
+            }
+            refreshHaul();
+        });
+        rescanButton.setTooltip(Tooltip.create(Component.literal(rescanning?"Keep this saved scan":"Replace this scan from a chest or shulker")));
+        addAction(()->"Remove",actions,15+actionWidth,Math.min(68,actionWidth),()->{haul.remove(entry.id());refreshHaul();});
+        if(rescanning){
+            var key=ToolkitMod.earningsDetailsKey;
+            String instruction=key.isUnbound()?"Bind the earnings details key in Keyboard shortcuts."
+                    :"Open the container and hold "+key.getTranslatedKeyMessage().getString()+".";
+            labels.add(new Label(()->instruction,relativeTop+49,colors.text(),1,8));
+            labels.add(new Label(()->"Click Replace #"+entry.id()+" in the container.",relativeTop+59,colors.muted(),1,8));
+        }
+        return top+height+8;
     }
 
     private void addHaulAmount(int top,String title,String amount,boolean summary,int amountColor){
-        addHaulAmount(top,title,amount,ItemStack.EMPTY,summary,ToolkitTheme.palette().text(),amountColor);
-    }
-
-    private void addHaulAmount(int top,String title,String amount,ItemStack icon,boolean summary,int titleColor,int amountColor){
         top-=topicOffset;
-        haulAmounts.add(new HaulAmount(ToolkitLayout.settingY(top),title,amount,icon,summary,titleColor,amountColor));
+        haulAmounts.add(new HaulAmount(ToolkitLayout.settingY(top),title,amount,ItemStack.EMPTY,summary,
+                ToolkitTheme.palette().text(),amountColor,0,layout.bodyWidth(),HAUL_ROW_HEIGHT));
         contentHeight=Math.max(contentHeight,top+HAUL_ROW_HEIGHT);
     }
 
     private void extractHaulAmounts(GuiGraphicsExtractor g){
         if(haulAmounts.isEmpty())return;
-        int left=layout.bodyX(),right=left+layout.bodyWidth();
+        int left=layout.bodyX();
         var colors=ToolkitTheme.palette();
         var first=haulAmounts.getFirst();
         if(first.summary()&&scroll<first.top()+HAUL_SUMMARY_HEIGHT){
@@ -732,18 +779,36 @@ public final class ToolkitScreen extends Screen {
             ToolkitTheme.rounded(g,left,y,layout.bodyWidth(),HAUL_SUMMARY_HEIGHT,3,colors.surface());
         }
         for(var row:haulAmounts){
-            if(!layout.fits(row.top(),HAUL_ROW_HEIGHT,scroll))continue;
+            if(!layout.fits(row.top(),row.height(),scroll))continue;
             int y=layout.bodyY()+row.top()-scroll;
-            if(row.summary()&&row!=first)g.fill(left+7,y-1,right-7,y,colors.divider());
-            int titleX=left+7;
+            int titleX=left+row.offset()+7, right=left+row.offset()+row.width()-7;
+            if(row.summary()&&row!=first)g.fill(titleX,y-1,right,y,colors.divider());
+            int textY=y+5;
             if(!row.icon().isEmpty()){
-                g.item(row.icon(),titleX,y);
-                titleX+=20;
+                g.pose().pushMatrix();
+                g.pose().translate(titleX,y);
+                g.pose().scale(.75f,.75f);
+                g.item(row.icon(),0,0);
+                g.pose().popMatrix();
+                titleX+=16;
+                textY=y+3;
             }
-            int amountX=right-7-ToolkitTheme.textWidth(font,row.amount());
+            int amountX=right-ToolkitTheme.textWidth(font,row.amount());
             String title=ToolkitTheme.clipText(font,Component.literal(row.title()),Math.max(0,amountX-titleX-8));
-            ToolkitTheme.text(g,font,title,titleX,y+5,row.titleColor());
-            ToolkitTheme.text(g,font,row.amount(),amountX,y+5,row.amountColor());
+            ToolkitTheme.text(g,font,title,titleX,textY,row.titleColor());
+            ToolkitTheme.text(g,font,row.amount(),amountX,textY,row.amountColor());
+        }
+    }
+
+    private void extractHaulScanCards(GuiGraphicsExtractor g){
+        var colors=ToolkitTheme.palette();
+        int left=layout.bodyX(),width=layout.bodyWidth();
+        for(var card:haulScanCards){
+            int offset=card.top()-scroll;
+            if(offset>=layout.viewport()||offset+card.height()<=0)continue;
+            int y=layout.bodyY()+offset;
+            ToolkitTheme.rounded(g,left,y,width,card.height(),3,card.rescanning()?colors.accentTrack():colors.border());
+            ToolkitTheme.rounded(g,left+1,y+1,width-2,card.height()-2,2,colors.panel());
         }
     }
 
@@ -1246,6 +1311,7 @@ public final class ToolkitScreen extends Screen {
         }
         g.enableScissor(layout.bodyX(),layout.bodyY(),layout.bodyX()+layout.bodyWidth(),layout.bodyY()+layout.viewport());
         extractHaulAmounts(g);
+        extractHaulScanCards(g);
         for(var label:labels){String text=label.text().get();if(text.isEmpty()||!layout.fits(label.top(),(int)Math.ceil(10*label.scale()),scroll))continue;
             g.pose().pushMatrix();g.pose().translate(layout.bodyX()+label.offset(),layout.bodyY()+label.top()-scroll);g.pose().scale(label.scale(),label.scale());
             String clipped=font.substrByWidth(Component.literal(text),(int)((layout.bodyWidth()-label.offset())/label.scale())).getString();

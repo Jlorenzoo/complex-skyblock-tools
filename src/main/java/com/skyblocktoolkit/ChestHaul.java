@@ -96,7 +96,7 @@ public final class ChestHaul {
         if (button == null || !visible(Minecraft.getInstance())) return;
         long pending = CurrentHaul.get().pendingId();
         String label = !feedback.isEmpty() ? feedback
-                : pending != 0 ? "Update #" + pending : saved ? "Added to Haul" : "Add to Haul";
+                : pending != 0 ? "Replace #" + pending : saved ? "Added to Haul" : "Add to Haul";
         button.setMessage(Component.literal(label));
         button.extractRenderState(graphics, mouseX, mouseY, tick);
     }

@@ -47,11 +47,11 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
 
     private void haulPreview(Minecraft mc, int step) throws Exception {
         var haul = CurrentHaul.get();
-        int sample = step / 13;
+        int sample = step / 14;
         boolean compact = sample >= 2;
         String suffix = (sample % 2 == 0 ? "dark" : "light") + (compact ? "-compact" : "");
         var key = new KeyEvent(GLFW.GLFW_KEY_GRAVE_ACCENT, 0, 0);
-        switch (step % 13) {
+        switch (step % 14) {
             case 0 -> {
                 haul.reset();
                 var config = ToolkitConfig.get();
@@ -173,20 +173,24 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             case 3 -> {
                 assertControls(mc);
                 capture(mc, "haul-summary-" + suffix);
-                revealHaulControl(mc, "Fish breakdown");
-                clickWidget(mc, "Fish breakdown");
-                revealHaulControl(mc, "Fish breakdown");
+                if (compact) scrollHaul(mc, -2);
             }
             case 4 -> {
                 capture(mc, "haul-fish-breakdown-" + suffix);
-                clickWidget(mc, "Fish breakdown");
                 scrollHaul(mc, -100);
             }
             case 5 -> {
                 assertControls(mc);
                 capture(mc, "haul-list-" + suffix);
-                press(mc, "Update");
-                check(haul.pendingId() == 1, "Update selects the saved listing");
+                clickWidget(mc, "Rescan");
+                check(haul.pendingId() == 1 && haul.entries().size() == 1, "Rescan selects the listing without replacing it yet");
+            }
+            case 6 -> {
+                capture(mc, "haul-rescan-" + suffix);
+                clickWidget(mc, "Cancel rescan");
+                check(haul.pendingId() == 0 && haul.entries().size() == 1, "Cancel keeps the saved scan");
+                revealHaulControl(mc, "Rescan");
+                clickWidget(mc, "Rescan");
                 var preview = new HaulPreview(compact, 20);
                 mc.setScreenAndShow(preview);
                 var chest = preview.chest;
@@ -205,14 +209,14 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 pressTopic(mc, "Current Haul");
                 scrollHaul(mc, -100);
             }
-            case 6 -> {
+            case 7 -> {
                 press(mc, "Remove");
                 check(haul.entries().size() == 1, "Remove deletes one listing");
                 scrollHaul(mc, 100);
-                pressHaulReset(mc);
+                clickWidget(mc, "Reset haul");
                 press(mc, "Cancel");
                 check(haul.entries().size() == 1, "Cancel keeps the current haul");
-                press(mc, "Reset haul");
+                clickWidget(mc, "Reset haul");
                 press(mc, "Confirm reset");
                 check(haul.entries().isEmpty(), "Reset clears the current haul after confirmation");
 
@@ -224,13 +228,13 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 mc.setScreenAndShow(new ToolkitScreen(null, 2));
                 pressTopic(mc, "Current Haul");
             }
-            case 7 -> {
+            case 8 -> {
                 capture(mc, "haul-cooked-cod-" + suffix);
                 revealHaulControl(mc, "Sell bonuses");
                 clickWidget(mc, "Sell bonuses");
                 revealHaulControl(mc, "Sell bonuses");
             }
-            case 8 -> {
+            case 9 -> {
                 capture(mc, "haul-sell-bonuses-" + suffix);
                 assertControls(mc);
                 var config = ToolkitConfig.get();
@@ -260,37 +264,25 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 }
                 revealHaulControl(mc, SellBonus.POND.label);
             }
-            case 9 -> {
+            case 10 -> {
                 capture(mc, "haul-pvp-bonuses-" + suffix);
                 revealHaulControl(mc, "Sell bonuses");
                 clickWidget(mc, "Sell bonuses");
                 scrollHaul(mc, 100);
             }
-            case 10 -> {
-                capture(mc, "haul-pvp-total-" + suffix);
-                if (compact) scrollHaul(mc, -63.01 / 26);
-            }
             case 11 -> {
+                capture(mc, "haul-pvp-total-" + suffix);
+                if (compact) scrollHaul(mc, -3);
+            }
+            case 12 -> {
                 capture(mc, "haul-comparison-" + suffix);
-                mc.setScreenAndShow(new ToolkitScreen(null, ToolkitScreen.PRICES_PAGE));
+                revealHaulControl(mc, "Edit prices");
+                clickWidget(mc, "Edit prices");
                 scrollHaul(mc, -8);
             }
-            case 12 -> capture(mc, "haul-player-prices-" + suffix);
+            case 13 -> capture(mc, "haul-player-prices-" + suffix);
             default -> throw new AssertionError(step);
         }
-    }
-
-    private void pressHaulReset(Minecraft mc) {
-        for (int i = 0; i < 16; i++) {
-            for (var child : mc.gui.screen().children()) {
-                if (child instanceof Button button && button.visible && button.getMessage().getString().equals("Reset haul")) {
-                    button.onPress(null);
-                    return;
-                }
-            }
-            scrollHaul(mc, -1);
-        }
-        throw new AssertionError("Reset haul action not found");
     }
 
     private static void revealHaulControl(Minecraft mc, String name) {
@@ -1034,9 +1026,9 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 if(ticks%Integer.getInteger("toolkit.menuTickInterval",20)!=0)return;
                 if(Boolean.getBoolean("toolkit.haulPreviewOnly")) {
                     mc.setWindowActive(true);
-                    if(stage < 52) haulPreview(mc, stage++);
+                    if(stage < 56) haulPreview(mc, stage++);
                     else if(Files.exists(output.resolve("screenshots/haul-player-prices-light-compact.png"))) {
-                        Files.writeString(output.resolve("PASS.txt"), "PASS: 20 full shulkers, Artisan grade multipliers, distinct raw and cooked /sell prices, shared best player-shop rates, combined IGM and rounded GC totals, separate sell comparison, expandable fish breakdown, selectable sell bonuses and persistence, legacy scans, per-fish icons, update, totals, removal, confirmation and four layouts\n");
+                        Files.writeString(output.resolve("PASS.txt"), "PASS: 20 full shulkers, Artisan grade multipliers, distinct raw and cooked /sell prices, shared best player-shop rates, combined IGM and rounded GC totals, separate sell comparison, compact fish breakdown and saved scan cards, selectable sell bonuses and persistence, legacy scans, per-fish icons, update, totals, removal, confirmation and four layouts\n");
                         System.exit(0);
                     }
                     return;

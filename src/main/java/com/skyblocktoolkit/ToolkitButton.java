@@ -20,6 +20,9 @@ public final class ToolkitButton extends Button {
         super(x,y,w,h,Component.literal(label),press,DEFAULT_NARRATION);this.kind=kind;this.selected=selected;this.state=state;this.icon=icon;this.description=description;this.label=label;
     }
     public static ToolkitButton action(String label,OnPress press,int x,int y,int w,int h){return new ToolkitButton(x,y,w,h,label,press,0,false,null,null,null);}
+    public static ToolkitButton iconAction(String label,ItemStack icon,OnPress press,int x,int y,int w){
+        return new ToolkitButton(x,y,w,20,label,press,13,false,null,icon,null);
+    }
     public static ToolkitButton nav(String label,OnPress press,int x,int y,int w,int h,boolean selected){return new ToolkitButton(x,y,w,h,label,press,1,selected,null,null,null);}
     public static ToolkitButton toggle(String label,OnPress press,int x,int y,int w,int h,BooleanSupplier state){return new ToolkitButton(x,y,w,h,label,press,2,false,state,null,null);}
     public static ToolkitButton toggle(String label,String description,OnPress press,int x,int y,int w,BooleanSupplier state){
@@ -136,6 +139,10 @@ public final class ToolkitButton extends Button {
         if(kind!=11&&kind!=12&&(kind!=2||hover)){
             ToolkitTheme.rounded(g,x,y,w,h,3,hover?ToolkitTheme.palette().hover():ToolkitTheme.palette().surface());
             if(isFocused())g.fill(x+4,y+h-1,x+w-4,y+h,ToolkitTheme.palette().accent());
+        }
+        if(kind==13){
+            g.item(icon,x+(w-16)/2,y+(h-16)/2);
+            return;
         }
         if(kind==2){
             boolean enabled=state.getAsBoolean();setMessage(Component.literal(label+": "+(enabled?"on":"off")));
