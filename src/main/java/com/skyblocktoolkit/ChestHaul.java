@@ -94,25 +94,22 @@ public final class ChestHaul {
 
     public void render(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float tick) {
         if (button == null || !visible(Minecraft.getInstance())) return;
-        long pending = CurrentHaul.get().pendingId();
-        String label = !feedback.isEmpty() ? feedback
-                : pending != 0 ? "Replace #" + pending : saved ? "Added to Haul" : "Add to Haul";
+        String label = !feedback.isEmpty() ? feedback : saved ? "Added to Haul" : "Add to Haul";
         button.setMessage(Component.literal(label));
         button.extractRenderState(graphics, mouseX, mouseY, tick);
     }
 
     private void capture() {
         var haul = CurrentHaul.get();
-        if (saved && haul.pendingId() == 0) return;
+        if (saved) return;
         var contents = scan(screen.getMenu());
-        if (contents.fish() == 0 && contents.unknownBoxes() == 0 && haul.pendingId() == 0) {
+        if (contents.fish() == 0 && contents.unknownBoxes() == 0) {
             feedback = "No fish found";
             return;
         }
-        boolean updating = haul.pendingId() != 0;
         if (haul.capture(screen.getTitle().getString(), contents)) {
             saved = true;
-            feedback = updating ? "Haul updated" : "Added to Haul";
+            feedback = "Added to Haul";
         } else feedback = "Haul save failed";
     }
 

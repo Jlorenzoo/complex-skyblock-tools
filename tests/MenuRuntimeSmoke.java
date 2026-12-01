@@ -149,8 +149,17 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 var sale = CurrentHaul.estimateSell(value, playerShops, config);
                 check(sale.percent() == 320 && Math.abs(sale.gross() - 3_797_760) < 0.001,
                         "The default 320% adds 200 booster, 15 mission and 5 pharaoh to the base");
-                check(sale.boosterCost() == 1_200_000_000 && sale.deltaToPlayers() < 0,
+                check(sale.boosterCost() == 1_200_000_000 && sale.boosterProfit() < 0,
                         "The paid booster costs 15 GC at the configured IGM rate");
+                var largeHaul = new CurrentHaul.Value(1_000_000_000, 0, 0);
+                check(CurrentHaul.estimateSell(largeHaul, largeHaul, config).boosterProfit() == 800_000_000,
+                        "When free /sell is better than player shops, it is the baseline");
+                var betterShop = new CurrentHaul.Value(2_100_000_000, 0, 0);
+                check(CurrentHaul.estimateSell(largeHaul, betterShop, config).boosterProfit() == -100_000_000,
+                        "A better player-shop quote can make the booster unprofitable");
+                var equalShop = new CurrentHaul.Value(2_000_000_000, 0, 0);
+                check(CurrentHaul.estimateSell(largeHaul, equalShop, config).boosterProfit() == 0,
+                        "The booster breaks even when its net payout matches the best alternative");
                 var reopened = new CurrentHaul(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("complexify-haul.json"));
                 check(reopened.entries().equals(haul.entries()), "Saved scans survive reopening the local store");
                 if (sample == 0) {
@@ -182,25 +191,20 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             case 5 -> {
                 assertControls(mc);
                 capture(mc, "haul-list-" + suffix);
-                clickWidget(mc, "Rescan");
-                check(haul.pendingId() == 1 && haul.entries().size() == 1, "Rescan selects the listing without replacing it yet");
+                clickWidget(mc, "Remove scan #1");
+                check(haul.entries().isEmpty(), "The corner cross removes the saved scan");
             }
             case 6 -> {
-                capture(mc, "haul-rescan-" + suffix);
-                clickWidget(mc, "Cancel rescan");
-                check(haul.pendingId() == 0 && haul.entries().size() == 1, "Cancel keeps the saved scan");
-                revealHaulControl(mc, "Rescan");
-                clickWidget(mc, "Rescan");
                 var preview = new HaulPreview(compact, 20);
                 mc.setScreenAndShow(preview);
                 var chest = preview.chest;
                 chest.fillShulkers();
                 ToolkitConfig.get().setShopFishPrice(PriceSettings.Item.TROPICAL_FISH, 4000);
                 ScreenKeyboardEvents.allowKeyPress(chest).invoker().allowKeyPress(chest, key);
-                check(!ScreenMouseEvents.allowMouseClick(chest).invoker().allowMouseClick(chest, chest.haulClick()), "Update consumes the chest click");
+                check(!ScreenMouseEvents.allowMouseClick(chest).invoker().allowMouseClick(chest, chest.haulClick()), "Adding a new chest consumes the chest click");
                 var fullChest = new CurrentHaul.Contents(8660, 8640, 8640, 8640, 0, 0, 0);
-                check(haul.entries().size() == 1 && haul.pendingId() == 0 && haul.totals().equals(fullChest),
-                        "Rescanning reads all 34,560 fish in 20 full shulkers and the 20 loose cod");
+                check(haul.entries().size() == 1 && haul.totals().equals(fullChest),
+                        "Adding a fresh scan reads all 34,560 fish in 20 full shulkers and the 20 loose cod");
                 var value = fullChest.value(ToolkitConfig.get());
                 check(value.igm() == 86_420_000 && !value.partial(), "A chest with 20 full shulkers has the exact combined /sell value");
                 check(haul.capture("Second chest", new CurrentHaul.Contents(2, 0, 0, 0, 0, 0, 0))
@@ -210,8 +214,9 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 scrollHaul(mc, -100);
             }
             case 7 -> {
-                press(mc, "Remove");
-                check(haul.entries().size() == 1, "Remove deletes one listing");
+                revealHaulControl(mc, "Remove scan #2");
+                clickWidget(mc, "Remove scan #2");
+                check(haul.entries().size() == 1 && haul.entries().getFirst().id() == 1, "Remove deletes only the selected scan");
                 scrollHaul(mc, 100);
                 clickWidget(mc, "Reset haul");
                 press(mc, "Cancel");
@@ -252,9 +257,12 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     var sale = CurrentHaul.estimateSell(base, players, config);
                     check(sale.percent() == percents[i], "The selected bonuses immediately change the /sell percentage");
                     check(Math.abs(sale.gross() - base.igm() * percents[i] / 100) < 0.001, "The percentage changes the estimated payout");
-                    double cost = i < 2 ? 1_200_000_000 : 0;
-                    check(sale.boosterCost() == cost && Math.abs(sale.deltaToPlayers() - (sale.gross() - cost - players.igm())) < 0.001,
-                            "The comparison only charges for the paid booster");
+                    int freePercent = i < 2 ? percents[i] - 200 : percents[i];
+                    double unboosted = base.igm() * freePercent / 100;
+                    double boosted = base.igm() * (freePercent + 200) / 100;
+                    check(sale.boosterCost() == 1_200_000_000 && Math.abs(sale.boosterProfit()
+                            - (boosted - sale.boosterCost() - Math.max(unboosted, players.igm()))) < 0.001,
+                            "The booster check compares against the best alternative even when the booster toggle is off");
                 }
                 var constructor = ToolkitConfig.class.getDeclaredConstructor();
                 constructor.setAccessible(true);
@@ -1028,7 +1036,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     mc.setWindowActive(true);
                     if(stage < 56) haulPreview(mc, stage++);
                     else if(Files.exists(output.resolve("screenshots/haul-player-prices-light-compact.png"))) {
-                        Files.writeString(output.resolve("PASS.txt"), "PASS: 20 full shulkers, Artisan grade multipliers, distinct raw and cooked /sell prices, shared best player-shop rates, combined IGM and rounded GC totals, separate sell comparison, compact fish breakdown and saved scan cards, selectable sell bonuses and persistence, legacy scans, per-fish icons, update, totals, removal, confirmation and four layouts\n");
+                        Files.writeString(output.resolve("PASS.txt"), "PASS: 20 full shulkers, Artisan grade multipliers, distinct raw and cooked /sell prices, shared best player-shop rates, combined IGM and rounded GC totals, booster profit against the best alternative, compact fish breakdown and removable scan cards, selectable sell bonuses and persistence, legacy scans, per-fish icons, totals, delete and re-add, confirmation and four layouts\n");
                         System.exit(0);
                     }
                     return;

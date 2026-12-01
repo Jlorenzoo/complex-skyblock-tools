@@ -23,6 +23,9 @@ public final class ToolkitButton extends Button {
     public static ToolkitButton iconAction(String label,ItemStack icon,OnPress press,int x,int y,int w){
         return new ToolkitButton(x,y,w,20,label,press,13,false,null,icon,null);
     }
+    public static ToolkitButton closeAction(String label,OnPress press,int x,int y,int size){
+        return new ToolkitButton(x,y,size,size,label,press,14,false,null,null,null);
+    }
     public static ToolkitButton nav(String label,OnPress press,int x,int y,int w,int h,boolean selected){return new ToolkitButton(x,y,w,h,label,press,1,selected,null,null,null);}
     public static ToolkitButton toggle(String label,OnPress press,int x,int y,int w,int h,BooleanSupplier state){return new ToolkitButton(x,y,w,h,label,press,2,false,state,null,null);}
     public static ToolkitButton toggle(String label,String description,OnPress press,int x,int y,int w,BooleanSupplier state){
@@ -135,6 +138,15 @@ public final class ToolkitButton extends Button {
             int pad=w<44?3:w<70?4:8;
             String clipped=ToolkitTheme.clipText(font,getMessage(),w-pad*2);
             ToolkitTheme.text(g,font,clipped,x+pad,y+(h-8)/2,selected?ToolkitTheme.palette().accent():ToolkitTheme.palette().muted());return;
+        }
+        if(kind==14){
+            var palette=ToolkitTheme.palette();
+            if(hover)ToolkitTheme.rounded(g,x,y,w,h,3,palette.hover());
+            int cx=x+w/2,cy=y+h/2,color=hover?palette.text():palette.muted();
+            ToolkitTheme.line(g,cx-3,cy-3,cx+3,cy+3,color);
+            ToolkitTheme.line(g,cx-3,cy+3,cx+3,cy-3,color);
+            if(isFocused())g.fill(x+3,y+h-1,x+w-3,y+h,palette.accent());
+            return;
         }
         if(kind!=11&&kind!=12&&(kind!=2||hover)){
             ToolkitTheme.rounded(g,x,y,w,h,3,hover?ToolkitTheme.palette().hover():ToolkitTheme.palette().surface());

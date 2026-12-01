@@ -176,16 +176,21 @@ final class CurrentHaul {
     static final int SELL_BOOSTER_GC = 15;
 
     static SellEstimate estimateSell(Value sell, Value players, ToolkitConfig config) {
-        int percent = 100;
+        int unboostedPercent = 100;
         for (var bonus : SellBonus.values()) {
-            if (config.haulSellBonusEnabled(bonus)) percent += bonus.percent;
+            if (bonus != SellBonus.BOOSTER && config.haulSellBonusEnabled(bonus)) unboostedPercent += bonus.percent;
         }
-        double gross = sell.igm() * (percent / 100.0);
-        double cost = config.haulSellBonusEnabled(SellBonus.BOOSTER) ? SELL_BOOSTER_GC * config.prices.cashPerGc() : 0;
-        return new SellEstimate(percent, gross, cost, gross - cost - players.igm());
+        int boostedPercent = unboostedPercent + SellBonus.BOOSTER.percent;
+        double unboosted = sell.igm() * (unboostedPercent / 100.0);
+        double boosted = sell.igm() * (boostedPercent / 100.0);
+        double cost = SELL_BOOSTER_GC * config.prices.cashPerGc();
+        double profit = boosted - cost - Math.max(unboosted, players.igm());
+        boolean boosterEnabled = config.haulSellBonusEnabled(SellBonus.BOOSTER);
+        return new SellEstimate(boosterEnabled ? boostedPercent : unboostedPercent,
+                boosterEnabled ? boosted : unboosted, cost, profit);
     }
 
-    record SellEstimate(int percent, double gross, double boosterCost, double deltaToPlayers) {}
+    record SellEstimate(int percent, double gross, double boosterCost, double boosterProfit) {}
 
     record FishLine(Fish fish, String label, long count, double unitPrice, int color) {
         double igm() { return count * unitPrice; }
@@ -208,7 +213,6 @@ final class CurrentHaul {
     private final Path path;
     private final boolean readOnly;
     private List<Entry> entries = List.of();
-    private long pendingId;
     private String error = "";
 
     CurrentHaul(Path path) {
@@ -233,8 +237,6 @@ final class CurrentHaul {
     }
 
     List<Entry> entries() { return entries; }
-    long pendingId() { return pendingId; }
-    void armUpdate(long id) { pendingId = id; }
     String error() { return error; }
 
     Contents totals() {
@@ -245,21 +247,17 @@ final class CurrentHaul {
 
     boolean capture(String title, Contents contents) {
         var next = new ArrayList<>(entries);
-        long id = pendingId != 0 ? pendingId : entries.stream().mapToLong(Entry::id).max().orElse(0) + 1;
-        var entry = new Entry(id, title, System.currentTimeMillis(), contents);
-        if (pendingId == 0) next.add(entry);
-        else next.replaceAll(previous -> previous.id == id ? entry : previous);
-        if (!save(next)) return false;
-        pendingId = 0;
-        return true;
+        long id = entries.stream().mapToLong(Entry::id).max().orElse(0) + 1;
+        next.add(new Entry(id, title, System.currentTimeMillis(), contents));
+        return save(next);
     }
 
     void remove(long id) {
-        if (save(entries.stream().filter(entry -> entry.id != id).toList()) && pendingId == id) pendingId = 0;
+        save(entries.stream().filter(entry -> entry.id != id).toList());
     }
 
     void reset() {
-        if (save(List.of())) pendingId = 0;
+        save(List.of());
     }
 
     private boolean save(List<Entry> next) {
