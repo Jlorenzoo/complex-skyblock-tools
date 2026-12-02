@@ -1,7 +1,9 @@
 package com.skyblocktoolkit;
 
+import com.moneybooster.BoosterHudOverlay;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.Component;
 
 public final class BlackoutManager {
     private static boolean active = false;
@@ -58,9 +60,19 @@ public final class BlackoutManager {
             Minecraft mc = Minecraft.getInstance();
             if (mc != null && mc.font != null) {
                 String keyName = ToolkitMod.blackoutKey != null ? ToolkitMod.blackoutKey.getTranslatedKeyMessage().getString() : "F6";
-                String msg = "Screen blacked out · Press " + keyName + " to close";
-                int textW = mc.font.width(msg);
-                g.text(mc.font, msg, (width - textW) / 2, height - 24, 0x50FFFFFF, false);
+                int pct = (int) Math.round(ToolkitConfig.get().blackoutOpacity * 100);
+                String msg = "AFK Blackout · Scroll (" + pct + "%) · " + keyName + " to wake";
+                String clipped = ToolkitTheme.clipText(mc.font, Component.literal(msg), Math.max(40, width - 32));
+                int textW = ToolkitTheme.textWidth(mc.font, clipped);
+                int padL = 13;
+                int padR = 7;
+                int pillW = padL + textW + padR;
+                int pillH = 15;
+                int px = Math.max(4, (width - pillW) / 2);
+                int py = Math.max(4, height - pillH - 12);
+                BoosterHudOverlay.drawGlassPill(g, px, py, pillW, pillH, 0x880B0D12, 0x22FFFFFF);
+                g.fill(px + 6, py + 6, px + 9, py + 9, 0x99E5254A);
+                ToolkitTheme.text(g, mc.font, clipped, px + padL, py + 4, 0x88D0D5DE);
             }
         }
     }

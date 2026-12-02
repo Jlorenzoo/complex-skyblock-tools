@@ -27,7 +27,12 @@ public final class ExtendedItemTooltip {
                     + "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}");
     private static final DateTimeFormatter ISSUE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
             .withZone(ZoneId.systemDefault());
-    private static final Component HINT = Component.literal("Hold Tab · Extended tooltip").withStyle(ChatFormatting.GRAY);
+    private static final int MUTED_SLATE = 0x8A93A2;
+    private static final int KEY_SILVER = 0xD0D6E0;
+    private static final Component HINT = Component.literal("Hold ")
+            .withStyle(style -> style.withColor(MUTED_SLATE))
+            .append(Component.literal("Tab").withStyle(style -> style.withColor(KEY_SILVER)))
+            .append(Component.literal(" · Extended tooltip").withStyle(style -> style.withColor(MUTED_SLATE)));
 
     public interface ContainerAccess {
         ExtendedItemTooltip toolkit$extendedTooltip();
@@ -85,7 +90,7 @@ public final class ExtendedItemTooltip {
         if (origin == null || lines.isEmpty()) return lines;
 
         var details = tabHeld ? List.of(
-                Component.literal("Extended tooltip").withStyle(ChatFormatting.GRAY),
+                Component.literal("Extended tooltip").withStyle(style -> style.withColor(KEY_SILVER)),
                 detail("Original recipient", origin.player()),
                 detail("Issued", ISSUE_TIME.format(origin.issued()))) : List.of(HINT);
         var extended = new ArrayList<>(lines);
@@ -101,7 +106,7 @@ public final class ExtendedItemTooltip {
     }
 
     private static Component detail(String label, String value) {
-        return Component.literal(label + ": ").withStyle(ChatFormatting.GRAY)
+        return Component.literal(label + ": ").withStyle(style -> style.withColor(MUTED_SLATE))
                 .append(Component.literal(value).withStyle(ChatFormatting.WHITE));
     }
 

@@ -110,7 +110,7 @@ public abstract class ChatScreenMixin extends Screen {
         }
 
         // Cross-platform copy detection (Ctrl+C / Cmd+C)
-        if (event.isCopy() || (event.key() == 67 && event.hasControlDown())) {
+        if (event.isCopy() || (event.key() == 67 && event.hasControlDownWithQuirk())) {
             if (toolkit$selection.copySelection(Minecraft.getInstance(), this.getFont())) {
                 cir.setReturnValue(true);
                 cir.cancel();

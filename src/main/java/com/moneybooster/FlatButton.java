@@ -27,8 +27,8 @@ public final class FlatButton extends Button {
         boolean hover=isHoveredOrFocused()&&active;
         int fill=selected?(hover?palette.hover():palette.accentSurface()):(hover?palette.hover():palette.surface());
         int outline=selected?palette.accentTrack():(isFocused()?palette.accent():palette.border());
-        ToolkitTheme.fillRound(g,x,y,w,h,3,fill);
-        ToolkitTheme.outlineRound(g,x,y,w,h,3,outline);
+        ToolkitTheme.fillRound(g,x,y,w,h,4,fill);
+        ToolkitTheme.outlineRound(g,x,y,w,h,4,outline);
         if (getMessage().getString().isEmpty()) return;
         var font=Minecraft.getInstance().font;
         String clipped=ToolkitTheme.clipText(font,getMessage(),Math.max(0,w-12));

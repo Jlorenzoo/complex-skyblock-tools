@@ -67,7 +67,6 @@ public final class BoosterHistoryScreen extends Screen {
         ToolkitTheme.shadow(g, x, y, w, panelH, 6);
         ToolkitTheme.fillRound(g, x, y, w, panelH, 6, palette.panel());
         ToolkitTheme.outlineRound(g, x, y, w, panelH, 6, palette.border());
-        g.fill(x + 8, y, x + Math.min(w - 8, 84), y + 2, palette.brand());
 
         g.text(font, details ? "Activation details" : "Booster item history", x + 12, y + 10, palette.text(), false);
         if (details) {
@@ -76,9 +75,11 @@ public final class BoosterHistoryScreen extends Screen {
         } else {
             g.fill(x + 12, y + 21, x + w - 12, y + 22, palette.border());
         }
+        g.fill(x + 12, footerY - 4, x + w - 12, footerY - 3, palette.divider());
         super.extractRenderState(g, mx, my, tick);
         if (details) {
-            detailScroll=Math.max(0,Math.min(detailScroll,Math.max(0,y+182-(footerY-18))));
+            int maxScroll = Math.max(0, y + 182 - (footerY - 18));
+            detailScroll = Math.max(0, Math.min(detailScroll, maxScroll));
             g.enableScissor(x+8,y+45,x+w-8,footerY-18);g.pose().pushMatrix();g.pose().translate(0,-detailScroll);
             ItemStack item = icon(detail);
             boolean hasIcon = !item.isEmpty();
@@ -94,33 +95,51 @@ public final class BoosterHistoryScreen extends Screen {
             text(g, detail.status + " · " + DATE.format(Instant.ofEpochMilli(detail.started).atZone(ZoneId.systemDefault())), x + 12, y + 154, w - 24, palette.muted());
             text(g, detail.excluded?detail.exclusionReason:detail.percentage == 0 ? "Effect: " + detail.effect : detail.inferredSource ? "Source matched to an item used within 5s." : "Source: " + detail.source, x + 12, y + 170, w - 24, palette.muted());
             g.pose().popMatrix();g.disableScissor();
+            if (maxScroll > 0) {
+                int trackTop = y + 45, trackH = footerY - 18 - trackTop;
+                int thumb = Math.max(12, trackH * trackH / (trackH + maxScroll));
+                int top = trackTop + detailScroll * (trackH - thumb) / maxScroll;
+                ToolkitTheme.fillRound(g, x + w - 6, trackTop, 3, trackH, 1, palette.track());
+                ToolkitTheme.fillRound(g, x + w - 6, top, 3, thumb, 1, palette.muted());
+            }
             if(panelH<230)ToolkitTheme.hint(g,font,"Scroll for details",x+12,footerY-12,w-24);
         } else {
-            ToolkitTheme.text(g, font, "Item / boost / time", x + 12, y + 48, palette.muted());
-            ToolkitTheme.text(g, font, "Bonus", x + w - 12 - ToolkitTheme.textWidth(font, "Bonus"), y + 48, palette.muted());
-            for (int i = 0; i < perPage; i++) {
-                int index = page * perPage + i; if (index >= list.size()) break;
-                var e = list.get(index); int ry = y + 58 + i * 27;
-                ItemStack item = icon(e);
-                boolean hasIcon = !item.isEmpty();
-                if (hasIcon) g.item(item, x + 15, ry + 5);
-                int textX = x + (hasIcon ? 38 : 16);
-                int maxW = w - (hasIcon ? 156 : 134);
-                text(g, e.source, textX, ry + 4, maxW, palette.text());
-                String subtitle = e.percentage > 0 ? "+" + e.percentage + "% · " + (e.durationSeconds < 0 ? "?" : time(e.durationSeconds)) : e.effect;
-                text(g, subtitle, textX, ry + 15, maxW, palette.muted());
-                String bonus = e.excluded?"Unavailable":"+" + BoosterStatsManager.formatMoney(e.bonus);
-                ToolkitTheme.text(g, font, bonus, x + w - 17 - ToolkitTheme.textWidth(font, bonus), ry + 9, palette.accent());
-            }
             if (list.isEmpty()) {
-                ToolkitTheme.text(g, font, ModConfig.getInstance().isHistoryMoneyOnly()?"No money boosts recorded yet.":"New item uses will appear here.", x + 12, y + 83, palette.text());
-                ToolkitTheme.text(g, font, "Older totals have no per-item records.", x + 12, y + 99, palette.muted());
+                int cardTop = y + 54;
+                int cardH = Math.max(36, Math.min(46, footerY - 16 - cardTop));
+                if (cardTop + 22 <= footerY - 14) {
+                    ToolkitTheme.fillRound(g, x + 12, cardTop, w - 24, cardH, 4, palette.surface());
+                    ToolkitTheme.outlineRound(g, x + 12, cardTop, w - 24, cardH, 4, palette.border());
+                    text(g, ModConfig.getInstance().isHistoryMoneyOnly() ? "No money boosts recorded yet." : "New item uses will appear here.", x + 22, cardTop + 11, w - 44, palette.text());
+                    if (cardH >= 44) text(g, "Older totals have no per-item records.", x + 22, cardTop + 26, w - 44, palette.muted());
+                }
+            } else {
+                ToolkitTheme.text(g, font, "Item / boost / time", x + 12, y + 48, palette.muted());
+                ToolkitTheme.text(g, font, "Bonus", x + w - 12 - ToolkitTheme.textWidth(font, "Bonus"), y + 48, palette.muted());
+                for (int i = 0; i < perPage; i++) {
+                    int index = page * perPage + i; if (index >= list.size()) break;
+                    var e = list.get(index); int ry = y + 58 + i * 27;
+                    ItemStack item = icon(e);
+                    boolean hasIcon = !item.isEmpty();
+                    if (hasIcon) g.item(item, x + 15, ry + 5);
+                    int textX = x + (hasIcon ? 38 : 16);
+                    int maxW = w - (hasIcon ? 156 : 134);
+                    text(g, e.source, textX, ry + 4, maxW, palette.text());
+                    String subtitle = e.percentage > 0 ? "+" + e.percentage + "% · " + (e.durationSeconds < 0 ? "?" : time(e.durationSeconds)) : e.effect;
+                    text(g, subtitle, textX, ry + 15, maxW, palette.muted());
+                    String bonus = e.excluded?"Unavailable":"+" + BoosterStatsManager.formatMoney(e.bonus);
+                    ToolkitTheme.text(g, font, bonus, x + w - 17 - ToolkitTheme.textWidth(font, bonus), ry + 9, palette.accent());
+                }
             }
             if(panelH>=132)ToolkitTheme.hint(g, font, "Page " + (page + 1) + "/" + pages + " · click a row for details", x + 12, footerY-12, w-24);
         }
     }
     @Override public boolean mouseScrolled(double mx,double my,double horizontal,double vertical){
-        if(selected>=0&&mx>=x&&mx<=x+w&&my>=y+45&&my<footerY){detailScroll+=(int)(-vertical*8);return true;}
+        if(selected>=0&&mx>=x&&mx<=x+w&&my>=y+45&&my<footerY){
+            int maxScroll=Math.max(0,y+182-(footerY-18));
+            detailScroll=Math.max(0,Math.min(maxScroll,detailScroll+(int)(-vertical*8)));
+            return true;
+        }
         return super.mouseScrolled(mx,my,horizontal,vertical);
     }
     static String time(long seconds) { return seconds < 60 ? seconds + "s" : seconds / 60 + "m " + seconds % 60 + "s"; }

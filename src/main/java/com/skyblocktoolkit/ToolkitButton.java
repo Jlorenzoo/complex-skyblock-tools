@@ -16,10 +16,13 @@ public final class ToolkitButton extends Button {
     private Supplier<String> value;
     private String detailValue;
     private boolean dropdown;
+    private BooleanSupplier dropdownOpen;
     private ToolkitButton(int x,int y,int w,int h,String label,OnPress press,int kind,boolean selected,BooleanSupplier state,ItemStack icon,String description){
         super(x,y,w,h,Component.literal(label),press,DEFAULT_NARRATION);this.kind=kind;this.selected=selected;this.state=state;this.icon=icon;this.description=description;this.label=label;
     }
     public static ToolkitButton action(String label,OnPress press,int x,int y,int w,int h){return new ToolkitButton(x,y,w,h,label,press,0,false,null,null,null);}
+    public static ToolkitButton accentAction(String label,OnPress press,int x,int y,int w,int h){return pill(label,press,x,y,w,h,true);}
+    public static ToolkitButton pill(String label,OnPress press,int x,int y,int w,int h,boolean selected){return new ToolkitButton(x,y,w,h,label,press,15,selected,null,null,null);}
     public static ToolkitButton trashAction(String label,OnPress press,int x,int y,int w){
         return new ToolkitButton(x,y,w,20,label,press,13,false,null,null,null);
     }
@@ -51,20 +54,24 @@ public final class ToolkitButton extends Button {
     }
     public static ToolkitButton topic(String title,String summary,OnPress press,int x,int y,int w){
         ItemStack icon=new ItemStack(switch(title){
-            case "Booster timers" -> Items.CLOCK;
+            case "Booster timers & alerts", "Booster timers", "Rate tests" -> Items.CLOCK;
             case "Coconut alerts" -> Items.COCOA_BEANS;
-            case "Earnings & statistics" -> Items.GOLD_INGOT;
-            case "Farming" -> Items.WHEAT;
-            case "Fishing" -> Items.FISHING_ROD;
-            case "Mining & XP" -> Items.EXPERIENCE_BOTTLE;
-            case "Active HUD elements" -> Items.SPYGLASS;
-            case "Layout & positioning" -> Items.COMPASS;
+            case "Booster history", "Earnings & statistics", "Item statistics" -> Items.GOLD_INGOT;
+            case "Crop visibility & HUDs", "Farming" -> Items.WHEAT;
+            case "Income sources & shards" -> Items.GOLD_NUGGET;
+            case "Regular fishing", "Fishing" -> Items.FISHING_ROD;
+            case "XP & Mining", "Mining & XP" -> Items.EXPERIENCE_BOTTLE;
+            case "Currency & farming" -> Items.EMERALD;
+            case "Player Warp fish (/pw)" -> Items.COD;
+            case "Server Shop fish (/sell)" -> Items.COOKED_COD;
+            case "All HUD elements", "Active HUD elements" -> Items.SPYGLASS;
+            case "Voice & music" -> Items.NOTE_BLOCK;
+            case "Layout & positioning", "Startup & updates", "Startup" -> Items.COMPASS;
             case "Treasure chests", "Current Haul" -> Items.CHEST;
-            case "Startup" -> Items.COMPASS;
-            case "Keyboard shortcuts" -> Items.REPEATER;
-            case "Chat selection & copy" -> Items.WRITABLE_BOOK;
-            case "Auction notifications" -> Items.BELL;
-            case "Display & visuals" -> Items.SUNFLOWER;
+            case "Keybinds", "Keyboard shortcuts" -> Items.REPEATER;
+            case "Chat & tooltips", "Chat selection & copy" -> Items.WRITABLE_BOOK;
+            case "Auction & sounds", "Auction notifications" -> Items.BELL;
+            case "Display & Blackout (AFK)", "Display & visuals" -> Items.SUNFLOWER;
             default -> Items.ENDER_EYE;
         });
         return new ToolkitButton(x,y,w,40,title,press,7,false,null,icon,summary);
@@ -86,40 +93,73 @@ public final class ToolkitButton extends Button {
         button.dropdown=true;
         return button;
     }
+    public ToolkitButton expanded(BooleanSupplier expanded){
+        this.dropdownOpen=expanded;
+        return this;
+    }
+    static void renderBreadcrumb(GuiGraphicsExtractor g,net.minecraft.client.gui.Font font,int x,int y,int w,int h,boolean hover,boolean focused,boolean active,String backLabel,String currentLabel){
+        var palette=ToolkitTheme.palette();
+        boolean hot=hover&&active;
+        int borderColor=focused?palette.accent():hot?palette.accentTrack():palette.border();
+        ToolkitTheme.fillRound(g,x,y,w,h,4,hot?palette.hover():palette.surface());
+        ToolkitTheme.outlineRound(g,x,y,w,h,4,borderColor);
+        String back=ToolkitTheme.clipText(font,Component.literal(backLabel),w/2);
+        ToolkitTheme.text(g,font,back,x+6,y+6,palette.muted());
+        int backW=ToolkitTheme.textWidth(font,back);
+        int slashW=ToolkitTheme.textWidth(font,"/");
+        ToolkitTheme.text(g,font,"/",x+6+backW+(12-slashW)/2,y+6,palette.muted());
+        int offset=backW+18;
+        ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(currentLabel),Math.max(0,w-offset-8)),x+offset,y+6,palette.text());
+    }
     @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float tick){
         var font=Minecraft.getInstance().font;boolean hover=isHoveredOrFocused()&&active;
         var palette=ToolkitTheme.palette();
         int x=getX(),y=getY(),w=getWidth(),h=getHeight();
         int borderColor=isFocused()?palette.accent():hover?palette.accentTrack():palette.border();
-        if(kind==8||kind==9){
+        if(kind==9){
+            renderBreadcrumb(g,font,x,y,w,h,isHoveredOrFocused(),isFocused(),active,label,description);
+            return;
+        }
+        if(kind==8){
             ToolkitTheme.fillRound(g,x,y,w,h,4,hover?palette.hover():palette.surface());
             ToolkitTheme.outlineRound(g,x,y,w,h,4,borderColor);
-            if(kind==9){
-                String back=ToolkitTheme.clipText(font,Component.literal(label),w/2);
-                ToolkitTheme.text(g,font,back,x+6,y+6,palette.muted());
-                int offset=ToolkitTheme.textWidth(font,back)+18;
-                ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(description),w-offset-8),x+offset,y+6,palette.text());
-            }else{
-                ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(label),w-30),x+6,y+6,selected?palette.accent():palette.text());
-                ToolkitTheme.text(g,font,selected?"-":"+",x+w-14,y+6,selected?palette.accent():palette.muted());
-            }
+            ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(label),w-30),x+6,y+6,selected?palette.accent():palette.text());
+            ToolkitTheme.text(g,font,selected?"-":"+",x+w-14,y+6,selected?palette.accent():palette.muted());
             return;
         }
         if(kind==5){
             String current=value.get();
             setMessage(Component.literal(description+": "+current));
+            boolean open=dropdown&&dropdownOpen!=null&&dropdownOpen.getAsBoolean();
+            int pillBorder=open||isFocused()?palette.accent():hover?palette.accentTrack():palette.border();
             int arrowSpace=dropdown?14:0;
             int valueWidth=Math.min(w/2,Math.max(62,ToolkitTheme.textWidth(font,current)+16+arrowSpace));
             ToolkitTheme.text(g,font,description,x+6,y+6,palette.text());
-            ToolkitTheme.fillRound(g,x+w-valueWidth,y+1,valueWidth,18,4,hover?palette.hover():palette.surface());
-            ToolkitTheme.outlineRound(g,x+w-valueWidth,y+1,valueWidth,18,4,borderColor);
+            ToolkitTheme.fillRound(g,x+w-valueWidth,y+1,valueWidth,18,4,open||hover?palette.hover():palette.surface());
+            ToolkitTheme.outlineRound(g,x+w-valueWidth,y+1,valueWidth,18,4,pillBorder);
             String clipped=ToolkitTheme.clipText(font,Component.literal(current),valueWidth-12-arrowSpace);
             ToolkitTheme.text(g,font,clipped,x+w-(valueWidth+arrowSpace+ToolkitTheme.textWidth(font,clipped))/2,y+6,palette.accent());
             if(dropdown){
-                g.fill(x+w-12,y+8,x+w-5,y+9,palette.accent());
-                g.fill(x+w-11,y+9,x+w-6,y+10,palette.accent());
-                g.fill(x+w-10,y+10,x+w-7,y+11,palette.accent());
+                if(open){
+                    g.fill(x+w-10,y+8,x+w-7,y+9,palette.accent());
+                    g.fill(x+w-11,y+9,x+w-6,y+10,palette.accent());
+                    g.fill(x+w-12,y+10,x+w-5,y+11,palette.accent());
+                }else{
+                    g.fill(x+w-12,y+8,x+w-5,y+9,palette.accent());
+                    g.fill(x+w-11,y+9,x+w-6,y+10,palette.accent());
+                    g.fill(x+w-10,y+10,x+w-7,y+11,palette.accent());
+                }
             }
+            return;
+        }
+        if(kind==15){
+            int fill=selected?(hover?palette.hover():palette.accentSurface()):(hover?palette.hover():palette.surface());
+            int pillBorder=isFocused()?palette.accent():selected?(hover?palette.accent():palette.accentTrack()):(hover?palette.accentTrack():palette.border());
+            ToolkitTheme.fillRound(g,x,y,w,h,4,fill);
+            ToolkitTheme.outlineRound(g,x,y,w,h,4,pillBorder);
+            String text=ToolkitTheme.clipText(font,getMessage(),Math.max(0,w-10));
+            int textColor=selected?palette.accent():active?palette.text():palette.muted();
+            ToolkitTheme.text(g,font,text,x+(w-ToolkitTheme.textWidth(font,text))/2,y+(h-8)/2,textColor);
             return;
         }
         if(kind==4){

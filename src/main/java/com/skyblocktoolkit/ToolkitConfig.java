@@ -142,7 +142,7 @@ public final class ToolkitConfig {
             if(j.has("blackoutOpacity")){double v=j.get("blackoutOpacity").getAsDouble();if(Double.isFinite(v))blackoutOpacity=Math.clamp(v,0.0,1.0);}
             if(j.has("blackoutHint"))blackoutHint=j.get("blackoutHint").getAsBoolean();
             if(j.has("blackoutChatOverlay"))blackoutChatOverlay=j.get("blackoutChatOverlay").getAsBoolean();
-            if(j.has("highlight"))highlight=Math.clamp(j.get("highlight").getAsInt(),0,2);
+            if(j.has("highlight"))highlight=Math.clamp(j.get("highlight").getAsInt(),0,3);
             if(j.has("highlightOpacity")){double v=j.get("highlightOpacity").getAsDouble();if(Double.isFinite(v))highlightOpacity=Math.clamp(v,.1,.8);}
             if(j.has("boneLeggingsSpeedAlert"))boneLeggingsSpeedAlert=j.get("boneLeggingsSpeedAlert").getAsBoolean();
             if(j.has("boneLeggingsHud"))boneLeggingsHud=j.get("boneLeggingsHud").getAsBoolean();
@@ -217,12 +217,15 @@ public final class ToolkitConfig {
         var quote=market.quotes().get(item);
         return quote==null?0:quote.pieceIgm();
     }
-    public int highlightColor(){int[] colors={0x0078D7,0x89BBA0,0xC0C8D0};return ((int)(highlightOpacity*255)<<24)|colors[highlight];}
+    private static final int[] HIGHLIGHT_COLORS={0xE5254A,0x0078D7,0x89BBA0,0xC0C8D0};
+    private static final String[] HIGHLIGHT_NAMES={"Crimson","Blue","Sage","White"};
+    public int highlightColor(){return ((int)(highlightOpacity*255)<<24)|HIGHLIGHT_COLORS[Math.clamp(highlight,0,3)];}
     private static double readGain(JsonObject json,String key){
         if(!json.has(key))return 1.9;
         double value=json.get(key).getAsDouble();return Double.isFinite(value)?Math.clamp(value,0,3):1.9;
     }
-    public String highlightName(){return new String[]{"Blue","Sage","White"}[highlight];}
+    public String highlightName(){return HIGHLIGHT_NAMES[Math.clamp(highlight,0,3)];}
+    public void cycleHighlight(){highlight=(Math.clamp(highlight,0,3)+1)%HIGHLIGHT_COLORS.length;}
     private void readAlertSounds(JsonObject settings){
         if(settings.has("ahSoundType")&&settings.get("ahSoundType").isJsonPrimitive()){
             try{

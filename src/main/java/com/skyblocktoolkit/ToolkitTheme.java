@@ -41,10 +41,7 @@ public final class ToolkitTheme {
         }
     }
     public static void brandFrame(GuiGraphicsExtractor g,int x,int y,int w,int h,boolean compact){
-        var p=palette();
-        int railW=Math.max(0,Math.min(w-16,compact?84:112));
-        if(railW>0)g.fill(x+8,y,x+8+railW,y+2,p.brand());
-        if(!compact)g.fill(x+132,y+1,x+133,y+h-1,p.border());
+        if(!compact)g.fill(x+132,y+1,x+133,y+h-1,palette().border());
     }
     public static void brandHeader(GuiGraphicsExtractor g,int x,int y,int w,boolean compact){
         if(compact)g.fill(x+1,y+35,x+w-1,y+36,palette().border());

@@ -51,8 +51,9 @@ public final class BoneLeggingsTrackerTest {
 
     private static void testPotionIconsSearch() {
         var results = ToolkitSearch.find("potion icons");
-        if (results.isEmpty() || !results.getFirst().setting().equals("Potion icons")) {
-            throw new AssertionError("Search for 'potion icons' failed");
+        if (results.isEmpty() || results.stream().noneMatch(e -> e.setting().equals("Potion icons") && e.page() == 4)
+                || results.stream().noneMatch(e -> e.setting().equals("Potion icons") && e.page() == 6)) {
+            throw new AssertionError("Search for 'potion icons' must match both HUD & Overlays (page 4) and Utilities (page 6)");
         }
     }
 
@@ -107,13 +108,17 @@ public final class BoneLeggingsTrackerTest {
         }
         boolean hasOverlay = false;
         for (var r : results) {
-            if ("HUD overlay".equals(r.setting()) || "Bone Leggings".equals(r.setting())) {
+            if (("HUD overlay".equals(r.setting()) || "Bone Leggings".equals(r.setting())) && r.page() == 4
+                    && "HUD & Overlays".equals(r.category())) {
                 hasOverlay = true;
                 break;
             }
         }
         if (!hasOverlay) {
-            throw new AssertionError("Search for 'bone leggings' missing HUD overlay entry");
+            throw new AssertionError("Search for 'bone leggings' missing HUD & Overlays (page 4) entry");
+        }
+        if (results.stream().noneMatch(r -> r.page() == 4 && "Bone Leggings".equals(r.section()) && "Speed chime sound".equals(r.setting()))) {
+            throw new AssertionError("Bone Leggings topic must include Speed chime sound on page 4");
         }
 
         var speedResults = ToolkitSearch.find("speed vi");

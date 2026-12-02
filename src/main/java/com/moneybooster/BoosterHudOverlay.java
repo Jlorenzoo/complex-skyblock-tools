@@ -64,7 +64,7 @@ public class BoosterHudOverlay implements HudElement {
 
     /** Renders a compact HUD text readout inside a consistent obsidian glass pill. */
     public static void renderReadout(GuiGraphicsExtractor g, Font font, String text, int x, int y, int color) {
-        drawGlassPill(g, x - 2, y - 2, font.width(text) + 4, 12, HUD_GLASS_BG, HUD_GLASS_BORDER);
+        drawGlassPill(g, x - 3, y - 2, font.width(text) + 6, 13, HUD_GLASS_BG, HUD_GLASS_BORDER);
         g.text(font, text, x, y, color, true);
     }
 
@@ -305,7 +305,7 @@ public class BoosterHudOverlay implements HudElement {
             int x = cropHarvestX(mc, label);
             int y = cropHarvestY(mc);
             renderReadout(g, mc.font, label, x, y, ToolkitAppearance.hud().readoutColorOr(0xFFFFFFFF));
-            if (expanded) harvestBounds = new ScreenRectangle(x - 2, y - 2, mc.font.width(label) + 4, 12);
+            if (expanded) harvestBounds = new ScreenRectangle(x - 3, y - 2, mc.font.width(label) + 6, 13);
         }
         if (showEarnings) renderAverage(g, mc, expanded, harvestBounds);
     }
@@ -329,7 +329,7 @@ public class BoosterHudOverlay implements HudElement {
     private static void renderAverage(GuiGraphicsExtractor g, Minecraft mc, String label, int x, int y,
                                       boolean cropRegistered, boolean keyVisible) {
         int pillW = averageWidth(mc, label, cropRegistered, keyVisible);
-        drawGlassPill(g, x - 2, y - 2, pillW + 4, 12, HUD_GLASS_BG, HUD_GLASS_BORDER);
+        drawGlassPill(g, x - 3, y - 2, pillW + 6, 13, HUD_GLASS_BG, HUD_GLASS_BORDER);
         g.text(mc.font, label, x, y, ToolkitAppearance.hud().readoutColorOr(0xFFFFFFFF), true);
         var config = ToolkitConfig.get();
         int iconX = x + mc.font.width(label) + 2;
@@ -391,7 +391,7 @@ public class BoosterHudOverlay implements HudElement {
         }
         int width = Math.min(preferredWidth, g.guiWidth() - 4);
         int left = Math.clamp(x, 2, Math.max(2, g.guiWidth() - width - 2));
-        int below = y + 12;
+        int below = y + 13;
         int above = y - height - 4;
         if (harvestBounds != null) {
             if (new ScreenRectangle(left, below, width, height).overlaps(harvestBounds)) {

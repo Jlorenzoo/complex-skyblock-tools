@@ -1,6 +1,7 @@
 package com.skyblocktoolkit.chat;
 
 import com.skyblocktoolkit.ToolkitConfig;
+import com.skyblocktoolkit.ToolkitMod;
 import com.skyblocktoolkit.mixin.ChatComponentAccessor;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,6 +34,7 @@ public class ChatSelection {
     private double lastClickX = 0.0;
     private double lastClickY = 0.0;
     private int clickCount = 0;
+    private long lastCopyTime = 0L;
 
     public record LineMetrics(List<Integer> codePoints, List<Style> styles, float[] cumulativeWidth) {
         public int charCount() {
@@ -244,81 +246,84 @@ public class ChatSelection {
 
         if (sb.length() > 0) {
             mc.keyboardHandler.setClipboard(sb.toString());
+            lastCopyTime = Util.getMillis();
             return true;
         }
         return false;
     }
 
     public void render(GuiGraphicsExtractor graphics, Font font, Minecraft mc) {
-        if (!ToolkitConfig.get().chatEnabled || !hasSelection()) {
+        if (!ToolkitConfig.get().chatEnabled) {
             return;
         }
 
-        ChatComponent chat = mc.gui.hud.getChat();
-        List<GuiMessage.Line> lines = ((ChatComponentAccessor) chat).toolkit$getTrimmedMessages();
-        if (lines.isEmpty()) {
-            return;
-        }
-
-        int scroll = ((ChatComponentAccessor) chat).toolkit$getChatScrollbarPos();
-        float scale = (float) (double) mc.options.chatScale().get();
-        int entryHeight = (int) (9.0 * ((Double) mc.options.chatLineSpacing().get() + 1.0));
         int screenHeight = mc.getWindow().getGuiScaledHeight();
-        int chatBottomLocal = Mth.floor((float) (screenHeight - 40) / scale);
-        int linesPerPage = chat.getLinesPerPage();
-        int maxWidth = Mth.ceil((float) ChatComponent.getWidth((Double) mc.options.chatWidth().get()) / scale);
+        if (hasSelection()) {
+            ChatComponent chat = mc.gui.hud.getChat();
+            List<GuiMessage.Line> lines = ((ChatComponentAccessor) chat).toolkit$getTrimmedMessages();
+            if (!lines.isEmpty()) {
+                int scroll = ((ChatComponentAccessor) chat).toolkit$getChatScrollbarPos();
+                float scale = (float) (double) mc.options.chatScale().get();
+                int entryHeight = (int) (9.0 * ((Double) mc.options.chatLineSpacing().get() + 1.0));
+                int chatBottomLocal = Mth.floor((float) (screenHeight - 40) / scale);
+                int linesPerPage = chat.getLinesPerPage();
+                int maxWidth = Mth.ceil((float) ChatComponent.getWidth((Double) mc.options.chatWidth().get()) / scale);
 
-        int lo = Math.min(startLine, endLine);
-        int hi = Math.max(startLine, endLine);
-        int topChar = startLine >= endLine ? startChar : endChar;
-        int bottomChar = startLine >= endLine ? endChar : startChar;
+                int lo = Math.min(startLine, endLine);
+                int hi = Math.max(startLine, endLine);
+                int topChar = startLine >= endLine ? startChar : endChar;
+                int bottomChar = startLine >= endLine ? endChar : startChar;
 
-        if (hi == lo) {
-            int a = Math.min(topChar, bottomChar);
-            int b = Math.max(topChar, bottomChar);
-            topChar = a;
-            bottomChar = b;
+                if (hi == lo) {
+                    int a = Math.min(topChar, bottomChar);
+                    int b = Math.max(topChar, bottomChar);
+                    topChar = a;
+                    bottomChar = b;
+                }
+
+                int highlightColor = ToolkitConfig.get().highlightColor();
+
+                graphics.pose().pushMatrix();
+                graphics.pose().scale(scale, scale);
+                graphics.pose().translate(4.0f, 0.0f);
+
+                for (int idx = lo; idx <= hi; idx++) {
+                    if (idx < 0 || idx >= lines.size()) {
+                        continue;
+                    }
+                    int displayIdx = idx - scroll;
+                    if (displayIdx < 0 || displayIdx >= linesPerPage) {
+                        continue;
+                    }
+
+                    int entryBottom = chatBottomLocal - displayIdx * entryHeight;
+                    int entryTop = entryBottom - entryHeight;
+
+                    float xStart;
+                    float xEnd;
+
+                    LineMetrics metrics = buildMetrics(lines.get(idx).content(), font);
+                    if (hi == lo) {
+                        xStart = metrics.widthTo(topChar);
+                        xEnd = metrics.widthTo(bottomChar);
+                    } else if (idx == hi) {
+                        xStart = metrics.widthTo(topChar);
+                        xEnd = maxWidth + 8;
+                    } else if (idx == lo) {
+                        xStart = -4.0f;
+                        xEnd = metrics.widthTo(bottomChar);
+                    } else {
+                        xStart = -4.0f;
+                        xEnd = maxWidth + 8;
+                    }
+
+                    graphics.fill((int) xStart, entryTop, (int) xEnd, entryBottom, highlightColor);
+                }
+
+                graphics.pose().popMatrix();
+            }
         }
 
-        int highlightColor = ToolkitConfig.get().highlightColor();
-
-        graphics.pose().pushMatrix();
-        graphics.pose().scale(scale, scale);
-        graphics.pose().translate(4.0f, 0.0f);
-
-        for (int idx = lo; idx <= hi; idx++) {
-            if (idx < 0 || idx >= lines.size()) {
-                continue;
-            }
-            int displayIdx = idx - scroll;
-            if (displayIdx < 0 || displayIdx >= linesPerPage) {
-                continue;
-            }
-
-            int entryBottom = chatBottomLocal - displayIdx * entryHeight;
-            int entryTop = entryBottom - entryHeight;
-
-            float xStart;
-            float xEnd;
-
-            LineMetrics metrics = buildMetrics(lines.get(idx).content(), font);
-            if (hi == lo) {
-                xStart = metrics.widthTo(topChar);
-                xEnd = metrics.widthTo(bottomChar);
-            } else if (idx == hi) {
-                xStart = metrics.widthTo(topChar);
-                xEnd = maxWidth + 8;
-            } else if (idx == lo) {
-                xStart = -4.0f;
-                xEnd = metrics.widthTo(bottomChar);
-            } else {
-                xStart = -4.0f;
-                xEnd = maxWidth + 8;
-            }
-
-            graphics.fill((int) xStart, entryTop, (int) xEnd, entryBottom, highlightColor);
-        }
-
-        graphics.pose().popMatrix();
+        ToolkitMod.renderCopiedCue(graphics, font, 4, screenHeight - 31, lastCopyTime, false);
     }
 }

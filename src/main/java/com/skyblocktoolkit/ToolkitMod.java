@@ -6,10 +6,15 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.screen.v1.*;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.*;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Util;
+import java.util.List;
 import org.lwjgl.glfw.GLFW;
 public final class ToolkitMod implements ClientModInitializer {
     public static final com.fishingpings.FishingPingsMod FISHING=new com.fishingpings.FishingPingsMod();
@@ -28,6 +33,7 @@ public final class ToolkitMod implements ClientModInitializer {
     }
     private static boolean requested;
     private static int requestedPage;
+    private static String requestedTopic;
     private static boolean optionsOptimized;
 
     public static void optimizeOptions(net.minecraft.client.Minecraft mc) {
@@ -140,22 +146,63 @@ public final class ToolkitMod implements ClientModInitializer {
                 mc.getConnection().sendCommand("sellall");
             BlackoutManager.updateKey(blackoutKey.isDown(),blackoutClicked,mc.gui.screen()==null);
             if(requested||clicked){
-                if(clicked&&!requested)requestedPage=0;
+                if(clicked&&!requested){requestedPage=0;requestedTopic=null;}
                 requested=false;
+                String topic=requestedTopic;
+                requestedTopic=null;
                 if(mc.gui.screen() instanceof ToolkitScreen)mc.gui.screen().onClose();
-                else mc.setScreenAndShow(new ToolkitScreen(mc.gui.screen(),requestedPage));
+                else mc.setScreenAndShow(new ToolkitScreen(mc.gui.screen(),requestedPage,topic));
             }
         });
         ClientCommandRegistrationCallback.EVENT.register((dispatcher,access)->{
             for(String rootName:new String[]{"complexify","toolkit"}){
-                var command=ClientCommands.literal(rootName).executes(ctx->{requestedPage=0;requested=true;return 1;});
+                var command=ClientCommands.literal(rootName).executes(ctx->{requestedPage=0;requestedTopic=null;requested=true;return 1;});
                 command.then(ClientCommands.literal("update").executes(ctx->{UpdateManager.triggerUpdateFromCommand();return 1;}));
                 command.then(ClientCommands.literal("checkupdate").executes(ctx->{UpdateManager.triggerUpdateFromCommand();return 1;}));
-                String[] modules={"boosters","skills","farming","farm","fishing","mining","seasonal","seasonals","voidrod","hud","overlays","layout","utilities","chat","auction","blackout","stats"};
-                int[] pages={1,2,2,2,2,2,3,3,3,4,4,5,6,6,6,6,13};
-                for(int i=0;i<modules.length;i++){
-                    final int target=pages[i];
-                    command.then(ClientCommands.literal(modules[i]).executes(ctx->{requestedPage=target;requested=true;return 1;}));
+                record CommandRoute(String name,int page,String topic){}
+                CommandRoute[] routes={
+                    new CommandRoute("boosters",1,null),
+                    new CommandRoute("coconut",1,"Coconut alerts"),
+                    new CommandRoute("history",1,"Booster history"),
+                    new CommandRoute("farming",2,null),
+                    new CommandRoute("farm",2,null),
+                    new CommandRoute("skills",2,null),
+                    new CommandRoute("fishing",3,null),
+                    new CommandRoute("fish",3,null),
+                    new CommandRoute("voidrod",3,"Void Rod"),
+                    new CommandRoute("seasonal",3,"Void Rod"),
+                    new CommandRoute("seasonals",3,"Void Rod"),
+                    new CommandRoute("onirod",3,"Oni Rod"),
+                    new CommandRoute("haul",3,"Current Haul"),
+                    new CommandRoute("stats",13,null),
+                    new CommandRoute("ratetest",13,"Rate tests"),
+                    new CommandRoute("rates",13,"Rate tests"),
+                    new CommandRoute("mining",13,"XP & Mining"),
+                    new CommandRoute("xp",13,"XP & Mining"),
+                    new CommandRoute("prices",14,null),
+                    new CommandRoute("market",14,null),
+                    new CommandRoute("hud",4,null),
+                    new CommandRoute("overlays",4,null),
+                    new CommandRoute("boneleggings",4,"Bone Leggings"),
+                    new CommandRoute("treasure",4,"Treasure chests"),
+                    new CommandRoute("voice",4,"Voice & music"),
+                    new CommandRoute("layout",5,null),
+                    new CommandRoute("utilities",6,null),
+                    new CommandRoute("utils",6,null),
+                    new CommandRoute("keybinds",6,"Keybinds"),
+                    new CommandRoute("blackout",6,"Display & Blackout (AFK)"),
+                    new CommandRoute("chat",6,"Chat & tooltips"),
+                    new CommandRoute("auction",6,"Auction & sounds"),
+                    new CommandRoute("sounds",6,"Auction & sounds"),
+                    new CommandRoute("startup",6,"Startup & updates")
+                };
+                for(var route:routes){
+                    command.then(ClientCommands.literal(route.name()).executes(ctx->{
+                        requestedPage=route.page();
+                        requestedTopic=route.topic();
+                        requested=true;
+                        return 1;
+                    }));
                 }
                 dispatcher.register(command);
             }
@@ -165,14 +212,55 @@ public final class ToolkitMod implements ClientModInitializer {
                 ((ChestHaul.ContainerAccess) container).toolkit$registerHaul(mc);
                 ItemTooltipSelection.register(mc,container);
             }
-            if(!(screen instanceof OptionsScreen)&&!(screen instanceof PauseScreen p&&p.showsPauseMenu()))return;
-            var widgets=Screens.getWidgets(screen);int bw=Math.min(112,width-16),bx=width-bw-8,by=8;
-            for(var widget:widgets)if(widget.visible&&bx<widget.getRight()&&bx+bw>widget.getX()&&by<widget.getBottom()&&by+20>widget.getY()){bx=8;break;}
-            var complexify=obsidianButton(Component.literal("Complexify"),b->mc.setScreenAndShow(new ToolkitScreen(screen,0)),bx,by,bw,20,()->0xFFE5254A);
+            if(!(screen instanceof TitleScreen)&&!(screen instanceof OptionsScreen)&&!(screen instanceof PauseScreen p&&p.showsPauseMenu()))return;
+            var widgets=Screens.getWidgets(screen);int bw=Math.min(112,width-16),bh=20;
+            int[] pos=findComplexifyButtonPos(screen,widgets,width,height,bw,bh);
+            var complexify=obsidianButton(Component.literal("Complexify"),b->mc.setScreenAndShow(new ToolkitScreen(screen,0)),pos[0],pos[1],bw,bh,()->0xFFE5254A);
             complexify.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Open Complexify ("+menuKey.getTranslatedKeyMessage().getString()+")")));
             widgets.add(complexify);
         });
         ExtendedItemTooltip.init();
+    }
+
+    private static int[] findComplexifyButtonPos(Screen screen,List<AbstractWidget> widgets,int width,int height,int bw,int bh){
+        int rightX=Math.max(8,width-bw-8);
+        int[][] candidates=screen instanceof TitleScreen
+            ? new int[][]{{rightX,8},{8,8},{8,Math.max(8,height-bh-26)},{rightX,Math.max(8,height-bh-18)}}
+            : new int[][]{{rightX,8},{8,8}};
+        for(int[] candidate:candidates){
+            if(!overlapsWidget(widgets,candidate[0],candidate[1],bw,bh))return candidate;
+        }
+        return candidates[candidates.length-1];
+    }
+
+    private static boolean overlapsWidget(List<AbstractWidget> widgets,int x,int y,int w,int h){
+        for(var widget:widgets){
+            if(widget.visible&&x-2<widget.getRight()&&x+w+2>widget.getX()&&y-2<widget.getBottom()&&y+h+2>widget.getY()){
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Renders a brief obsidian "Copied" pill with a sage status dot that fades out over 1.2s. */
+    public static void renderCopiedCue(GuiGraphicsExtractor g,Font font,int anchorX,int anchorY,long copiedAtMs,boolean alignRight){
+        long elapsed=Util.getMillis()-copiedAtMs;
+        if(copiedAtMs<=0L||elapsed<0L||elapsed>=1200L)return;
+        float alpha=elapsed<800L?1.0f:1.0f-(elapsed-800L)/400.0f;
+        int aBg=Math.round(0xE4*alpha);
+        int aBorder=Math.round(0x40*alpha);
+        int aDot=Math.round(0xFF*alpha);
+        int aText=Math.round(0xF4*alpha);
+        if(aText<8)return;
+        String label="Copied";
+        int textW=ToolkitTheme.textWidth(font,label);
+        int pillW=12+textW+6;
+        int pillH=14;
+        int px=Math.clamp(alignRight?anchorX-pillW:anchorX,4,Math.max(4,g.guiWidth()-pillW-4));
+        int py=Math.clamp(anchorY,4,Math.max(4,g.guiHeight()-pillH-4));
+        com.moneybooster.BoosterHudOverlay.drawGlassPill(g,px,py,pillW,pillH,(aBg<<24)|0x0B0D12,(aBorder<<24)|0xFFFFFF);
+        g.fill(px+5,py+5,px+8,py+8,(aDot<<24)|(ToolkitTheme.MONEY_TIMER&0xFFFFFF));
+        ToolkitTheme.text(g,font,label,px+11,py+4,(aText<<24)|0xF4F5F7);
     }
 
     static net.minecraft.client.gui.components.Button obsidianButton(Component label,net.minecraft.client.gui.components.Button.OnPress press,int x,int y,int w,int h,java.util.function.IntSupplier accent){
@@ -191,13 +279,33 @@ public final class ToolkitMod implements ClientModInitializer {
             boolean hover=isHoveredOrFocused()&&active;
             int accentColor=accent!=null?accent.getAsInt():0xFFE5254A;
             com.moneybooster.BoosterHudOverlay.drawGlassPill(g,getX(),getY(),getWidth(),getHeight(),hover?0xEA181B22:0xD80B0D12,hover?accentColor:0x38FFFFFF);
-            if(getHeight()>=12&&getWidth()>=16){
+            boolean stripe=getHeight()>=12&&getWidth()>=16;
+            if(stripe){
                 g.fill(getX()+4,getY()+4,getX()+6,getY()+getHeight()-4,accentColor);
             }
             var font=Minecraft.getInstance().font;
-            int textW=font.width(getMessage());
-            int textShift=getWidth()>=textW+20?2:0;
-            g.text(font,getMessage(),getX()+textShift+(getWidth()-textShift-textW)/2,getY()+(getHeight()-8)/2,active?0xFFF4F5F7:0xFF8A93A2,true);
+            int leftPad=stripe?9:4;
+            int rightPad=4;
+            int availW=Math.max(0,getWidth()-leftPad-rightPad);
+            if(availW<=0)return;
+            Component msg=getMessage();
+            int fullW=font.width(msg);
+            float scale=fullW<=availW-4?1.0f:0.85f;
+            int maxUnscaled=Math.max(1,(int)Math.floor(availW/scale));
+            String text=fullW*scale<=availW?msg.getString():font.substrByWidth(msg,maxUnscaled).getString();
+            int scaledW=(int)Math.ceil(font.width(text)*scale);
+            int textX=getX()+leftPad+Math.max(0,(availW-scaledW)/2);
+            int textColor=active?0xFFF4F5F7:0xFF8A93A2;
+            if(scale==1.0f){
+                g.text(font,text,textX,getY()+(getHeight()-8)/2,textColor,true);
+            }else{
+                float textY=getY()+(getHeight()-7.5f*scale)/2f;
+                g.pose().pushMatrix();
+                g.pose().translate(textX,textY);
+                g.pose().scale(scale,scale);
+                g.text(font,text,0,0,textColor,true);
+                g.pose().popMatrix();
+            }
         }
     }
 }

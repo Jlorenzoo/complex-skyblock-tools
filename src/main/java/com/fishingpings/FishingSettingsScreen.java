@@ -34,8 +34,8 @@ public final class FishingSettingsScreen extends Screen {
             @Override public void onRelease(MouseButtonEvent e){super.onRelease(e);mod.settings().save();}
             @Override public void extractWidgetRenderState(GuiGraphicsExtractor g,int mx,int my,float tick){
                 var palette=ToolkitTheme.palette();
-                ToolkitTheme.fillRound(g,getX(),getY(),getWidth(),getHeight(),3,isHoveredOrFocused()?palette.hover():palette.surface());
-                ToolkitTheme.outlineRound(g,getX(),getY(),getWidth(),getHeight(),3,isFocused()?palette.accent():palette.border());
+                ToolkitTheme.fillRound(g,getX(),getY(),getWidth(),getHeight(),4,isHoveredOrFocused()?palette.hover():palette.surface());
+                ToolkitTheme.outlineRound(g,getX(),getY(),getWidth(),getHeight(),4,isFocused()?palette.accent():palette.border());
                 ToolkitTheme.text(g,font,"Volume",getX()+8,getY()+6,palette.text());
                 String percent=Math.round(value*100)+"%";
                 ToolkitTheme.text(g,font,percent,getRight()-8-ToolkitTheme.textWidth(font,percent),getY()+6,palette.muted());
@@ -46,7 +46,7 @@ public final class FishingSettingsScreen extends Screen {
             }
         });
         volume.setMessage(Component.literal("Volume: "+Math.round(mod.settings().volume*100)+"%"));
-        minus=addRenderableWidget(FlatButton.flat(Component.literal("-"),b->{mod.settings().target=Math.max(1,mod.settings().target-1);mod.settings().save();}).bounds(x+12,y+116,28,20).build());
+        minus=addRenderableWidget(FlatButton.flat(Component.literal("-"),b->{mod.settings().target=Math.max(1,mod.settings().target-1);mod.settings().save();}).bounds(x+w-72,y+116,28,20).build());
         plus=addRenderableWidget(FlatButton.flat(Component.literal("+"),b->{mod.settings().target=Math.min(1000,mod.settings().target+1);mod.settings().save();}).bounds(x+w-40,y+116,28,20).build());
         testDepth=addRenderableWidget(FlatButton.flat(Component.literal("Preview depth ping"),b->mod.previewDepth()).bounds(x+12,y+142,half,20).build());
         testWarning=addRenderableWidget(FlatButton.flat(Component.literal("Preview area warning"),b->mod.previewWarning()).bounds(x+16+half,y+142,half,20).build());
@@ -75,14 +75,23 @@ public final class FishingSettingsScreen extends Screen {
         ToolkitTheme.shadow(g,x,y,w,h,6);
         ToolkitTheme.fillRound(g,x,y,w,h,6,palette.panel());
         ToolkitTheme.outlineRound(g,x,y,w,h,6,palette.border());
-        g.fill(x+8,y,x+Math.min(w-8,84),y+2,palette.brand());
         g.text(font,"Fishing Pings",x+12,y+10,palette.text(),false);
         ToolkitTheme.text(g,font,"Quiet cues for depth, area and snapped lines",x+12,y+23,palette.muted());
         g.fill(x+12,y+33,x+w-12,y+34,palette.border());
+        g.fill(x+12,footer-5,x+w-12,footer-4,palette.divider());
         g.enableScissor(x+8,y+36,x+w-8,footer-8);
-        String targetText="Target depth: "+String.format(java.util.Locale.ROOT,"%.0f",mod.settings().target)+" blocks";
-        ToolkitTheme.text(g,font,targetText,x+(w-ToolkitTheme.textWidth(font,targetText))/2,y+122-scroll,palette.text());
-        g.disableScissor();super.extractRenderState(g,mx,my,tick);
+        String targetText=ToolkitTheme.clipText(font,Component.literal("Target depth: "+String.format(java.util.Locale.ROOT,"%.0f",mod.settings().target)+" blocks"),Math.max(0,w-92));
+        ToolkitTheme.text(g,font,targetText,x+12,y+122-scroll,palette.text());
+        g.disableScissor();
+        int maxScroll=Math.max(0,y+190-(footer-8));
+        if(maxScroll>0){
+            int trackTop=y+36,trackH=footer-8-trackTop;
+            int thumb=Math.max(12,trackH*trackH/(trackH+maxScroll));
+            int top=trackTop+scroll*(trackH-thumb)/maxScroll;
+            ToolkitTheme.fillRound(g,x+w-6,trackTop,3,trackH,1,palette.track());
+            ToolkitTheme.fillRound(g,x+w-6,top,3,thumb,1,palette.muted());
+        }
+        super.extractRenderState(g,mx,my,tick);
     }
     @Override public boolean mouseScrolled(double mx,double my,double horizontal,double vertical){if(mx>=x&&mx<=x+w&&my>=y+36&&my<footer){scroll+=(int)(-vertical*8);refresh();return true;}return super.mouseScrolled(mx,my,horizontal,vertical);}
     @Override public void onClose(){mod.settings().save();Minecraft.getInstance().setScreenAndShow(parent);}

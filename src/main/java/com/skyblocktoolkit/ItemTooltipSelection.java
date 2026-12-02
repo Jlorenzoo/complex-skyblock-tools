@@ -19,6 +19,7 @@ import net.minecraft.client.gui.screens.inventory.tooltip.DefaultTooltipPosition
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.Util;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.ItemStack;
@@ -28,7 +29,7 @@ import org.lwjgl.glfw.GLFW;
 public final class ItemTooltipSelection {
     private static final int PADDING = 3;
     // The vanilla tooltip retains its dark background and original text colors in either toolkit theme.
-    private static final int HIGHLIGHT = 0xA0495074;
+    private static final int HIGHLIGHT = 0x7AE5254A;
 
     public interface ContainerAccess {
         ItemTooltipSelection toolkit$getTooltipSelection();
@@ -39,6 +40,7 @@ public final class ItemTooltipSelection {
     private Caret end;
     private boolean captured;
     private boolean keepForCopy;
+    private long lastCopyTime;
 
     static void register(Minecraft client, AbstractContainerScreen<?> screen) {
         var selection = ((ContainerAccess) screen).toolkit$getTooltipSelection();
@@ -143,6 +145,7 @@ public final class ItemTooltipSelection {
             else for (int column = from; column < to; column++) result.appendCodePoint(metrics.codePoints().get(column));
         }
         client.keyboardHandler.setClipboard(result.toString());
+        lastCopyTime = Util.getMillis();
         keepForCopy = false;
         return true;
     }
@@ -284,6 +287,10 @@ public final class ItemTooltipSelection {
                 }
             }
             vanilla.extractText(graphics, font, x, y);
+            if (tooltip != null && !tooltip.rows.isEmpty() && index == tooltip.rows.size() - 1) {
+                int cueY = tooltip.y >= 20 ? tooltip.y - 18 : tooltip.y + tooltip.height + 5;
+                ToolkitMod.renderCopiedCue(graphics, font, tooltip.x + tooltip.width + 3, cueY, lastCopyTime, true);
+            }
         }
     }
 }

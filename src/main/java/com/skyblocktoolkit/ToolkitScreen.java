@@ -1,8 +1,10 @@
 package com.skyblocktoolkit;
 
 import com.moneybooster.*;
+import com.fishingpings.FishingConfig;
 import com.fishingpings.FishingConfig.BiteSound;
 import com.fishingpings.FishingEarnings;
+import com.fishingpings.FishingSignals;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -15,6 +17,9 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import com.mojang.blaze3d.platform.InputConstants;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.function.*;
 import org.lwjgl.glfw.GLFW;
@@ -22,41 +27,82 @@ import org.lwjgl.glfw.GLFW;
 /** One navigation surface for all modules and their live HUD placement. */
 public final class ToolkitScreen extends Screen {
     private static final Identifier LOGO=Identifier.fromNamespaceAndPath("skyblocktoolkit","textures/gui/logo.png");
+    private static final DateTimeFormatter HISTORY_DATE=DateTimeFormatter.ofPattern("dd MMM HH:mm:ss");
     private final Screen parent;
     static final int PRICES_PAGE=14;
     private static final int OPTION_HEIGHT=16;
     private record Dropdown(Button anchor,List<String> labels,int selected,IntConsumer choose){}
     private Dropdown dropdown;
     private int highlighted,firstOption;
-    private int page,scroll,contentHeight,dragging,soundReturnPage=2,hudReturnPage=1;
+    private int page,scroll,contentHeight,dragging,selectedHudId,hudReturnPage=1;
+    private boolean draggingScrollbar;
+    private int scrollbarGrabOffset;
     private double grabX,grabY;
     private int bindingTarget; // 0=none, 1=menu, 2=blackout, 3=sellall, 4=fullbright, 5=earnings details
-    private boolean fishEarnings;
     private boolean confirmingHaulReset;
+    private long hudResetConfirmUntil,layoutResetConfirmUntil,boosterResetConfirmUntil;
     private boolean openingPrices;
     private ToolkitAppearance.Menu appearance;
     private String statsProfileId,statsSessionId;
     private int statsSessionScroll;
+    private long boosterHistorySelectedId=-1;
+    private int boosterHistorySavedScroll;
+    private final Map<Long,ItemStack> boosterHistoryIcons=new HashMap<>();
     private final Map<ToolkitButton,ItemStack> statsItemTooltips=new LinkedHashMap<>();
     private long statsUpdated;
     private ItemStatsLocation statsArea;
     private final Set<String> expandedDetails=new HashSet<>();
     private int topicOffset;
-    private Button topicBack, haulResetButton;
+    private Button topicBack,haulResetButton;
     private final Map<Integer,String> selectedTopics=new HashMap<>();
     private record SearchTopic(int page,String category,String section){}
     private SearchTopic searchTopic;
     private Set<String> searchSettings;
     private int searchTop;
     private record Topic(String title,String summary){}
+    private record SidebarLabel(String text,int y){}
+    private final List<SidebarLabel> sidebarLabels=new ArrayList<>();
+
     private List<Topic> topics(){return switch(page){
-        case 1->List.of(new Topic("Booster timers","Money & XP timers, activation and ending alerts"),new Topic("Coconut alerts","Sound, banners and minimum boost"),new Topic("Earnings & statistics","History, rate tests and crop averages"));
-        case 2->List.of(new Topic("Farming","Crop visibility, earnings and gold shards"),new Topic("Fishing","Bite volume, depleted areas & earnings"),new Topic("Mining & XP","XP per hour and booster accounting"),new Topic("Current Haul","Saved fish and their estimated /sell value"));
-        case 3->SeasonalRegistry.ITEMS.stream().map(item->new Topic(item.name(),item.subtitle())).toList();
-        case 4->List.of(new Topic("Active HUD elements","Choose which displays appear in-game"),new Topic("Layout & positioning","Move displays or restore their positions"),new Topic("Treasure chests","Discovery details, estimates and appearance"),new Topic("Voice & music","See your microphone and music broadcast state"));
-        case 6->List.of(new Topic("Keyboard shortcuts","Global keybinds & tooltip copy"),new Topic("Startup","Auto-join & resource packs"),new Topic("Chat selection & copy","Drag select, copy & chat look"),new Topic("Auction notifications","Sale alerts, volume & previews"),new Topic("Sound Library","Browse & preview alert sounds"),new Topic("Display & visuals","Fullbright & lighting"),new Topic("Blackout (AFK)","AFK screen dim & wake controls"));
+        case 1->List.of(
+            new Topic("Booster timers & alerts","Money & XP timers, activation and ending alerts"),
+            new Topic("Coconut alerts","Sound, banners and minimum boost"),
+            new Topic("Booster history","Bonus earnings, coconut procs & item log"));
+        case 2->List.of(
+            new Topic("Crop visibility & HUDs","Clear Harvest, crop earnings & harvest rate"),
+            new Topic("Income sources & shards","Gold shards, Vote Keys & Realm crop payments"));
+        case 3->List.of(
+            new Topic("Regular fishing","Bite sound, depleted area & fishing earnings"),
+            new Topic("Void Rod",seasonalSubtitle("void_rod","Seasonal Fishing Rod · Reel depth alert & line-snap cues")),
+            new Topic("Oni Rod",seasonalSubtitle("oni_rod","Seasonal Fishing Rod · Cursed Energy chime & earnings")),
+            new Topic("Current Haul","Saved fish and their estimated /sell value"));
+        case 13->List.of(
+            new Topic("Item statistics","Individual items, sessions & area breakdown"),
+            new Topic("Rate tests","Measure hourly money or Minecraft XP rate"),
+            new Topic("XP & Mining","XP per hour HUD & booster accounting"));
+        case PRICES_PAGE->List.of(
+            new Topic("Currency & farming","GC exchange rate, Realm crops, shards & Vote Keys"),
+            new Topic("Player Warp fish (/pw)","Fish estimate source, Fish Market sync & /pw rates"),
+            new Topic("Server Shop fish (/sell)","IGM paid by /sell for raw and cooked fish"));
+        case 4->List.of(
+            new Topic("All HUD elements","Toggle displays, edit positions & reset layout"),
+            new Topic("Bone Leggings",seasonalSubtitle("bone_pants","Seasonal Armor Piece · Burning Rush Rune (all tiers)")),
+            new Topic("Treasure chests","Discovery details, estimates and appearance"),
+            new Topic("Voice & music","See your microphone and music broadcast state"));
+        case 6->List.of(
+            new Topic("Keybinds","Global keybinds & tooltip copy"),
+            new Topic("Display & Blackout (AFK)","Fullbright, potion icons & AFK blackout screen"),
+            new Topic("Chat & tooltips","Drag select, copy, chat look & tooltip notes"),
+            new Topic("Auction & sounds","Sale alerts, volume & Sound Library"),
+            new Topic("Startup & updates","Auto-join, resource packs & mod updates"));
         default->List.of();
     };}
+
+    private static String seasonalSubtitle(String id,String fallback){
+        var item=SeasonalRegistry.find(id);
+        return item!=null?item.subtitle():fallback;
+    }
+
     private boolean topic(String title,int top){
         if(searchTopic!=null)return title.equals(searchTopic.section());
         if(!title.equals(selectedTopics.get(page)))return false;
@@ -64,6 +110,7 @@ public final class ToolkitScreen extends Screen {
         topicOffset=top+16;
         return true;
     }
+
     private void topicOverview(){
         var list=topics();
         boolean grid=!layout.compact()&&list.size()>5&&layout.bodyWidth()>=340;
@@ -72,7 +119,7 @@ public final class ToolkitScreen extends Screen {
         for(int i=0;i<list.size();i++){
             var topic=list.get(i);
             String title=topic.title();
-            var item=page==3?SeasonalRegistry.ITEMS.stream().filter(it->it.name().equals(title)).findFirst().orElse(null):null;
+            var item=(page==3||page==4)?SeasonalRegistry.ITEMS.stream().filter(it->it.name().equals(title)).findFirst().orElse(null):null;
             int cardX=layout.bodyX()+(grid?(i%2)*(colW+gap):0);
             int rowTop=grid?(i/2)*38:top;
             var row=addRenderableWidget(item==null
@@ -83,25 +130,55 @@ public final class ToolkitScreen extends Screen {
             if(!grid)top+=height;
         }
     }
+
     private void openTopic(String title){
         confirmingHaulReset=false;
-        if(page==2&&title.equals("Current Haul")&&ToolkitConfig.get().liveFishPrices)FishMarketPrices.INSTANCE.refresh(true);
+        hudResetConfirmUntil=0;
+        boosterResetConfirmUntil=0;
+        if(page==1&&"Booster history".equals(title))boosterHistorySelectedId=-1;
+        if(page==13&&"Item statistics".equals(title)){statsProfileId=null;statsSessionId=null;}
+        if(((page==3&&"Current Haul".equals(title))||(page==PRICES_PAGE&&"Player Warp fish (/pw)".equals(title)))&&ToolkitConfig.get().liveFishPrices){
+            FishMarketPrices.INSTANCE.refresh(true);
+        }
         selectedTopics.put(page,title);scroll=0;bindingTarget=0;clearBody();buildBody();
         if(!controls.isEmpty())setFocused(controls.getFirst().widget());
     }
+
     private void backToTopics(){
         confirmingHaulReset=false;
+        hudResetConfirmUntil=0;
+        boosterResetConfirmUntil=0;
         String previous=selectedTopics.remove(page);scroll=0;bindingTarget=0;clearBody();buildBody();
         for(var row:controls)if(row.widget().getMessage().getString().equals(previous)){
             scroll=row.top();updateControls();setFocused(row.widget());break;
         }
     }
+
+    private void exitBoosterHistoryDetail(){
+        boosterHistorySelectedId=-1;
+        scroll=boosterHistorySavedScroll;
+        clearBody();buildBody();
+    }
+
     private void topicBack(){
         String topic=selectedTopics.get(page);
-        boolean haulTopic=page==2&&"Current Haul".equals(topic);
+        boolean haulTopic=page==3&&"Current Haul".equals(topic);
         boolean canReset=haulTopic&&!CurrentHaul.get().entries().isEmpty();
         int breadcrumbWidth=layout.bodyWidth()-(canReset?32:0);
-        topicBack=addRenderableWidget(ToolkitButton.breadcrumb(PAGES[page],topic,b->backToTopics(),layout.bodyX(),layout.bodyY(),breadcrumbWidth));
+        if(page==1&&"Booster history".equals(topic)&&boosterHistorySelectedId>=0&&BoosterStatsManager.history().find(boosterHistorySelectedId)!=null){
+            topicBack=addRenderableWidget(fixedBreadcrumb("< Booster history","Activation details",this::exitBoosterHistoryDetail,layout.bodyX(),layout.bodyY(),layout.bodyWidth()));
+        }else if(page==13&&"Item statistics".equals(topic)&&statsProfileId!=null){
+            var profile=ItemStatsTracker.history().profile(statsProfileId);
+            if(profile!=null&&statsSessionId!=null&&ItemStatsTracker.history().sessions(profile.id).stream().anyMatch(s->s.id.equals(statsSessionId))){
+                topicBack=addRenderableWidget(fixedBreadcrumb("< "+profile.title(),"Session",this::statsBackFromSession,layout.bodyX(),layout.bodyY(),layout.bodyWidth()));
+            }else if(profile!=null){
+                topicBack=addRenderableWidget(fixedBreadcrumb("< All items",profile.title(),()->{statsProfileId=null;scroll=0;statsRefresh();},layout.bodyX(),layout.bodyY(),layout.bodyWidth()));
+            }else{
+                topicBack=addRenderableWidget(ToolkitButton.breadcrumb(PAGES[page],topic,b->backToTopics(),layout.bodyX(),layout.bodyY(),breadcrumbWidth));
+            }
+        }else{
+            topicBack=addRenderableWidget(ToolkitButton.breadcrumb(PAGES[page],topic,b->backToTopics(),layout.bodyX(),layout.bodyY(),breadcrumbWidth));
+        }
         if(canReset){
             haulResetButton=addRenderableWidget(ToolkitButton.trashAction("Reset haul",b->{
                 confirmingHaulReset=true;
@@ -112,6 +189,71 @@ public final class ToolkitScreen extends Screen {
         }
         layout=new ToolkitLayout(layout.x(),layout.y(),layout.width(),layout.height(),layout.bodyX(),layout.bodyY()+(haulTopic&&layout.compact()?22:28),layout.bodyWidth(),layout.footerY(),layout.compact());
     }
+
+    private Button fixedBreadcrumb(String backLabel,String currentLabel,Runnable onBack,int x,int y,int w){
+        return new BreadcrumbButton(backLabel,currentLabel,onBack,x,y,w);
+    }
+
+    private final class BreadcrumbButton extends Button{
+        private final String backLabel,currentLabel;
+        BreadcrumbButton(String backLabel,String currentLabel,Runnable onBack,int x,int y,int w){
+            super(x,y,w,20,Component.literal(backLabel+" / "+currentLabel),b->onBack.run(),DEFAULT_NARRATION);
+            this.backLabel=backLabel;this.currentLabel=currentLabel;
+        }
+        @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float tick){
+            ToolkitButton.renderBreadcrumb(g,font,getX(),getY(),getWidth(),getHeight(),isHoveredOrFocused(),isFocused(),active,backLabel,currentLabel);
+        }
+    }
+
+    private final class SearchHeaderButton extends Button{
+        private final String heading;
+        SearchHeaderButton(String heading,int x,int y,int w,OnPress press){
+            super(x,y,w,16,Component.literal(heading),press,DEFAULT_NARRATION);
+            this.heading=heading;
+        }
+        @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float tick){
+            var palette=ToolkitTheme.palette();
+            boolean hover=isHoveredOrFocused()&&active;
+            if(hover){
+                ToolkitTheme.fillRound(g,getX(),getY(),getWidth(),getHeight(),3,palette.surface());
+                ToolkitTheme.outlineRound(g,getX(),getY(),getWidth(),getHeight(),3,isFocused()?palette.accent():palette.border());
+            }
+            int color=hover?palette.accent():palette.muted();
+            String clipped=ToolkitTheme.clipText(font,Component.literal(heading),Math.max(0,getWidth()-24));
+            ToolkitTheme.text(g,font,clipped,getX()+6,getY()+4,color);
+            ToolkitTheme.text(g,font,">",getX()+getWidth()-12,getY()+4,color);
+        }
+    }
+
+    private final class HistoryRowButton extends Button{
+        private final BoosterHistory.Entry entry;
+        HistoryRowButton(BoosterHistory.Entry entry,int x,int y,int w,OnPress press){
+            super(x,y,w,28,Component.literal(entry.source),press,DEFAULT_NARRATION);
+            this.entry=entry;
+        }
+        @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float tick){
+            var palette=ToolkitTheme.palette();
+            int x=getX(),y=getY(),w=getWidth(),h=getHeight();
+            boolean hover=isHoveredOrFocused()&&active;
+            int borderColor=isFocused()?palette.accent():hover?palette.accentTrack():palette.border();
+            ToolkitTheme.fillRound(g,x,y,w,h,4,hover?palette.hover():palette.surface());
+            ToolkitTheme.outlineRound(g,x,y,w,h,4,borderColor);
+            ItemStack icon=historyIcon(entry);
+            boolean hasIcon=!icon.isEmpty();
+            if(hasIcon)g.item(icon,x+7,y+6);
+            int textX=x+(hasIcon?28:8);
+            String bonus=entry.excluded?"Unavailable":"+"+BoosterStatsManager.formatMoney(entry.bonus);
+            int bonusW=ToolkitTheme.textWidth(font,bonus);
+            int bonusX=x+w-20-bonusW;
+            int maxW=Math.max(20,bonusX-textX-8);
+            ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(entry.source),maxW),textX,y+5,palette.text());
+            String subtitle=entry.percentage>0?"+"+entry.percentage+"% · "+(entry.durationSeconds<0?"?":formatDuration(entry.durationSeconds)):entry.effect;
+            ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(subtitle),maxW),textX,y+16,palette.muted());
+            ToolkitTheme.text(g,font,bonus,bonusX,y+10,palette.accent());
+            ToolkitTheme.text(g,font,">",x+w-12,y+10,hover?palette.accent():palette.muted());
+        }
+    }
+
     private boolean details(String title,int top){
         return details(title,top,layout.bodyWidth());
     }
@@ -154,24 +296,36 @@ public final class ToolkitScreen extends Screen {
         Label {top=ToolkitLayout.settingY(top);scale*=ToolkitTheme.MENU_TEXT_SCALE;}
         Label(Supplier<String> text,int top,int color,float scale){this(text,top,color,scale,0);}
     }
-    private static final String[] PAGES={"Boosters","Boosters","Skills","Seasonals","HUD & Overlays","HUD layout","Utilities","","","","","","","Stats","Prices"};
+    private static final String[] PAGES={"Boosters","Boosters","Farming","Fishing","HUD & Overlays","HUD layout","Utilities","","","","","","","Stats","Prices"};
     private static final String[] DESCRIPTIONS={
         "",
-        "Timers, coconut alerts & session statistics",
-        "Farming, fishing & mining helpers",
-        "Seasonal items, custom tools & unique gear",
+        "Timers, coconut alerts & booster history",
+        "Crop visibility, HUDs & farming income",
+        "Fishing alerts, seasonal rods & haul scans",
         "On-screen displays & layout configuration",
         "Interactive HUD placement canvas",
-        "Chat selection, auction sales & blackout mode","","","","","","",
-        "Individual items, earnings & past sessions",
+        "Keybinds, blackout, chat, sounds & updates","","","","","","",
+        "Item statistics, rate tests & XP tracking",
         "Item values used by earnings estimates"
     };
+
     public ToolkitScreen(Screen parent,int page){
+        this(parent,page,null);
+    }
+
+    public ToolkitScreen(Screen parent,int page,String topic){
         super(Component.literal("Complexify"));
         this.parent=parent;
         this.page=routePage(page);
-        openingPrices=this.page==PRICES_PAGE;
+        this.openingPrices=this.page==PRICES_PAGE;
+        if(topic!=null&&!topic.isBlank()){
+            this.selectedTopics.put(this.page,topic);
+            if(((this.page==3&&"Current Haul".equals(topic))||(this.page==PRICES_PAGE&&"Player Warp fish (/pw)".equals(topic)))&&ToolkitConfig.get().liveFishPrices){
+                FishMarketPrices.INSTANCE.refresh(true);
+            }
+        }
     }
+
     private static int routePage(int p){
         return switch(p){
             case 0,1->1;
@@ -184,58 +338,98 @@ public final class ToolkitScreen extends Screen {
             default->Math.clamp(p,1,6);
         };
     }
+
     @Override protected void init(){
         appearance=ToolkitAppearance.menu();
-        dropdown=null;
+        dropdown=null;draggingScrollbar=false;
         if(openingPrices){
             openingPrices=false;
             if(ToolkitConfig.get().liveFishPrices)FishMarketPrices.INSTANCE.refresh(true);
         }
-        layout=ToolkitLayout.hub(width,height,appearance);topicBack=null;haulResetButton=null;navButtons.clear();controls.clear();statsItemTooltips.clear();labels.clear();dividers.clear();haulAmounts.clear();haulPanels.clear();settingFields.clear();contentHeight=0;
+        layout=ToolkitLayout.hub(width,height,appearance);topicBack=null;haulResetButton=null;navButtons.clear();sidebarLabels.clear();controls.clear();statsItemTooltips.clear();labels.clear();dividers.clear();haulAmounts.clear();haulPanels.clear();settingFields.clear();contentHeight=0;
         if(page==5){initLayout();return;}
         int x=layout.x(),y=layout.y(),w=layout.width();
         addThemeButton(x,y,w);
         rebuildNavButtons();
-        addRenderableWidget(ToolkitButton.action(appearance.editHudLabel(),b->go(5),x+12,layout.footerY(),96,20));
-        addRenderableWidget(ToolkitButton.action(appearance.closeLabel(),b->onClose(),x+w-76,layout.footerY(),64,20));
+        int editW=Math.min(96,Math.max(60,w/3-8));
+        int closeW=Math.min(64,Math.max(48,w/4));
+        int editX=x+12,closeX=x+w-12-closeW;
+        addRenderableWidget(ToolkitButton.action(appearance.editHudLabel(),b->go(5),editX,layout.footerY(),editW,20));
+        addRenderableWidget(ToolkitButton.action(appearance.closeLabel(),b->onClose(),closeX,layout.footerY(),closeW,20));
         if(UpdateManager.isUpdateAvailable()){
-            String updateText=UpdateManager.getState()==UpdateManager.State.DOWNLOADING?"Downloading...":
-                              UpdateManager.getState()==UpdateManager.State.READY_RESTART?"Restart Game":
-                              "Update v"+UpdateManager.getLatestVersion();
-            int ux=x+112,uw=Math.max(70,(x+w-80)-ux);
-            addRenderableWidget(ToolkitButton.action(updateText,b->{
-                UpdateManager.triggerUpdateFromCommand();
-                if(UpdateManager.getState()==UpdateManager.State.READY_RESTART)onClose();
-            },ux,layout.footerY(),Math.min(uw,104),20));
+            int ux=editX+editW+6,availW=closeX-6-ux;
+            if(availW>=52){
+                String updateText=UpdateManager.getState()==UpdateManager.State.DOWNLOADING?(availW<84?"Updating...":"Downloading..."):
+                                  UpdateManager.getState()==UpdateManager.State.READY_RESTART?(availW<84?"Restart":"Restart Game"):
+                                  (availW<84?"Update":"Update v"+UpdateManager.getLatestVersion());
+                addRenderableWidget(ToolkitButton.accentAction(updateText,b->{
+                    UpdateManager.triggerUpdateFromCommand();
+                    if(UpdateManager.getState()==UpdateManager.State.READY_RESTART)onClose();
+                },ux,layout.footerY(),Math.min(availW,108),20));
+            }
         }
 
         initSearch();
         buildBody();
     }
+
     private void rebuildNavButtons(){
         for(var nav:navButtons)removeWidget(nav);
         navButtons.clear();
-        int x=layout.x(),y=layout.y(),w=layout.width();
-        int[] targets={1,2,3,13,PRICES_PAGE,4,6};String[] names={"Boosters","Skills","Seasonals","Stats","Prices","HUD & Overlays","Utilities"};
-        String[] compactNames={"Boost","Skills","Season","Stats","Prices","HUD","Utils"};
+        sidebarLabels.clear();
+        int x=layout.x(),y=layout.y(),w=layout.width(),h=layout.height();
+        int[] targets={1,2,3,13,PRICES_PAGE,4,6};
+        String[] names={"Boosters","Farming","Fishing","Stats","Prices","HUD & Overlays","Utilities"};
+        String[] compactNames={"Boost","Farm","Fish","Stats","Prices","HUD","Utils"};
         boolean highlightCategory=query.isBlank();
+        if(layout.compact()){
+            for(int i=0;i<targets.length;i++){
+                final int target=targets[i];
+                int bx=x+6+i*((w-12)/targets.length);
+                int by=y+40,bw=(w-12)/targets.length-2;
+                var nav=addRenderableWidget(ToolkitButton.nav(compactNames[i],button->go(target),bx,by,bw,20,highlightCategory&&page==target));
+                nav.setTooltip(Tooltip.create(Component.literal(names[i])));
+                navButtons.add(nav);
+            }
+            return;
+        }
+        boolean spacious=h>=340;
+        int labelGap=spacious?10:6;
+        int rowPitch=spacious?24:22;
+        int curY=y+(spacious?78:76);
+        int[] groupStarts={0,3,5};
+        String[] groupTitles={"GAMEPLAY","ECONOMY","INTERFACE"};
+        int groupIdx=0;
         for(int i=0;i<targets.length;i++){
-            final int target=targets[i];int bx=layout.compact()?x+6+i*((w-12)/targets.length):x+12;
-            int by=layout.compact()?y+40:y+82+i*27,bw=layout.compact()?(w-12)/targets.length-2:112;
-            var nav=addRenderableWidget(ToolkitButton.nav(layout.compact()?compactNames[i]:names[i],button->go(target),bx,by,bw,20,highlightCategory&&page==target));
+            if(groupIdx<groupStarts.length&&i==groupStarts[groupIdx]){
+                if(i>0)curY+=spacious?6:2;
+                sidebarLabels.add(new SidebarLabel(groupTitles[groupIdx],curY));
+                curY+=labelGap;
+                groupIdx++;
+            }
+            final int target=targets[i];
+            var nav=addRenderableWidget(ToolkitButton.nav(names[i],button->go(target),x+12,curY,112,20,highlightCategory&&page==target));
             nav.setTooltip(Tooltip.create(Component.literal(names[i])));
             navButtons.add(nav);
+            curY+=rowPitch;
         }
     }
+
     private void go(int next){
         persist();
         if(next==page)selectedTopics.remove(page);
-        if(next==5)layoutReturnPage=page==5?1:page;
+        if(next==5){
+            layoutReturnPage=page==5?1:page;
+            layoutResetConfirmUntil=0;
+            selectedHudId=0;
+        }
         page=next==0?1:next;
         openingPrices=page==PRICES_PAGE;
-        scroll=0;dragging=0;bindingTarget=0;fishEarnings=false;confirmingHaulReset=false;query="";
+        scroll=0;dragging=0;draggingScrollbar=false;bindingTarget=0;confirmingHaulReset=false;
+        hudResetConfirmUntil=0;boosterResetConfirmUntil=0;query="";
         rebuildWidgets();
     }
+
     private void initSearch(){
         int sx,sy,sw,editW,clearX,clearY,clearW,clearH;
         if(!layout.compact()){
@@ -267,7 +461,9 @@ public final class ToolkitScreen extends Screen {
             clearBody();buildBody();
         });
     }
+
     private void clearBody(){
+        draggingScrollbar=false;
         if(topicBack!=null){removeWidget(topicBack);topicBack=null;}
         if(haulResetButton!=null){removeWidget(haulResetButton);haulResetButton=null;}
         for(var control:controls){
@@ -276,31 +472,32 @@ public final class ToolkitScreen extends Screen {
         }
         controls.clear();statsItemTooltips.clear();labels.clear();dividers.clear();haulAmounts.clear();haulPanels.clear();settingFields.clear();contentHeight=0;
     }
+
     private void buildBody(){
         layout=ToolkitLayout.hub(width,height,appearance);
         topicOffset=0;
         if(!query.isBlank())buildSearchResults();
-        else if(page==PRICES_PAGE)prices();
-        else if(page==13)stats();
         else if(!selectedTopics.containsKey(page))topicOverview();
-        else {
+        else{
             topicBack();
             buildTopic(page);
         }
         contentHeight=ToolkitLayout.settingY(contentHeight);
         updateControls();
     }
+
     private void buildTopic(int category){
         switch(category){
             case 1->boosters();
-            case 2->skills();
-            case 3->seasonals();
+            case 2->farming();
+            case 3->fishing();
             case 4->hudOverlays();
             case 6->utilities();
-            case 13->currentItemButton();
+            case 13->stats();
             case PRICES_PAGE->prices();
         }
     }
+
     private void buildSearchResults(){
         var groups=new LinkedHashMap<SearchTopic,Set<String>>();
         for(var entry:ToolkitSearch.find(query)){
@@ -308,15 +505,30 @@ public final class ToolkitScreen extends Screen {
             groups.computeIfAbsent(group,key->new HashSet<>()).add(entry.setting());
         }
         if(groups.isEmpty()){
-            label("No settings found. Try sound, HUD or key.",0);
+            int top=emptyCard(0,"No settings matching \""+query.strip()+"\"","Try a quick suggestion or another keyword:");
+            String[] suggestions={"sound","HUD","key","prices","blackout"};
+            int gap=6,sx=0,rowTop=top;
+            for(String term:suggestions){
+                int pw=Math.min(layout.bodyWidth(),Math.max(44,ToolkitTheme.textWidth(font,term)+18));
+                if(sx>0&&sx+pw>layout.bodyWidth()){sx=0;rowTop+=22;}
+                var pill=addRenderableWidget(ToolkitButton.pill(term,b->{
+                    searchBox.setValue(term);
+                    setFocused(searchBox);
+                },layout.bodyX()+sx,layout.bodyY(),pw,18,false));
+                controls.add(new Control(pill,rowTop,18));
+                contentHeight=Math.max(contentHeight,rowTop+18);
+                sx+=pw+gap;
+            }
             return;
         }
         searchTop=0;
         for(var group:groups.entrySet()){
             var topic=group.getKey();
             String heading=topic.category()+" / "+topic.section();
-            labels.add(new Label(()->heading,searchTop,ToolkitTheme.palette().muted(),1,6));
-            searchTop+=14;
+            var header=addRenderableWidget(new SearchHeaderButton(heading,layout.bodyX(),layout.bodyY(),layout.bodyWidth(),b->jumpToSearchTopic(topic)));
+            controls.add(new Control(header,searchTop,16));
+            contentHeight=Math.max(contentHeight,searchTop+16);
+            searchTop+=18;
             searchTopic=topic;
             searchSettings=group.getValue();
             try{
@@ -328,6 +540,20 @@ public final class ToolkitScreen extends Screen {
             searchTop+=6;
         }
     }
+
+    private void jumpToSearchTopic(SearchTopic topic){
+        page=topic.page();
+        openingPrices=page==PRICES_PAGE;
+        if(page==1&&"Booster history".equals(topic.section()))boosterHistorySelectedId=-1;
+        if(page==13&&"Item statistics".equals(topic.section())){statsProfileId=null;statsSessionId=null;}
+        if(((page==3&&"Current Haul".equals(topic.section()))||(page==PRICES_PAGE&&"Player Warp fish (/pw)".equals(topic.section())))&&ToolkitConfig.get().liveFishPrices){
+            FishMarketPrices.INSTANCE.refresh(true);
+        }
+        selectedTopics.put(page,topic.section());
+        savedScroll=0;
+        searchBox.setValue("");
+    }
+
     /** Reuse the topic controls and their callbacks while laying out only matching rows. */
     private int settingTop(String name,int top,int height){
         if(searchTopic==null)return top-topicOffset;
@@ -336,6 +562,7 @@ public final class ToolkitScreen extends Screen {
         searchTop+=height;
         return result;
     }
+
     private void addThemeButton(int x,int y,int w){
         var cfg=ToolkitConfig.get();
         var button=addRenderableWidget(ToolkitButton.themeSwitch(b->{
@@ -343,10 +570,12 @@ public final class ToolkitScreen extends Screen {
         },x+w-72,y+10,cfg.lightMode));
         button.setTooltip(Tooltip.create(Component.literal("Switch to "+(cfg.lightMode?"dark":"light")+" theme")));
     }
+
     private void label(Supplier<String> text,int top,int color,float scale){
         if(searchTopic!=null)return;
         top-=topicOffset;labels.add(new Label(text,top,color,scale));contentHeight=Math.max(contentHeight,top+(int)(10*scale));}
     private void label(String text,int top){label(()->text,top,ToolkitTheme.palette().muted(),1);}
+
     private void button(String text,int top,Runnable action){
         int half=(layout.bodyWidth()-8)/2;
         int w=Math.min(layout.bodyWidth(),Math.max(half,ToolkitTheme.textWidth(font,text)+24));
@@ -390,13 +619,14 @@ public final class ToolkitScreen extends Screen {
             public void onRelease(MouseButtonEvent e){super.onRelease(e);persist();}
             public void extractWidgetRenderState(GuiGraphicsExtractor g,int mx,int my,float tick){
                 var palette=ToolkitTheme.palette();
-                if(isHoveredOrFocused())ToolkitTheme.rounded(g,getX(),getY(),getWidth(),getHeight(),3,palette.surface());
+                int borderColor=isFocused()?palette.accent():isHovered()?palette.accentTrack():palette.border();
+                ToolkitTheme.fillRound(g,getX(),getY(),getWidth(),getHeight(),4,isHoveredOrFocused()?palette.hover():palette.surface());
+                ToolkitTheme.outlineRound(g,getX(),getY(),getWidth(),getHeight(),4,borderColor);
                 String percent=Math.round(value*maximum*100)+"%";
                 ToolkitTheme.text(g,font,percent,getRight()-6-ToolkitTheme.textWidth(font,percent),getY()+6,palette.muted());
                 int end=getRight()-44,start=getX()+4,knob=start+(int)((end-start)*value),cy=getY()+10;
                 g.fill(start,cy-1,end,cy+1,palette.track());g.fill(start,cy-1,knob,cy+1,palette.accentTrack());
                 ToolkitTheme.rounded(g,knob-2,cy-3,4,6,2,palette.accent());
-
             }
         });slider.setMessage(Component.literal(name+": "+Math.round(setting*100)+"%"));controls.add(new Control(slider,top,20));contentHeight=Math.max(contentHeight,top+20);
     }
@@ -413,6 +643,18 @@ public final class ToolkitScreen extends Screen {
         labels.add(new Label(()->text,top,ToolkitTheme.palette().muted(),ToolkitTheme.MENU_HELP_SCALE/ToolkitTheme.MENU_TEXT_SCALE,6));
         contentHeight=Math.max(contentHeight,top+8);
     }
+    private void hintFor(String ownerSetting,Supplier<String> text,int top){
+        int resolvedTop;
+        if(searchTopic!=null){
+            if(!searchSettings.contains(ownerSetting))return;
+            resolvedTop=searchTop;
+            searchTop+=11;
+        }else{
+            resolvedTop=top-topicOffset;
+        }
+        labels.add(new Label(text,resolvedTop,ToolkitTheme.palette().muted(),ToolkitTheme.MENU_HELP_SCALE/ToolkitTheme.MENU_TEXT_SCALE,6));
+        contentHeight=Math.max(contentHeight,resolvedTop+8);
+    }
     private void toggleCell(String text,int top,int column,BooleanSupplier state,Runnable action){
         int half=(layout.bodyWidth()-10)/2;toggleAt(text,top,column*(half+10),half,state,action);
     }
@@ -423,45 +665,263 @@ public final class ToolkitScreen extends Screen {
         var b=addRenderableWidget(ToolkitButton.toggle(text,unused->{action.run();persist();updateControls();},layout.bodyX()+offset,layout.bodyY()+top-scroll,width,20,state));
         controls.add(new Control(b,top,20));contentHeight=Math.max(contentHeight,top+20);
     }
+
     private void boosters(){
         var toolkit=ToolkitConfig.get();
-        if(topic("Booster timers",0)){
+        if(topic("Booster timers & alerts",0)){
             toggleCell("Money timer",16,0,()->toolkit.boosterHud,()->toolkit.boosterHud=!toolkit.boosterHud);
             toggleCell("XP timer",16,1,()->toolkit.xpBoosterHud,()->toolkit.xpBoosterHud=!toolkit.xpBoosterHud);
-            toggle("5-second reminder","Soft highlight when a visible timer is ending.",40,()->toolkit.boosterReminder,()->toolkit.boosterReminder=!toolkit.boosterReminder);
-            label(()->timerStatus(BoosterTimers.Type.MONEY),72,ToolkitTheme.palette().moneyText(),1);
-            label(()->timerStatus(BoosterTimers.Type.XP),86,ToolkitTheme.palette().xpText(),1);
-            if(details("Alert appearance & previews",112)){
-                toggle("Ending banner",140,()->toolkit.boosterExpiringAlert,()->toolkit.boosterExpiringAlert=!toolkit.boosterExpiringAlert);
-                toggle("Ending screen flash",164,()->toolkit.expiringFlash,()->toolkit.expiringFlash=!toolkit.expiringFlash);
-                toggle("Money alert",188,()->toolkit.moneyVisualAlert,()->toolkit.moneyVisualAlert=!toolkit.moneyVisualAlert);
-                toggle("XP alert",212,()->toolkit.xpVisualAlert,()->toolkit.xpVisualAlert=!toolkit.xpVisualAlert);
-                pair(()->"Preview XP alert",VisualAlertOverlay::previewXpAlert,()->"Preview ending",VisualAlertOverlay::previewExpiringAlert,236);
+            label(()->timerStatus(BoosterTimers.Type.MONEY),42,ToolkitTheme.palette().moneyText(),1);
+            label(()->timerStatus(BoosterTimers.Type.XP),56,ToolkitTheme.palette().xpText(),1);
+            toggle("5-second reminder","Soft highlight when a visible timer is ending.",74,()->toolkit.boosterReminder,()->toolkit.boosterReminder=!toolkit.boosterReminder);
+            if(details("Banners, flashes & previews",108)){
+                toggle("Money alert",136,()->toolkit.moneyVisualAlert,()->toolkit.moneyVisualAlert=!toolkit.moneyVisualAlert);
+                toggle("XP alert",160,()->toolkit.xpVisualAlert,()->toolkit.xpVisualAlert=!toolkit.xpVisualAlert);
+                toggle("Ending banner",184,()->toolkit.boosterExpiringAlert,()->toolkit.boosterExpiringAlert=!toolkit.boosterExpiringAlert);
+                toggle("Ending screen flash",208,()->toolkit.expiringFlash,()->toolkit.expiringFlash=!toolkit.expiringFlash);
+                pair(()->"Preview money",VisualAlertOverlay::previewMoneyAlert,()->"Preview XP",VisualAlertOverlay::previewXpAlert,232);
+                button("Preview ending",256,VisualAlertOverlay::previewExpiringAlert);
             }
         }
         if(topic("Coconut alerts",0)){
             toggleCell("Coconut sound",16,0,()->toolkit.coconutSoundEnabled,()->toolkit.coconutSoundEnabled=!toolkit.coconutSoundEnabled);
             toggleCell("Coconut banner",16,1,()->toolkit.coconutVisualAlert,()->toolkit.coconutVisualAlert=!toolkit.coconutVisualAlert);
             toggle("Coconut screen flash",40,()->toolkit.coconutFlash,()->toolkit.coconutFlash=!toolkit.coconutFlash);
-            thresholdField(64);
-            hint("Alert at or above this %. 0 = every money boost.",84);
-            pair(()->"Preview sound",CoconutNotifier::preview,()->"Preview coconut",VisualAlertOverlay::previewCoconutAlert,100);
+            dropdown("Coconut alert sound",64,()->toolkit.audioChoice(ToolkitAudio.Cue.COCONUT).label,anchor->openAudioSamples(anchor,ToolkitAudio.Cue.COCONUT));
+            thresholdField(88);
+            hintFor("Minimum boost (%)",()->"0 = every money boost",108);
+            pair(()->"Preview sound",CoconutNotifier::preview,()->"Preview coconut",VisualAlertOverlay::previewCoconutAlert,124);
         }
-        if(topic("Earnings & statistics",0)){
-            pair(()->"History",()->Minecraft.getInstance().setScreenAndShow(new BoosterHistoryScreen(this)),()->"Rate tests",()->Minecraft.getInstance().setScreenAndShow(new BoosterStatsScreen(this,true)),16);
-            label(()->"Session bonus: +"+BoosterStatsManager.formatMoney(BoosterStatsManager.getSessionBonusEarned()),48,ToolkitTheme.palette().text(),1);
-            label(()->{var e=BoosterStatsManager.history().latestMoneyBooster();return "Latest bonus: "+(e==null?"--":"+"+BoosterStatsManager.formatMoney(e.bonus));},64,ToolkitTheme.palette().muted(),1);
-            link("Farming income settings",92,2,"Farming");
+        if(topic("Booster history",0)){
+            boosterHistory();
         }
     }
+
+    private void boosterHistory(){
+        var history=BoosterStatsManager.history();
+        BoosterHistory.Entry detail=boosterHistorySelectedId>=0?history.find(boosterHistorySelectedId):null;
+        if(searchTopic==null&&detail!=null){
+            var palette=ToolkitTheme.palette();
+            ItemStack icon=historyIcon(detail);
+            boolean hasIcon=!icon.isEmpty();
+            if(hasIcon){
+                var badge=addRenderableWidget(ToolkitButton.statCard(detail.source,detail.percentage>0?"+"+detail.percentage+"%":"No boost",detail.itemName,icon,true,layout.bodyX(),layout.bodyY(),layout.bodyWidth()));
+                int rel=16-topicOffset;
+                controls.add(new Control(badge,rel,badge.getHeight()));
+                contentHeight=Math.max(contentHeight,rel+badge.getHeight());
+            }else{
+                label(()->detail.source,16,palette.text(),1);
+                label(detail.itemName,30);
+            }
+            int top=hasIcon?60:48;
+            top=statsCard("Boost",detail.percentage>0?"+"+detail.percentage+"%":"No money boost","Announced: "+(detail.durationSeconds<0?"Unknown":formatDuration(detail.durationSeconds)),Items.EXPERIENCE_BOTTLE,top,false);
+            top=statsCard("Booster bonus (est.)",detail.excluded?"Unavailable":"+"+BoosterStatsManager.formatMoney(detail.bonus),"Tracked: "+formatDuration(detail.elapsedSeconds(System.currentTimeMillis())),Items.EMERALD,top,false);
+            label(()->detail.status+" · "+HISTORY_DATE.format(Instant.ofEpochMilli(detail.started).atZone(ZoneId.systemDefault())),top+4,palette.muted(),1);
+            String note=detail.excluded?detail.exclusionReason:detail.percentage==0?"Effect: "+detail.effect:detail.inferredSource?"Source matched to an item used within 5s.":"Source: "+detail.source;
+            label(()->note,top+18,palette.muted(),1);
+            return;
+        }
+        if(searchTopic==null){
+            var palette=ToolkitTheme.palette();
+            var last=history.latestMoneyBooster();
+            int total=BoosterStatsManager.getCoconutTotalEffects(),procs=BoosterStatsManager.getCoconutBoosterProcs();
+            label(()->"Latest bonus: "+(last==null?"--":"+"+BoosterStatsManager.formatMoney(last.bonus)+(last.percentage>0?" ("+last.source+" · +"+last.percentage+"%)":"")),16,palette.accent(),1);
+            label(()->"Session bonus: +"+BoosterStatsManager.formatMoney(BoosterStatsManager.getSessionBonusEarned())+" · Coconut boosts: "+procs+"/"+total,30,palette.text(),1);
+        }
+        var money=ModConfig.getInstance();
+        setting("Filter",48,()->money.isHistoryMoneyOnly()?"Money boosts only":"All consumables",()->{money.toggleHistoryFilter();boosterHistorySelectedId=-1;});
+        int half=(layout.bodyWidth()-8)/2;
+        int resetTop=settingTop("Reset totals",72,20);
+        if(resetTop>=0){
+            addAction(()->System.currentTimeMillis()<boosterResetConfirmUntil?"Confirm reset":"Reset totals",resetTop,0,searchTopic==null?half:layout.bodyWidth(),()->{
+                long now=System.currentTimeMillis();
+                if(now<boosterResetConfirmUntil){
+                    BoosterStatsManager.resetStats();
+                    boosterResetConfirmUntil=0;
+                    boosterHistorySelectedId=-1;
+                }else{
+                    boosterResetConfirmUntil=now+3000L;
+                }
+            });
+        }
+        int rateTop=settingTop("Rate tests",72,20);
+        if(rateTop>=0){
+            addAction(()->"Rate tests",rateTop,searchTopic==null?half+8:0,searchTopic==null?layout.bodyWidth()-8-half:layout.bodyWidth(),()->{selectedTopics.put(13,"Rate tests");go(13);});
+        }
+        if(searchTopic!=null)return;
+        var list=history.newestFirst(money.isHistoryMoneyOnly());
+        int top=98;
+        if(list.isEmpty()){
+            emptyCard(top,money.isHistoryMoneyOnly()?"No money boosts recorded yet.":"New item uses will appear here.",
+                    "Older totals have no per-item records.");
+            return;
+        }
+        for(var entry:list){
+            int rel=top-topicOffset;
+            var row=addRenderableWidget(new HistoryRowButton(entry,layout.bodyX(),layout.bodyY(),layout.bodyWidth(),b->{
+                boosterHistorySavedScroll=scroll;
+                boosterHistorySelectedId=entry.id;
+                scroll=0;
+                clearBody();buildBody();
+            }));
+            controls.add(new Control(row,rel,28));
+            contentHeight=Math.max(contentHeight,rel+28);
+            top+=32;
+        }
+    }
+
+    private ItemStack historyIcon(BoosterHistory.Entry e){
+        if(Minecraft.getInstance().level==null)return ItemStack.EMPTY;
+        return boosterHistoryIcons.computeIfAbsent(e.id,k->BoosterSources.icon(e));
+    }
+
+    private static String formatDuration(long seconds){
+        return seconds<60?seconds+"s":seconds/60+"m "+seconds%60+"s";
+    }
+
+    private void farming(){
+        var toolkit=ToolkitConfig.get();var money=ModConfig.getInstance();
+        if(topic("Crop visibility & HUDs",0)){
+            toggle("Clear Harvest textures","Dim immature crops to spot ready plants.",16,ClearHarvest::isEnabled,()->ClearHarvest.toggle(Minecraft.getInstance()));
+            toggle("Crop earnings HUD",48,()->toolkit.cropEarningsHud,()->toolkit.cropEarningsHud=!toolkit.cropEarningsHud);
+            toggle("Harvest per hour HUD",72,()->toolkit.cropHarvestHud,()->toolkit.cropHarvestHud=!toolkit.cropHarvestHud);
+            toggle("Include boosters in crop average",96,money::includesBoostersInAverage,money::toggleAverageBoosters);
+            label(CropHarvestTracker::averageLabel,120,ToolkitTheme.palette().accent(),1);
+            link("Edit prices",136,PRICES_PAGE,"Currency & farming");
+            button("Compare income: Rate tests",164,()->{toolkit.rateTestXp=false;selectedTopics.put(13,"Rate tests");go(13);});
+        }
+        if(topic("Income sources & shards",0)){
+            toggle("Include gold shards in income","Silent farming drops need a held hoe.",16,()->toolkit.includeGoldShards,()->toolkit.includeGoldShards=!toolkit.includeGoldShards);
+            toggle("Include Vote Keys in earnings HUD",48,()->toolkit.includeVoteKeys,()->toolkit.includeVoteKeys=!toolkit.includeVoteKeys);
+            toggle("Include Realm crop payments","Add harvest rate to earnings only in Realm.",72,()->toolkit.realmCropIncome,()->toolkit.realmCropIncome=!toolkit.realmCropIncome);
+            label(GoldShardTracker::label,106,ToolkitTheme.palette().accent(),1);
+            label(CropHarvestTracker::realmIncomeLabel,122,ToolkitTheme.palette().accent(),1);
+            link("Edit farming prices",142,PRICES_PAGE,"Currency & farming");
+        }
+    }
+
+    private void fishing(){
+        var fishing=ToolkitMod.FISHING;var fishCfg=fishing.settings();var toolkit=ToolkitConfig.get();
+        if(topic("Regular fishing",0)){
+            toggle("Fishing earnings HUD",16,()->toolkit.fishEarningsHud,()->toolkit.fishEarningsHud=!toolkit.fishEarningsHud);
+            setting("Earnings window",40,()->fishCfg.earningsWindow==60?"60 seconds":"5 minutes",()->fishCfg.earningsWindow=fishCfg.earningsWindow==60?300:60);
+            label(()->fishCfg.hasPrices()?ToolkitMod.fishingLabel():"Set fish prices to estimate earnings.",64,ToolkitTheme.palette().text(),1);
+            biteSoundDropdown("Bite sound",82);
+            slider("Bite sound volume",106,fishCfg.biteSoundVolume,FishingConfig.MAX_BITE_SOUND_VOLUME,v->fishCfg.biteSoundVolume=(float)v);
+            button("Preview bite sound",130,fishing::previewBite);
+            toggle("Depleted area",156,()->fishCfg.warningEnabled,()->{fishCfg.warningEnabled=!fishCfg.warningEnabled;fishing.warningChanged();});
+            dropdown("Depleted alert sound",180,()->toolkit.audioChoice(ToolkitAudio.Cue.DEPLETED).label,anchor->openAudioSamples(anchor,ToolkitAudio.Cue.DEPLETED));
+            slider("Fishing alert volume",204,fishCfg.volume,3,v->fishCfg.volume=(float)v);
+            button("Preview depleted warning",228,fishing::previewWarning);
+            link("Edit fish prices",254,PRICES_PAGE,"Player Warp fish (/pw)");
+        }
+        if(topic("Void Rod",0)){
+            buildVoidRodSettings(16);
+        }
+        if(topic("Oni Rod",0)){
+            buildOniRodSettings(16);
+        }
+        if(topic("Current Haul",0)){
+            haul();
+        }
+    }
+
+    private void stats(){
+        if(topic("Item statistics",0)){
+            statsItems();
+        }
+        if(topic("Rate tests",0)){
+            rateTests();
+        }
+        if(topic("XP & Mining",0)){
+            var toolkit=ToolkitConfig.get();
+            toggle("XP per hour HUD","Appears while you collect XP.",16,()->toolkit.xpEarningsHud,()->toolkit.xpEarningsHud=!toolkit.xpEarningsHud);
+            toggle("Include XP boosters",48,()->toolkit.xpIncludesBoosters,()->toolkit.xpIncludesBoosters=!toolkit.xpIncludesBoosters);
+            label(XpTracker::averageLabel,76,ToolkitTheme.palette().xpText(),1);
+            button("Measure XP: Rate tests",104,()->{toolkit.rateTestXp=true;openTopic("Rate tests");});
+        }
+    }
+
+    private void rateTests(){
+        var cfg=ToolkitConfig.get();
+        boolean xp=RateTracker.isXpSelected();
+        boolean busy=RateTracker.isPreparing()||RateTracker.isRunning();
+        int half=(layout.bodyWidth()-8)/2;
+        int moneyTop=settingTop("Money",16,20);
+        if(moneyTop>=0){
+            var b=addRenderableWidget(ToolkitButton.pill("Money",unused->{cfg.rateTestXp=false;persist();statsRefresh();},layout.bodyX(),layout.bodyY(),searchTopic==null?half:layout.bodyWidth(),20,!xp));
+            controls.add(new Control(b,moneyTop,20));contentHeight=Math.max(contentHeight,moneyTop+20);
+        }
+        int xpTop=settingTop("Minecraft XP",16,20);
+        if(xpTop>=0){
+            var b=addRenderableWidget(ToolkitButton.pill("Minecraft XP",unused->{cfg.rateTestXp=true;persist();statsRefresh();},layout.bodyX()+(searchTopic==null?half+8:0),layout.bodyY(),searchTopic==null?layout.bodyWidth()-8-half:layout.bodyWidth(),20,xp));
+            controls.add(new Control(b,xpTop,20));contentHeight=Math.max(contentHeight,xpTop+20);
+        }
+        var durations=RateTracker.Duration.values();
+        String[] durNames={"1 min","5 min","Free run"};
+        int third=(layout.bodyWidth()-12)/3;
+        for(int i=0;i<durations.length;i++){
+            final var dur=durations[i];
+            int dTop=settingTop(durNames[i],40,20);
+            if(dTop>=0){
+                int dx=searchTopic==null?layout.bodyX()+i*(third+6):layout.bodyX();
+                int dw=searchTopic==null?(i==2?layout.bodyWidth()-2*(third+6):third):layout.bodyWidth();
+                var pill=addRenderableWidget(ToolkitButton.pill(durNames[i],unused->{RateTracker.setSelectedDuration(dur);statsRefresh();},dx,layout.bodyY(),dw,20,RateTracker.getSelectedDuration()==dur));
+                pill.active=!busy&&!RateTracker.isSettling();
+                controls.add(new Control(pill,dTop,20));contentHeight=Math.max(contentHeight,dTop+20);
+            }
+        }
+        toggle("Rate test HUD",66,()->cfg.rateTestHud,()->cfg.rateTestHud=!cfg.rateTestHud);
+        int nextTop=90;
+        if(xp||searchTopic!=null){
+            toggle("Include XP boosters",90,()->cfg.xpIncludesBoosters,()->cfg.xpIncludesBoosters=!cfg.xpIncludesBoosters);
+            nextTop=114;
+        }
+        if(searchTopic==null){
+            var palette=ToolkitTheme.palette();
+            String status=RateTracker.isPreparing()?"Starting in "+RateTracker.getPrepCountdownSeconds()+"s"
+                :RateTracker.isRunning()?"Running · "+RateTracker.getElapsedSeconds()+"s"
+                :RateTracker.isSettling()&&!xp?"Settling shop transactions..."
+                :RateTracker.isCompleted()?"Completed · "+RateTracker.getElapsedSeconds()+"s":"Ready to start";
+            label(()->status,nextTop,palette.text(),1);
+            boolean boosted=cfg.xpIncludesBoosters;
+            String rateLabel=xp?(boosted?"XP rate / hour":"Base XP / hour"):(cfg.includeGoldShards?"Base + shards / hour":"Base rate / hour");
+            String gainedLabel=xp?(boosted?"XP gained":"Base XP gained"):(cfg.includeGoldShards?"Base + shard value":"Base earned");
+            String gainedVal=xp?XpTracker.format(RateTracker.getXpEarned(boosted)):BoosterStatsManager.formatMoney(RateTracker.getBaseEarned());
+            String thirdLabel=xp?"XP booster bonus":"Shop trades excluded";
+            String thirdVal=xp?XpTracker.format(RateTracker.getXpEarned(true)-RateTracker.getXpEarned(false)):String.valueOf(RateTracker.getExcludedTransactions());
+            label(()->rateLabel+": "+RateTracker.formatDisplayedRate(),nextTop+16,palette.accent(),1);
+            label(()->gainedLabel+": "+gainedVal,nextTop+30,palette.text(),1);
+            label(()->thirdLabel+": "+thirdVal,nextTop+44,palette.muted(),1);
+            hint(xp?"XP bar points; losses are ignored.":(RateTracker.isMoneyEstimated()?"~ Rounded balance; ":"Base rate; ")+RateTracker.getShardsEarned()+" shards ("+(cfg.includeGoldShards?"included":"excluded")+").",nextTop+60);
+            nextTop+=78;
+        }
+        int startTop=settingTop("Start test",nextTop,20);
+        if(startTop>=0){
+            var startBtn=addAction(()->RateTracker.isPreparing()?"Cancel countdown":busy?"Stop test":"Start test",startTop,0,layout.bodyWidth(),()->{
+                if(RateTracker.isRunning()||RateTracker.isPreparing()){
+                    RateTracker.stop();
+                    statsRefresh();
+                }else{
+                    RateTracker.startCountdown();
+                    persist();
+                    Minecraft.getInstance().setScreenAndShow(null);
+                }
+            });
+            startBtn.active=!RateTracker.isSettling()&&Minecraft.getInstance().level!=null;
+        }
+    }
+
     private void statsRefresh(){
         String focused=getFocused() instanceof AbstractWidget w?w.getMessage().getString():null;
         clearBody();buildBody();
         if(focused!=null)for(var row:controls)if(row.widget().visible&&row.widget().getMessage().getString().equals(focused)){setFocused(row.widget());break;}
     }
+
     private void statsNextArea(){statsArea=statsArea==null?ItemStatsLocation.OVERWORLD:statsArea==ItemStatsLocation.OVERWORLD?ItemStatsLocation.REALM:statsArea==ItemStatsLocation.REALM?ItemStatsLocation.UNKNOWN:null;scroll=0;statsRefresh();}
     private String statsAreaName(){return statsArea==null?"All":statsArea==ItemStatsLocation.REALM?"Realm":statsArea==ItemStatsLocation.UNKNOWN?"Unknown":statsArea.label();}
     private ItemStatsHistory.Totals statsTotals(String id){return ItemStatsTracker.history().totals(id,statsArea);}
+
     @Override public void tick(){
         super.tick();
         if(page!=5&&!ToolkitAppearance.menu().equals(appearance)&&dropdown==null&&bindingTarget==0&&!isDragging()){
@@ -473,16 +933,23 @@ public final class ToolkitScreen extends Screen {
             }
         }
         long now=System.currentTimeMillis();
-        if(page==13&&query.isBlank()&&now-statsUpdated>=1000){statsUpdated=now;statsRefresh();}
+        if(query.isBlank()&&dropdown==null&&bindingTarget==0){
+            long interval=(page==13&&"Rate tests".equals(selectedTopics.get(13))&&(RateTracker.isPreparing()||RateTracker.isRunning()||RateTracker.isSettling()))?500:1000;
+            if((page==13||(page==1&&"Booster history".equals(selectedTopics.get(1))))&&now-statsUpdated>=interval){
+                statsUpdated=now;
+                statsRefresh();
+            }
+        }
         if(!haulAmounts.isEmpty()&&ToolkitConfig.get().liveFishPrices&&haulMarket!=FishMarketPrices.INSTANCE.state())refreshHaul();
     }
+
     private static String statsTime(long ms){
         long seconds=ms/1000;
         if(seconds>=3600)return String.format(Locale.ROOT,"%dh %02dm",seconds/3600,seconds/60%60);
         if(seconds>=60)return String.format(Locale.ROOT,"%dm %02ds",seconds/60,seconds%60);
         return seconds+"s";
     }
-    private static String statsDate(long ms){return java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("dd MMM HH:mm"));}
+    private static String statsDate(long ms){return Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd MMM HH:mm"));}
     private static String statsMoney(double cash){return BoosterStatsManager.formatMoney(cash);}
     private static double statsCropPrice(){var config=ToolkitConfig.get();return config.realmCropIncome?config.realmIgmPerMillion():0;}
     private static boolean statsWithBoosters(){return ModConfig.getInstance().includesBoostersInAverage();}
@@ -493,26 +960,29 @@ public final class ToolkitScreen extends Screen {
     private static String statsRate(ItemStatsHistory.Totals totals,double value){return statsMoney(totals.hourly(value))+"/h";}
     private static String statsRate(ItemStatsHistory.Totals totals){return statsRate(totals,statsIncome(totals));}
     private static String statsCount(long count,String unit){return String.format(Locale.ROOT,"%,d %s",count,unit);}
+
     private int statsCard(String title,String value,String detail,Item item,int top,boolean summary){
+        int relTop=top-topicOffset;
         var card=addRenderableWidget(ToolkitButton.statCard(title,value,detail,new ItemStack(item),summary,layout.bodyX(),layout.bodyY(),layout.bodyWidth()));
-        controls.add(new Control(card,top,card.getHeight()));
-        contentHeight=Math.max(contentHeight,top+card.getHeight());
+        controls.add(new Control(card,relTop,card.getHeight()));
+        contentHeight=Math.max(contentHeight,relTop+card.getHeight());
         return top+card.getHeight()+4;
     }
+
     private void statsBackFromSession(){
         statsSessionId=null;scroll=statsSessionScroll;statsRefresh();
     }
+
     private void statsSession(ItemStatsHistory.Session session,ItemStatsHistory.Profile profile){
-        button("< Item statistics",0,this::statsBackFromSession);
         var palette=ToolkitTheme.palette();
         var totals=session.totals();
         var config=ToolkitConfig.get();
         double cash=statsWithBoosters()?totals.cash():totals.baseCash();
         double cropValue=totals.realmCropValue(statsCropPrice());
         double shardValue=config.includeGoldShards?totals.shards()*config.goldShardIgm():0;
-        label(()->profile.title(),28,palette.text(),1);
-        label(statsDate(session.started)+" · "+statsTime(totals.elapsed())+" · "+session.location.label()+" · "+session.status,42);
-        int top=statsCard("Income per hour",statsRate(totals),statsMoney(statsIncome(totals))+" total · "+(statsWithBoosters()?"With boosters":"Without boosters"),Items.GOLD_INGOT,58,true);
+        label(()->profile.title(),16,palette.text(),1);
+        label(statsDate(session.started)+" · "+statsTime(totals.elapsed())+" · "+session.location.label()+" · "+session.status,30);
+        int top=statsCard("Income per hour",statsRate(totals),statsMoney(statsIncome(totals))+" total · "+(statsWithBoosters()?"With boosters":"Without boosters"),Items.GOLD_INGOT,46,true);
         label(()->"Income breakdown",top+4,palette.text(),1);
         top+=18;
         if(totals.cash()>0){
@@ -531,8 +1001,8 @@ public final class ToolkitScreen extends Screen {
         }
         boolean showShardCounts=totals.shards()>0&&shardValue==0;
         if(totals.crops()==0&&!showShardCounts&&totals.fish()==0)return;
-        label(()->"Harvest & drops",top+8,palette.text(),1);
-        top+=22;
+        label(()->"Harvest & drops",top+4,palette.text(),1);
+        top+=18;
         if(totals.crops()>0){
             String rate=CropHarvestTracker.format(totals.hourly(totals.crops()))+" crops/h";
             top=statsCard("Crops harvested",rate,statsCount(totals.crops(),"harvested"),Items.WHEAT,top,false);
@@ -549,32 +1019,50 @@ public final class ToolkitScreen extends Screen {
             statsCard("Fish caught",rate,detail,Items.COD,top,false);
         }
     }
-    private void currentItemButton(){
-        int top=settingTop("Current item",0,20);
+
+    private void currentItemButton(int rawTop){
+        int top=settingTop("Current item",rawTop,20);
         if(top<0)return;
-        int w=(layout.bodyWidth()-8)/2;
+        int w=searchTopic==null?(layout.bodyWidth()-8)/2:layout.bodyWidth();
         var button=addAction(()->"Current item",top,0,w,()->{
             statsProfileId=ItemStatsTracker.currentItem();
             statsSessionId=null;
             if(statsProfileId!=null)statsArea=null;
             scroll=0;
-            if(query.isBlank())statsRefresh();else go(13);
+            if(query.isBlank())statsRefresh();
+            else{
+                selectedTopics.put(13,"Item statistics");
+                page=13;
+                searchBox.setValue("");
+            }
         });
         button.active=ItemStatsTracker.currentItem()!=null;
         button.setTooltip(Tooltip.create(Component.literal("Available after the held tool records earnings.")));
     }
-    private void stats(){
+
+    private void statsAreaButton(int rawTop,int offset,int w){
+        int top=settingTop("Area",rawTop,20);
+        if(top<0)return;
+        addAction(()->"Area: "+statsAreaName(),top,searchTopic==null?offset:0,searchTopic==null?w:layout.bodyWidth(),this::statsNextArea);
+    }
+
+    private void statsItems(){
+        if(searchTopic!=null){
+            currentItemButton(16);
+            statsAreaButton(16,0,layout.bodyWidth());
+            return;
+        }
         var history=ItemStatsTracker.history();var profile=history.profile(statsProfileId);
         if(profile==null){
             statsProfileId=null;statsSessionId=null;
-            currentItemButton();
+            currentItemButton(16);
             int w=(layout.bodyWidth()-8)/2;
-            button(()->"Area: "+statsAreaName(),0,w+8,w,this::statsNextArea);
-            label("Items appear after their first earnings, harvest or catch.",28);
-            label(ItemStatsTracker::message,44,ToolkitTheme.palette().muted(),0.85f);
-            int top=60;
+            statsAreaButton(16,w+8,w);
+            label("Items appear after their first earnings, harvest or catch.",44);
+            label(ItemStatsTracker::message,60,ToolkitTheme.palette().muted(),0.85f);
+            int top=76;
             var profiles=history.visibleProfiles(ItemStatsTracker.scope(),statsArea);
-            if(profiles.isEmpty())label("No earnings recorded here yet. Tracking is automatic.",top);
+            if(profiles.isEmpty())emptyCard(top,"No earnings recorded here yet.","Tracking starts automatically on first drop or catch.");
             for(var p:profiles){
                 var totals=statsTotals(p.id);
                 String drops=totals.shards()>0||totals.fish()==0?totals.shards()+" shards":totals.fish()+" catches";
@@ -583,7 +1071,8 @@ public final class ToolkitScreen extends Screen {
                 var row=addRenderableWidget(ToolkitButton.seasonalCard(p.title(),subtitle,stack,history.recording(p.id),b->{statsProfileId=p.id;scroll=0;statsRefresh();},layout.bodyX(),layout.bodyY(),layout.bodyWidth()));
                 if(!stack.isEmpty())statsItemTooltips.put(row,stack);
                 else row.setTooltip(Tooltip.create(Component.literal(p.name+" · Saved item details unavailable")));
-                controls.add(new Control(row,top,32));contentHeight=Math.max(contentHeight,top+32);top+=36;
+                int rel=top-topicOffset;
+                controls.add(new Control(row,rel,32));contentHeight=Math.max(contentHeight,rel+32);top+=36;
             }
             return;
         }
@@ -592,72 +1081,36 @@ public final class ToolkitScreen extends Screen {
             if(session!=null){statsSession(session,profile);return;}
             statsSessionId=null;
         }
-        pair(()->"< All items",()->{statsProfileId=null;scroll=0;statsRefresh();},()->"Area: "+statsAreaName(),this::statsNextArea,0);
+        statsAreaButton(16,0,layout.bodyWidth());
         var palette=ToolkitTheme.palette();
         var totals=statsTotals(profile.id);
-        label(()->profile.title(),28,palette.text(),1);
+        label(()->profile.title(),44,palette.text(),1);
         String summary=totals.sessions()+(totals.sessions()==1?" session":" sessions")+" · "+statsTime(totals.elapsed());
         if(history.recording(profile.id))summary+=" · Recording";
-        int top=statsCard("Average income per hour",statsRate(totals),summary,Items.GOLD_INGOT,44,true);
+        int top=statsCard("Average income per hour",statsRate(totals),summary,Items.GOLD_INGOT,60,true);
         label(()->"Sessions",top+5,palette.text(),1);
         top+=19;
         var sessions=history.sessions(profile.id,statsArea);
-        if(sessions.isEmpty())label("No sessions in this area yet.",top);
+        if(sessions.isEmpty())emptyCard(top,"No sessions in this area yet.","Switch Area above or keep farming or fishing here.");
         for(var session:sessions){
             var row=addRenderableWidget(ToolkitButton.sessionCard(statsDate(session.started),statsTime(session.elapsed()),statsRate(session.totals()),
                 b->{statsSessionScroll=scroll;statsSessionId=session.id;scroll=0;statsRefresh();},layout.bodyX(),layout.bodyY(),layout.bodyWidth()));
-            controls.add(new Control(row,top,row.getHeight()));
-            contentHeight=Math.max(contentHeight,top+row.getHeight());
+            int rel=top-topicOffset;
+            controls.add(new Control(row,rel,row.getHeight()));
+            contentHeight=Math.max(contentHeight,rel+row.getHeight());
             top+=row.getHeight()+4;
         }
-    }
-    private void skills(){
-        var toolkit=ToolkitConfig.get();var money=ModConfig.getInstance();
-        var fishing=ToolkitMod.FISHING;var fishCfg=fishing.settings();
-        if(topic("Farming",0)){
-            toggle("Clear Harvest textures","Dim immature crops to spot ready plants.",16,ClearHarvest::isEnabled,()->ClearHarvest.toggle(Minecraft.getInstance()));
-            int row=48;
-            toggle("Crop earnings HUD",row,()->toolkit.cropEarningsHud,()->toolkit.cropEarningsHud=!toolkit.cropEarningsHud);
-            toggle("Harvest per hour HUD",row+24,()->toolkit.cropHarvestHud,()->toolkit.cropHarvestHud=!toolkit.cropHarvestHud);
-            toggle("Include boosters in crop average",row+48,money::includesBoostersInAverage,money::toggleAverageBoosters);
-            label(CropHarvestTracker::averageLabel,row+72,ToolkitTheme.palette().accent(),1);
-            pricesLink(row+88);
-            int next=row+148;
-            if(details("Gold shards & income",row+120)){
-                toggle("Include gold shards in income","Silent farming drops need a held hoe.",row+148,()->toolkit.includeGoldShards,()->toolkit.includeGoldShards=!toolkit.includeGoldShards);
-                toggle("Include Vote Keys in earnings HUD",row+180,()->toolkit.includeVoteKeys,()->toolkit.includeVoteKeys=!toolkit.includeVoteKeys);
-                toggle("Include Realm crop payments","Add harvest rate to earnings only in Realm.",row+204,()->toolkit.realmCropIncome,()->toolkit.realmCropIncome=!toolkit.realmCropIncome);
-                label(GoldShardTracker::label,row+238,ToolkitTheme.palette().accent(),1);
-                label(CropHarvestTracker::realmIncomeLabel,row+258,ToolkitTheme.palette().accent(),1);
-                next=row+284;
-            }
-            button("Compare income: Rate tests",next,()->{toolkit.rateTestXp=false;Minecraft.getInstance().setScreenAndShow(new BoosterStatsScreen(this,true));});
-        }
-        if(topic("Fishing",0)){
-            slider("Bite sound volume",16,fishCfg.biteSoundVolume,com.fishingpings.FishingConfig.MAX_BITE_SOUND_VOLUME,v->fishCfg.biteSoundVolume=(float)v);
-            biteSoundDropdown("Bite sound",40);
-            button("Preview bite sound",64,fishing::previewBite);
-            toggle("Depleted area",92,()->fishCfg.warningEnabled,()->{fishCfg.warningEnabled=!fishCfg.warningEnabled;fishing.warningChanged();});
-            slider("Fishing volume",116,fishCfg.volume,3,v->fishCfg.volume=(float)v);
-            button("Preview depleted warning",140,fishing::previewWarning);
-            link("Oni Rod settings",168,3,"Oni Rod");
-            pricesLink(192);
-            link("Void Rod settings (Seasonal)",216,3,"Void Rod");
-            setting("Earnings window",240,()->fishCfg.earningsWindow==60?"60 seconds":"5 minutes",()->fishCfg.earningsWindow=fishCfg.earningsWindow==60?300:60);
-            label(()->fishCfg.hasPrices()?ToolkitMod.fishingLabel():"Set fish prices to estimate earnings.",268,ToolkitTheme.palette().text(),1);
-        }
-        if(topic("Mining & XP",0)){
-            toggle("XP per hour HUD","Appears while you collect XP.",16,()->toolkit.xpEarningsHud,()->toolkit.xpEarningsHud=!toolkit.xpEarningsHud);
-            toggle("Include XP boosters",48,()->toolkit.xpIncludesBoosters,()->toolkit.xpIncludesBoosters=!toolkit.xpIncludesBoosters);
-            label(XpTracker::averageLabel,76,ToolkitTheme.palette().xpText(),1);
-            button("Measure XP: Rate tests",108,()->{toolkit.rateTestXp=true;Minecraft.getInstance().setScreenAndShow(new BoosterStatsScreen(this,true));});
-        }
-        if(topic("Current Haul",0))haul();
     }
 
     private void haul(){
         if(searchTopic!=null){
-            button("Open Current Haul",16,()->{go(2);openTopic("Current Haul");});
+            button("Open Current Haul",16,()->{selectedTopics.put(3,"Current Haul");page=3;searchBox.setValue("");});
+            if(searchSettings.contains("Sell bonuses")){
+                button("Sell bonuses",40,()->{
+                    expandedDetails.add("3/Current Haul/Sell bonuses");
+                    selectedTopics.put(3,"Current Haul");page=3;searchBox.setValue("");
+                });
+            }
             return;
         }
         var haul=CurrentHaul.get();
@@ -707,13 +1160,12 @@ public final class ToolkitScreen extends Screen {
             addHaulPanel(profitTop,top-profitTop);
             top+=7;
         }else{
-            label("No fish scanned yet.",top);
-            top+=18;
+            top=emptyCard(top,"No fish scanned yet.","Scans calculate /sell bonuses and player-shop profit.");
         }
-        int pricesWidth=Math.min(98,layout.bodyWidth()/3);
+        int pricesWidth=Math.min(108,layout.bodyWidth()/3);
         int pricesX=layout.bodyWidth()-pricesWidth;
         boolean showBonuses=details("Sell bonuses",top,pricesX-8);
-        button(()->"Edit prices",top,pricesX,pricesWidth,()->go(PRICES_PAGE));
+        button(()->"Edit fish prices",top,pricesX,pricesWidth,()->{selectedTopics.put(PRICES_PAGE,"Server Shop fish (/sell)");go(PRICES_PAGE);});
         top+=26;
         if(showBonuses){
             for(var bonus:CurrentHaul.SellBonus.values()){
@@ -740,7 +1192,7 @@ public final class ToolkitScreen extends Screen {
             top+=14;
         }
         var key=ToolkitMod.earningsDetailsKey;
-        label(key.isUnbound()?"Set the earnings details key in Keyboard shortcuts."
+        label(key.isUnbound()?"Set the Chest scan & details key in Keybinds."
                 :"Hold "+key.getTranslatedKeyMessage().getString()+" in an open chest to add it.",top);
         top+=16;
         for(var entry:entries.reversed())top=haulScanCard(haul,entry,config,colors,top);
@@ -788,6 +1240,15 @@ public final class ToolkitScreen extends Screen {
         remove.setTooltip(Tooltip.create(Component.literal("Remove "+entry.name())));
         controls.add(new Control(remove,relativeTop+1,18));
         return top+34;
+    }
+
+    private int emptyCard(int top,String title,String subtitle){
+        var palette=ToolkitTheme.palette();
+        int rel=top-topicOffset;
+        addHaulPanel(top,30);
+        labels.add(new Label(()->title,rel+6,palette.text(),1,8));
+        labels.add(new Label(()->subtitle,rel+18,palette.muted(),ToolkitTheme.MENU_HELP_SCALE/ToolkitTheme.MENU_TEXT_SCALE,8));
+        return top+36;
     }
 
     private void addHaulPanel(int top,int height){
@@ -849,27 +1310,26 @@ public final class ToolkitScreen extends Screen {
         }
     }
 
-    private void seasonals(){
-        String selected=searchTopic==null?selectedTopics.get(page):searchTopic.section();
-        for(var item:SeasonalRegistry.ITEMS)if(item.name().equals(selected)){
-            item.buildSettings(this,0);break;
-        }
-    }
     public int buildVoidRodSettings(int top){
-        var fishing=ToolkitMod.FISHING;var fishCfg=fishing.settings();
+        var fishing=ToolkitMod.FISHING;var fishCfg=fishing.settings();var toolkit=ToolkitConfig.get();
         toggleCell("Ready to reel",top,0,()->fishCfg.depthEnabled,()->fishCfg.depthEnabled=!fishCfg.depthEnabled);
         toggleCell("Snapped line (Void Rod)",top,1,()->fishCfg.snapEnabled,()->fishCfg.snapEnabled=!fishCfg.snapEnabled);
         top+=24;
-        slider("Fishing volume",top,fishCfg.volume,3,v->fishCfg.volume=(float)v);
+        dropdown("Ready alert sound",top,()->toolkit.audioChoice(ToolkitAudio.Cue.READY).label,anchor->openAudioSamples(anchor,ToolkitAudio.Cue.READY));
+        top+=24;
+        dropdown("Snap alert sound",top,()->toolkit.audioChoice(ToolkitAudio.Cue.SNAP).label,anchor->openAudioSamples(anchor,ToolkitAudio.Cue.SNAP));
         top+=24;
         label("Target depth for the Void Rod reel alert.",top);
         top+=14;
         reelDepth(top);
         top+=38;
+        slider("Fishing alert volume",top,fishCfg.volume,3,v->fishCfg.volume=(float)v);
+        top+=24;
         pair(()->"Preview ready",fishing::previewDepth,()->"Preview snap",fishing::previewSnap,top);
         top+=24;
         return top;
     }
+
     private void reelDepth(int top){
         top=settingTop("Reel depth",top,38);
         if(top<0)return;
@@ -879,65 +1339,83 @@ public final class ToolkitScreen extends Screen {
         addAction(()->"- 1 block",top+14,0,w,()->config.target=Math.max(1,config.target-1));
         addAction(()->"+ 1 block",top+14,w+8,w,()->config.target=Math.min(1000,config.target+1));
     }
+
     public int buildOniRodSettings(int top){
         var fishing=ToolkitMod.FISHING;
         var fishCfg=fishing.settings();
         var toolkit=ToolkitConfig.get();
         toggle("Oni Rod full-energy chime","Two rising cues lead into the full-energy chime.",top,()->fishCfg.oniEnergyAlert,()->fishCfg.oniEnergyAlert=!fishCfg.oniEnergyAlert);
-        pair(()->"Preview two away",()->fishing.previewOniCue(com.fishingpings.FishingSignals.OniCue.TWO_AWAY),
-            ()->"Preview one away",()->fishing.previewOniCue(com.fishingpings.FishingSignals.OniCue.ONE_AWAY),top+32);
-        button("Preview full energy",top+56,()->fishing.previewOniCue(com.fishingpings.FishingSignals.OniCue.FULL));
-        top+=56;
-        toggle("Fishing earnings",top+34,()->toolkit.fishEarningsHud,()->toolkit.fishEarningsHud=!toolkit.fishEarningsHud);
-        pricesLink(top+58);
-        label("Fishing HUD uses up to 1 hour of Oni rewards.",top+88);
-        return top+104;
+        toggle("Fishing earnings HUD",top+32,()->toolkit.fishEarningsHud,()->toolkit.fishEarningsHud=!toolkit.fishEarningsHud);
+        label("Fishing HUD uses up to 1 hour of Oni rewards.",top+56);
+        int next=top+76;
+        if(details("Chime sound selection",next)){
+            dropdown("Two away sound",next+28,()->toolkit.audioChoice(ToolkitAudio.Cue.ONI_TWO).label,anchor->openAudioSamples(anchor,ToolkitAudio.Cue.ONI_TWO));
+            dropdown("One away sound",next+52,()->toolkit.audioChoice(ToolkitAudio.Cue.ONI_ONE).label,anchor->openAudioSamples(anchor,ToolkitAudio.Cue.ONI_ONE));
+            dropdown("Full energy sound",next+76,()->toolkit.audioChoice(ToolkitAudio.Cue.ONI_FULL).label,anchor->openAudioSamples(anchor,ToolkitAudio.Cue.ONI_FULL));
+            next+=104;
+        }else{
+            next+=26;
+        }
+        pair(()->"Preview two away",()->fishing.previewOniCue(FishingSignals.OniCue.TWO_AWAY),
+            ()->"Preview one away",()->fishing.previewOniCue(FishingSignals.OniCue.ONE_AWAY),next);
+        button("Preview full energy",next+24,()->fishing.previewOniCue(FishingSignals.OniCue.FULL));
+        link("Edit fish prices",next+48,PRICES_PAGE,"Player Warp fish (/pw)");
+        return next+72;
     }
+
     public int buildBoneLeggingsSettings(int top){
         var cfg=ToolkitConfig.get();
         toggle("HUD overlay",top,()->cfg.boneLeggingsHud,()->cfg.boneLeggingsHud=!cfg.boneLeggingsHud);
         toggle("Audio chime alert",top+24,()->cfg.boneLeggingsSpeedAlert,()->cfg.boneLeggingsSpeedAlert=!cfg.boneLeggingsSpeedAlert);
-        button("Reposition HUD overlay",top+48,()->go(5));
-        if(details("Display appearance",top+80)){
-            toggle("Always visible",top+108,()->cfg.boneLeggingsAlwaysVisible,()->cfg.boneLeggingsAlwaysVisible=!cfg.boneLeggingsAlwaysVisible);
-            setting("Display style",top+132,()->BoneLeggingsTracker.styleName(cfg.boneLeggingsHudStyle),()->cfg.boneLeggingsHudStyle=(cfg.boneLeggingsHudStyle+1)%4);
-            toggle("Subtle background",top+156,()->cfg.boneLeggingsBackground,()->cfg.boneLeggingsBackground=!cfg.boneLeggingsBackground);
-            hint("Uses Minecraft's Speed / Regen effect icons.",top+180);
-            return top+200;
+        dropdown("Speed chime sound",top+48,()->cfg.audioChoice(ToolkitAudio.Cue.SPEED).label,anchor->openAudioSamples(anchor,ToolkitAudio.Cue.SPEED));
+        button("Reposition HUD overlay",top+72,()->go(5));
+        if(details("Display appearance",top+104)){
+            toggle("Always visible",top+132,()->cfg.boneLeggingsAlwaysVisible,()->cfg.boneLeggingsAlwaysVisible=!cfg.boneLeggingsAlwaysVisible);
+            setting("Display style",top+156,()->BoneLeggingsTracker.styleName(cfg.boneLeggingsHudStyle),()->cfg.boneLeggingsHudStyle=(cfg.boneLeggingsHudStyle+1)%4);
+            toggle("Subtle background",top+180,()->cfg.boneLeggingsBackground,()->cfg.boneLeggingsBackground=!cfg.boneLeggingsBackground);
+            hintFor("Subtle background",()->"Uses Minecraft's Speed / Regen effect icons.",top+204);
+            return top+224;
         }
-        return top+104;
+        return top+128;
     }
+
     private void hudOverlays(){
         var cfg=ToolkitConfig.get();
-        if(topic("Active HUD elements",0)){
-            toggleCell("Money timer",16,0,()->cfg.boosterHud,()->cfg.boosterHud=!cfg.boosterHud);
-            toggleCell("XP timer",16,1,()->cfg.xpBoosterHud,()->cfg.xpBoosterHud=!cfg.xpBoosterHud);
-            toggleCell("Crop earnings",40,0,()->cfg.cropEarningsHud,()->cfg.cropEarningsHud=!cfg.cropEarningsHud);
-            toggleCell("Fishing earnings",40,1,()->cfg.fishEarningsHud,()->cfg.fishEarningsHud=!cfg.fishEarningsHud);
-            toggleCell("XP per hour",64,0,()->cfg.xpEarningsHud,()->cfg.xpEarningsHud=!cfg.xpEarningsHud);
-            toggleCell("Harvest / hour",64,1,()->cfg.cropHarvestHud,()->cfg.cropHarvestHud=!cfg.cropHarvestHud);
-            if(details("More displays",96)){
-                toggleCell("Bone Leggings",124,0,()->cfg.boneLeggingsHud,()->cfg.boneLeggingsHud=!cfg.boneLeggingsHud);
-                toggleCell("Rate test info",124,1,()->cfg.rateTestHud,()->cfg.rateTestHud=!cfg.rateTestHud);
-                toggleCell("Potion icons",148,0,()->cfg.showStatusEffects,()->cfg.showStatusEffects=!cfg.showStatusEffects);
-                toggleCell("Treasurechest timer",148,1,()->cfg.treasureChestHud,()->cfg.treasureChestHud=!cfg.treasureChestHud);
+        if(topic("All HUD elements",0)){
+            int half=(layout.bodyWidth()-8)/2;
+            int editTop=settingTop("Edit HUD positions",16,20);
+            if(editTop>=0){
+                addAction(()->"Edit HUD positions",editTop,0,searchTopic==null?half:layout.bodyWidth(),()->go(5));
             }
+            int resetTop=settingTop("Reset HUD positions",16,20);
+            if(resetTop>=0){
+                addAction(()->System.currentTimeMillis()<hudResetConfirmUntil?"Confirm reset":"Reset HUD positions",resetTop,searchTopic==null?half+8:0,searchTopic==null?layout.bodyWidth()-8-half:layout.bodyWidth(),()->{
+                    long now=System.currentTimeMillis();
+                    if(now<hudResetConfirmUntil){
+                        resetHudPositions();
+                        hudResetConfirmUntil=0;
+                    }else{
+                        hudResetConfirmUntil=now+3000L;
+                    }
+                });
+            }
+            toggleCell("Money timer",44,0,()->cfg.boosterHud,()->cfg.boosterHud=!cfg.boosterHud);
+            toggleCell("XP timer",44,1,()->cfg.xpBoosterHud,()->cfg.xpBoosterHud=!cfg.xpBoosterHud);
+            toggleCell("Crop earnings",68,0,()->cfg.cropEarningsHud,()->cfg.cropEarningsHud=!cfg.cropEarningsHud);
+            toggleCell("Fishing earnings",68,1,()->cfg.fishEarningsHud,()->cfg.fishEarningsHud=!cfg.fishEarningsHud);
+            toggleCell("XP per hour",92,0,()->cfg.xpEarningsHud,()->cfg.xpEarningsHud=!cfg.xpEarningsHud);
+            toggleCell("Harvest / hour",92,1,()->cfg.cropHarvestHud,()->cfg.cropHarvestHud=!cfg.cropHarvestHud);
+            toggleCell("Bone Leggings",116,0,()->cfg.boneLeggingsHud,()->cfg.boneLeggingsHud=!cfg.boneLeggingsHud);
+            toggleCell("Treasure chest timer",116,1,()->cfg.treasureChestHud,()->cfg.treasureChestHud=!cfg.treasureChestHud);
+            toggleCell("Voice & music status",140,0,()->cfg.voiceMusicHud,()->cfg.voiceMusicHud=!cfg.voiceMusicHud);
+            toggleCell("Rate test info",140,1,()->cfg.rateTestHud,()->cfg.rateTestHud=!cfg.rateTestHud);
+            toggleCell("Potion icons",164,0,()->cfg.showStatusEffects,()->cfg.showStatusEffects=!cfg.showStatusEffects);
         }
-        if(topic("Layout & positioning",0)){
-            button("Edit HUD positions",16,()->go(5));
-            label("Drag displays to move them; eyes toggle visibility.",44);
-            button("Reset HUD positions",76,this::resetHudPositions);
-        }
-        if(topic("Voice & music",0)){
-            toggle("Voice & music status","Shows source switches, mute state and input warnings.",16,()->cfg.voiceMusicHud,()->cfg.voiceMusicHud=!cfg.voiceMusicHud);
-            label("Use Sonar Stream as the voice microphone for music.",56);
-            label("Voice-chat mute stops every source in the mix.",76);
-            label("Sonar source switches select music, mic or both.",96);
-            label("Status shows routing; it does not confirm delivery.",116);
-            button("Edit HUD positions",148,()->go(5));
+        if(topic("Bone Leggings",0)){
+            buildBoneLeggingsSettings(16);
         }
         if(topic("Treasure chests",0)){
-            toggle("Treasurechest timer","Open the treasure menu to sync the countdown.",16,()->cfg.treasureChestHud,()->cfg.treasureChestHud=!cfg.treasureChestHud);
+            toggle("Treasure chest timer","Open the treasure menu to sync the countdown.",16,()->cfg.treasureChestHud,()->cfg.treasureChestHud=!cfg.treasureChestHud);
             toggle("Only show last 30 seconds",48,()->cfg.treasureLastThirtySeconds,()->cfg.treasureLastThirtySeconds=!cfg.treasureLastThirtySeconds);
             toggle("Show discovered chests",72,()->cfg.treasureShowChests,()->cfg.treasureShowChests=!cfg.treasureShowChests);
             toggle("Reward pool estimates",96,()->cfg.treasureInferOpens,()->cfg.treasureInferOpens=!cfg.treasureInferOpens);
@@ -955,11 +1433,81 @@ public final class ToolkitScreen extends Screen {
                 label("Discoveries and rewards are tracked while online.",next+76);
             }
         }
+        if(topic("Voice & music",0)){
+            toggle("Voice & music status","Shows source switches, mute state and input warnings.",16,()->cfg.voiceMusicHud,()->cfg.voiceMusicHud=!cfg.voiceMusicHud);
+            label("Use Sonar Stream as the voice microphone for music.",56);
+            label("Voice-chat mute stops every source in the mix.",76);
+            label("Sonar source switches select music, mic or both.",96);
+            label("Status shows routing; it does not confirm delivery.",116);
+            button("Edit HUD positions",148,()->go(5));
+        }
     }
+
     private ToolkitAudio.Cue audioCue=ToolkitAudio.Cue.BITE;
     private void utilities(){
         var cfg=ToolkitConfig.get();var options=Minecraft.getInstance().options;
-        if(topic("Startup",0)){
+        if(topic("Keybinds",0)){
+            setting("Menu key",16,()->ToolkitMod.menuKey.getTranslatedKeyMessage().getString(),()->bindingTarget=1);
+            setting("Blackout toggle key",40,()->ToolkitMod.blackoutKey.getTranslatedKeyMessage().getString(),()->bindingTarget=2);
+            setting("Sell all key",64,()->ToolkitMod.sellAllKey.getTranslatedKeyMessage().getString(),()->bindingTarget=3);
+            setting("Fullbright key",88,()->ToolkitMod.fullBrightKey.getTranslatedKeyMessage().getString(),()->bindingTarget=4);
+            setting("Chest scan & details key",112,()->ToolkitMod.earningsDetailsKey.getTranslatedKeyMessage().getString(),()->bindingTarget=5);
+            label("Copy tooltip text",143);
+            hint("Hold Tab to pin tooltip text and copy colors with Ctrl+C.",157);
+            hint("Add Shift to copy plain text.",170);
+        }
+        if(topic("Display & Blackout (AFK)",0)){
+            toggle("Fullbright","Full brightness across caves and dimensions.",16,()->cfg.fullBright,()->cfg.fullBright=!cfg.fullBright);
+            toggle("Potion icons",48,()->cfg.showStatusEffects,()->cfg.showStatusEffects=!cfg.showStatusEffects);
+            button("Turn blackout on",74,()->{persist();BlackoutManager.setActive(true);onClose();});
+            slider("Opacity",98,cfg.blackoutOpacity,1,v->cfg.blackoutOpacity=v);
+            toggle("Wake hint",122,()->cfg.blackoutHint,()->cfg.blackoutHint=!cfg.blackoutHint);
+            toggle("Overlay chat",146,()->cfg.blackoutChatOverlay,()->cfg.blackoutChatOverlay=!cfg.blackoutChatOverlay);
+            link("Keyboard shortcuts",174,6,"Keybinds");
+            label("Dim the game while keeping audio active.",202);
+            if(searchTopic!=null){
+                toggle("Light mode",226,()->cfg.lightMode,()->{cfg.lightMode=!cfg.lightMode;persist();rebuildWidgets();});
+            }
+        }
+        if(topic("Chat & tooltips",0)){
+            toggle("Chat selection","Drag to select · Ctrl+C / Cmd+C to copy",16,()->cfg.chatEnabled,()->cfg.chatEnabled=!cfg.chatEnabled);
+            toggle("Select word","Double-click selects a word; triple-click selects a line.",48,()->cfg.wordSelect,()->cfg.wordSelect=!cfg.wordSelect);
+            int next=112;
+            if(details("Chat appearance",84)){
+                setting("Highlight color",112,cfg::highlightName,cfg::cycleHighlight);
+                slider("Highlight strength",136,(cfg.highlightOpacity-.1)/.7,1,v->cfg.highlightOpacity=.1+v*.7);
+                slider("Chat size",160,options.chatScale().get(),1,v->options.chatScale().set(Math.max(.1,v)));
+                slider("Chat width",184,options.chatWidth().get(),1,v->options.chatWidth().set(v));
+                slider("Chat opacity",208,options.chatOpacity().get(),1,v->options.chatOpacity().set(v));
+                next=236;
+            }
+            label("Hold Tab over an item to pin its tooltip and copy with Ctrl+C.",next);
+        }
+        if(topic("Auction & sounds",0)){
+            toggle("Sale alert",16,()->cfg.ahSoundEnabled,()->cfg.ahSoundEnabled=!cfg.ahSoundEnabled);
+            var cue=ToolkitAudio.Cue.AUCTION;
+            dropdown("Auction sound",40,()->cfg.audioChoice(cue).label,anchor->openAudioSamples(anchor,cue));
+            slider("Volume",64,cfg.ahSoundVolume,1,v->cfg.ahSoundVolume=v);
+            button("Preview sale sound",88,AhSaleNotifier::playPreviewSound);
+            int next=148;
+            if(details("Extra volume boost",120)){
+                slider("Sound amplification",148,cfg.ahSoundGain,3,v->cfg.ahSoundGain=v);
+                next=180;
+            }
+            priceHeading("Sound Library",next);
+            int lib=next+14;
+            dropdown("Alert event",lib,()->audioCue.label,
+                anchor->openDropdown(anchor,List.of(ToolkitAudio.Cue.values()),audioCue,c->c.label,c->audioCue=c));
+            dropdown("Alert sound",lib+24,
+                ()->audioCue==ToolkitAudio.Cue.BITE?ToolkitMod.FISHING.settings().biteSound.label:cfg.audioChoice(audioCue).label,
+                anchor->{
+                    if(audioCue==ToolkitAudio.Cue.BITE)openBiteSounds(anchor);
+                    else openAudioSamples(anchor,audioCue);
+                });
+            button("Preview alert sound",lib+48,()->ToolkitAudio.preview(audioCue));
+            hintFor("Preview alert sound",()->"Previews use your current volume settings.",lib+74);
+        }
+        if(topic("Startup & updates",0)){
             dropdown("Auto-join",16,()->{
                 var current=StartupJoin.Destination.fromAddress(cfg.startupServer);
                 return current==null?"Custom server":current.label;
@@ -968,64 +1516,53 @@ public final class ToolkitScreen extends Screen {
                 choice->choice.label,choice->cfg.startupServer=choice.address));
             toggle("Auto-download resource pack","Accept packs when auto-joining Complex.",44,
                 ()->cfg.startupServerPacks,()->cfg.startupServerPacks=!cfg.startupServerPacks);
-            hint("Applies the next time Minecraft starts.",80);
-        }
-        if(topic("Chat selection & copy",0)){
-            toggle("Chat selection","Drag to select · Ctrl+C / Cmd+C to copy",16,()->cfg.chatEnabled,()->cfg.chatEnabled=!cfg.chatEnabled);
-            toggle("Select word",48,()->cfg.wordSelect,()->cfg.wordSelect=!cfg.wordSelect);
-            if(details("Chat appearance",84)){
-                setting("Highlight color",112,cfg::highlightName,()->cfg.highlight=(cfg.highlight+1)%3);
-                slider("Highlight strength",136,(cfg.highlightOpacity-.1)/.7,1,v->cfg.highlightOpacity=.1+v*.7);
-                slider("Chat size",160,options.chatScale().get(),1,v->options.chatScale().set(Math.max(.1,v)));
-                slider("Chat width",184,options.chatWidth().get(),1,v->options.chatWidth().set(v));
-                slider("Chat opacity",208,options.chatOpacity().get(),1,v->options.chatOpacity().set(v));
-            }
-        }
-        if(topic("Sound Library",0)){
-            dropdown("Alert event",16,()->audioCue.label,
-                anchor->openDropdown(anchor,List.of(ToolkitAudio.Cue.values()),audioCue,cue->cue.label,cue->audioCue=cue));
-            dropdown("Alert sound",40,
-                ()->audioCue==ToolkitAudio.Cue.BITE?ToolkitMod.FISHING.settings().biteSound.label:cfg.audioChoice(audioCue).label,
-                anchor->{
-                    if(audioCue==ToolkitAudio.Cue.BITE)openBiteSounds(anchor);
-                    else openAudioSamples(anchor,audioCue);
+            hintFor("Auto-download resource pack",()->"Applies the next time Minecraft starts.",78);
+            label(()->"Mod version: v"+UpdateManager.getCurrentVersion(),98,ToolkitTheme.palette().text(),1);
+            label(ToolkitScreen::updateStatusText,112,ToolkitTheme.palette().muted(),1);
+            int checkTop=settingTop("Check for updates",132,20);
+            if(checkTop>=0){
+                var btn=addAction(ToolkitScreen::updateButtonText,checkTop,0,layout.bodyWidth(),()->{
+                    var st=UpdateManager.getState();
+                    if(st==UpdateManager.State.UPDATE_AVAILABLE){
+                        UpdateManager.triggerUpdateFromCommand();
+                    }else if(st==UpdateManager.State.READY_RESTART){
+                        UpdateManager.triggerUpdateFromCommand();
+                        onClose();
+                    }else if(st!=UpdateManager.State.CHECKING&&st!=UpdateManager.State.DOWNLOADING){
+                        UpdateManager.checkForUpdatesAsync();
+                    }
                 });
-            button("Preview alert sound",64,()->ToolkitAudio.preview(audioCue));
-            hint("Previews use your current volume settings.",94);
-        }
-        if(topic("Auction notifications",0)){
-            toggle("Sale alert",16,()->cfg.ahSoundEnabled,()->cfg.ahSoundEnabled=!cfg.ahSoundEnabled);
-            var cue=ToolkitAudio.Cue.AUCTION;
-            dropdown("Sound",40,()->cfg.audioChoice(cue).label,anchor->openAudioSamples(anchor,cue));
-            slider("Volume",64,cfg.ahSoundVolume,1,v->cfg.ahSoundVolume=v);
-            button("Preview sale sound",88,AhSaleNotifier::playPreviewSound);
-            if(details("Extra volume boost",120)){
-                slider("Sound amplification",148,cfg.ahSoundGain,3,v->cfg.ahSoundGain=v);
+                labels.add(new Label(()->{
+                    var st=UpdateManager.getState();
+                    btn.active=st!=UpdateManager.State.CHECKING&&st!=UpdateManager.State.DOWNLOADING;
+                    return "";
+                },checkTop,0,1));
             }
-        }
-        if(topic("Display & visuals",0)){
-            toggle("Fullbright","Full brightness across caves and dimensions.",16,()->cfg.fullBright,()->cfg.fullBright=!cfg.fullBright);
-            link("Keyboard shortcuts",52,6,"Keyboard shortcuts");
-        }
-        if(topic("Blackout (AFK)",0)){
-            button("Turn blackout on",16,()->{persist();BlackoutManager.setActive(true);onClose();});
-            slider("Opacity",40,cfg.blackoutOpacity,1,v->cfg.blackoutOpacity=v);
-            toggle("Wake hint",64,()->cfg.blackoutHint,()->cfg.blackoutHint=!cfg.blackoutHint);
-            toggle("Overlay chat",88,()->cfg.blackoutChatOverlay,()->cfg.blackoutChatOverlay=!cfg.blackoutChatOverlay);
-            link("Keyboard shortcuts",116,6,"Keyboard shortcuts");
-            label("Dim the game while keeping audio active.",144);
-        }
-        if(topic("Keyboard shortcuts",0)){
-            setting("Menu key",16,()->ToolkitMod.menuKey.getTranslatedKeyMessage().getString(),()->bindingTarget=1);
-            sellAllBinding(40);
-            setting("Wake key",64,()->ToolkitMod.blackoutKey.getTranslatedKeyMessage().getString(),()->bindingTarget=2);
-            setting("Fullbright key",88,()->ToolkitMod.fullBrightKey.getTranslatedKeyMessage().getString(),()->bindingTarget=4);
-            setting("Earnings details key",112,()->ToolkitMod.earningsDetailsKey.getTranslatedKeyMessage().getString(),()->bindingTarget=5);
-            label("Copy tooltip text",143);
-            hint("Hold Tab to pin tooltip text and copy colors with Ctrl+C.",157);
-            hint("Add Shift to copy plain text.",170);
         }
     }
+
+    private static String updateStatusText(){
+        return switch(UpdateManager.getState()){
+            case IDLE -> "Status: Idle";
+            case CHECKING -> "Status: Checking for updates...";
+            case UPDATE_AVAILABLE -> "Update available: v"+UpdateManager.getLatestVersion();
+            case UP_TO_DATE -> "Status: Up to date";
+            case DOWNLOADING -> "Status: Downloading v"+UpdateManager.getLatestVersion()+"...";
+            case READY_RESTART -> "Update ready — restart Minecraft to apply";
+            case ERROR -> "Error: "+(UpdateManager.getLastError().isEmpty()?"Update check failed":UpdateManager.getLastError());
+        };
+    }
+
+    private static String updateButtonText(){
+        return switch(UpdateManager.getState()){
+            case CHECKING -> "Checking for updates...";
+            case UPDATE_AVAILABLE -> "Update to v"+UpdateManager.getLatestVersion();
+            case DOWNLOADING -> "Downloading...";
+            case READY_RESTART -> "Restart Game";
+            default -> "Check for updates";
+        };
+    }
+
     private void thresholdField(int top){
         top=settingTop("Minimum boost (%)",top,20);
         if(top<0)return;
@@ -1045,6 +1582,7 @@ public final class ToolkitScreen extends Screen {
         field.setTooltip(Tooltip.create(Component.literal("0 alerts for every coconut money boost. Enter 0 to 100000; invalid input keeps the last valid value.")));
         settingFields.add(field);controls.add(new Control(field,top+5,14));contentHeight=Math.max(contentHeight,top+22);
     }
+
     private void setting(String name,int top,Supplier<String> value,Runnable action){
         top=settingTop(name,top,20);
         if(top<0)return;
@@ -1065,7 +1603,9 @@ public final class ToolkitScreen extends Screen {
     private void dropdown(String name,int top,Supplier<String> value,Consumer<Button> open){
         top=settingTop(name,top,20);
         if(top<0)return;
-        var button=addRenderableWidget(ToolkitButton.dropdown(name,value,open::accept,layout.bodyX(),layout.bodyY()+top-scroll,layout.bodyWidth()));
+        var button=ToolkitButton.dropdown(name,value,open::accept,layout.bodyX(),layout.bodyY()+top-scroll,layout.bodyWidth());
+        button.expanded(()->dropdown!=null&&dropdown.anchor()==button);
+        addRenderableWidget(button);
         controls.add(new Control(button,top,20));contentHeight=Math.max(contentHeight,top+20);
     }
     private <T> void openDropdown(Button anchor,List<T> choices,T current,Function<T,String> label,Consumer<T> choose){
@@ -1106,6 +1646,7 @@ public final class ToolkitScreen extends Screen {
         int w=dropdownWidth(),x=dropdown.anchor().getRight()-w,y=dropdownY(),hover=optionAt(mx,my);
         int rows=visibleOptions(),h=rows*OPTION_HEIGHT+4;
         g.nextStratum();
+        ToolkitTheme.shadow(g,x,y,w,h,3);
         ToolkitTheme.rounded(g,x,y,w,h,3,palette.border());
         ToolkitTheme.rounded(g,x+1,y+1,w-2,h-2,3,palette.surface());
         for(int row=0;row<rows;row++){
@@ -1120,56 +1661,55 @@ public final class ToolkitScreen extends Screen {
             ToolkitTheme.text(g,font,label,x+13,top+4,selected?palette.accent():palette.text());
         }
     }
-    private void sellAllBinding(int top){setting("Sell all key",top,()->ToolkitMod.sellAllKey.getTranslatedKeyMessage().getString(),()->bindingTarget=3);}
+
     private String timerStatus(BoosterTimers.Type type){
         long now=System.currentTimeMillis();var timers=BoosterManager.timers;var clock=timers.clock(type);
         return type.label+": "+(clock.active(now)?"+"+timers.percentage(type)+"% · "+BoosterTimers.formatTime(clock.remaining(now),clock.hasTimer(now)):"Inactive");
-    }
-    private void pricesLink(int top){
-        button("Edit prices",top,()->go(PRICES_PAGE));
     }
 
     private void prices(){
         var config=ToolkitConfig.get();
         var prices=config.prices;
-        int gcTop=settingTop("1 GC in IGM",0,24);
-        if(gcTop>=0)priceField("1 GC in IGM",gcTop,()->CompactMoney.price(prices.cashPerGc()),prices::setCashPerGc,true);
-        label("Amounts accept K, M and B. Enter 0 to clear an item price.",21);
-        priceHeading("Farming & rewards",35);
-        priceRow("Realm crops",PriceSettings.Item.REALM_CROPS,47,()->config.realmMoneyPerMillionCrops,v->config.realmMoneyPerMillionCrops=v);
-        priceRow("Gold shard",PriceSettings.Item.GOLD_SHARD,71,()->config.goldShardPrice,v->config.goldShardPrice=v);
-        priceRow("Vote Key",PriceSettings.Item.VOTE_KEY,95,()->config.voteKeyPrice,v->config.voteKeyPrice=v);
-        priceHeading("Fish · estimated catch mix",117);
-        dropdown("Fish estimate source",130,()->config.fishSaleSource.label,anchor->openDropdown(anchor,
-                List.of(ToolkitConfig.FishSaleSource.values()),config.fishSaleSource,source->source.label,source->config.fishSaleSource=source));
-        label(()->"Weighted value / fish: "+BoosterStatsManager.formatMoney(ToolkitMod.FISHING.settings().averageFishPrice()),
-                153,ToolkitTheme.palette().muted(),1);
-        priceHeading("Player warp prices",169);
-        if(searchTopic==null)label("Cod and salmon rates cover raw and cooked fish.",181);
-        toggle("Use Fish Market prices",193,()->config.liveFishPrices,()->{
-            config.liveFishPrices=!config.liveFishPrices;
-            if(config.liveFishPrices)FishMarketPrices.INSTANCE.refresh(true);
-            clearBody();buildBody();
-        });
-        int firstFish=217;
-        int spacing=24;
-        if(config.liveFishPrices){
-            label(ToolkitScreen::fishMarketStatus,217,ToolkitTheme.palette().muted(),1);
-            firstFish=231;
-            spacing=26;
+        if(topic("Currency & farming",0)){
+            int gcTop=settingTop("1 GC in IGM",16,24);
+            if(gcTop>=0)priceField("1 GC in IGM",gcTop,()->CompactMoney.price(prices.cashPerGc()),prices::setCashPerGc,true);
+            label("Amounts accept K, M and B. Enter 0 to clear an item price.",40);
+            priceRow("Realm crops",PriceSettings.Item.REALM_CROPS,58,()->config.realmMoneyPerMillionCrops,v->config.realmMoneyPerMillionCrops=v);
+            priceRow("Gold shard",PriceSettings.Item.GOLD_SHARD,84,()->config.goldShardPrice,v->config.goldShardPrice=v);
+            priceRow("Vote Key",PriceSettings.Item.VOTE_KEY,110,()->config.voteKeyPrice,v->config.voteKeyPrice=v);
         }
-        fishPriceRow("Cod · 60%",PriceSettings.Item.COD,firstFish,()->config.codPrice,v->config.codPrice=v);
-        fishPriceRow("Salmon · 25%",PriceSettings.Item.SALMON,firstFish+spacing,()->config.salmonPrice,v->config.salmonPrice=v);
-        fishPriceRow("Pufferfish · 13%",PriceSettings.Item.PUFFERFISH,firstFish+2*spacing,()->config.pufferPrice,v->config.pufferPrice=v);
-        fishPriceRow("Tropical fish · 2%",PriceSettings.Item.TROPICAL_FISH,firstFish+3*spacing,()->config.tropicalPrice,v->config.tropicalPrice=v);
-        int shopTop=firstFish+4*spacing+4;
-        priceHeading("Server shop prices · IGM per fish",shopTop);
-        shopFishPriceRow("Raw cod /sell",PriceSettings.Item.COD,shopTop+13);
-        shopFishPriceRow("Raw salmon /sell",PriceSettings.Item.SALMON,shopTop+37);
-        shopFishPriceRow("Pufferfish /sell",PriceSettings.Item.PUFFERFISH,shopTop+61);
-        shopFishPriceRow("Tropical fish /sell",PriceSettings.Item.TROPICAL_FISH,shopTop+85);
-        shopFishPriceRow("Cooked cod /sell",PriceSettings.Item.COOKED_COD,shopTop+109);
-        shopFishPriceRow("Cooked salmon /sell",PriceSettings.Item.COOKED_SALMON,shopTop+133);
+        if(topic("Player Warp fish (/pw)",0)){
+            dropdown("Fish estimate source",16,()->config.fishSaleSource.label,anchor->openDropdown(anchor,
+                    List.of(ToolkitConfig.FishSaleSource.values()),config.fishSaleSource,source->source.label,source->config.fishSaleSource=source));
+            label(()->"Weighted value / fish: "+BoosterStatsManager.formatMoney(ToolkitMod.FISHING.settings().averageFishPrice()),
+                    40,ToolkitTheme.palette().muted(),1);
+            label("Cod and salmon rates cover raw and cooked fish.",54);
+            toggle("Use Fish Market prices",68,()->config.liveFishPrices,()->{
+                config.liveFishPrices=!config.liveFishPrices;
+                if(config.liveFishPrices)FishMarketPrices.INSTANCE.refresh(true);
+                clearBody();buildBody();
+            });
+            int firstFish=94;
+            int spacing=24;
+            if(config.liveFishPrices){
+                hintFor("Use Fish Market prices",ToolkitScreen::fishMarketStatus,92);
+                firstFish=106;
+                spacing=28;
+            }
+            fishPriceRow("Cod · 60%",PriceSettings.Item.COD,firstFish,()->config.codPrice,v->config.codPrice=v);
+            fishPriceRow("Salmon · 25%",PriceSettings.Item.SALMON,firstFish+spacing,()->config.salmonPrice,v->config.salmonPrice=v);
+            fishPriceRow("Pufferfish · 13%",PriceSettings.Item.PUFFERFISH,firstFish+2*spacing,()->config.pufferPrice,v->config.pufferPrice=v);
+            fishPriceRow("Tropical fish · 2%",PriceSettings.Item.TROPICAL_FISH,firstFish+3*spacing,()->config.tropicalPrice,v->config.tropicalPrice=v);
+        }
+        if(topic("Server Shop fish (/sell)",0)){
+            label("IGM paid by /sell for one fish.",16);
+            shopFishPriceRow("Raw cod /sell",PriceSettings.Item.COD,32);
+            shopFishPriceRow("Raw salmon /sell",PriceSettings.Item.SALMON,56);
+            shopFishPriceRow("Pufferfish /sell",PriceSettings.Item.PUFFERFISH,80);
+            shopFishPriceRow("Tropical fish /sell",PriceSettings.Item.TROPICAL_FISH,104);
+            shopFishPriceRow("Cooked cod /sell",PriceSettings.Item.COOKED_COD,128);
+            shopFishPriceRow("Cooked salmon /sell",PriceSettings.Item.COOKED_SALMON,152);
+        }
     }
 
     private void shopFishPriceRow(String name,PriceSettings.Item item,int top){
@@ -1192,7 +1732,7 @@ public final class ToolkitScreen extends Screen {
             priceRow(name,item,top,read,write);
             return;
         }
-        top=settingTop(name,top,26);
+        top=settingTop(name,top,28);
         if(top<0)return;
         Supplier<String> amount=()->{
             var market=FishMarketPrices.INSTANCE.state();
@@ -1211,13 +1751,14 @@ public final class ToolkitScreen extends Screen {
             var quote=market.hasSnapshot()?market.quotes().get(item):null;
             return quote==null?"":"/pw "+quote.warp();
         },top+17,ToolkitTheme.palette().muted(),.85f,6));
-        contentHeight=Math.max(contentHeight,top+25);
+        contentHeight=Math.max(contentHeight,top+26);
     }
 
     private void priceHeading(String name,int top){
         if(searchTopic!=null)return;
-        labels.add(new Label(()->name,top,ToolkitTheme.palette().text(),1,6));
-        dividers.add(ToolkitLayout.settingY(top-topicOffset+9));
+        int relTop=top-topicOffset;
+        labels.add(new Label(()->name,relTop,ToolkitTheme.palette().text(),1,6));
+        dividers.add(ToolkitLayout.settingY(relTop+9));
     }
 
     private void priceRow(String name,PriceSettings.Item item,int top,DoubleSupplier read,DoubleConsumer write){
@@ -1290,6 +1831,7 @@ public final class ToolkitScreen extends Screen {
         contentHeight=Math.max(contentHeight,top+20);
         return field;
     }
+
     private void resetHudPositions(){
         var cfg=ToolkitConfig.get();
         var c=ModConfig.getInstance();c.setPosition(ModConfig.Position.TOP_CENTER);c.setOffset(0,0);c.setAveragePosition(12,42);
@@ -1297,18 +1839,29 @@ public final class ToolkitScreen extends Screen {
         cfg.boneLeggingsHudX=-1;cfg.boneLeggingsHudY=12;cfg.treasureHudX=-1;cfg.treasureHudY=48;cfg.voiceHudX=12;cfg.voiceHudY=110;
         persist();
     }
+
     private static final int LAYOUT_PILL_W=56,LAYOUT_PILL_H=18,LAYOUT_PILL_GAP=6,LAYOUT_DOCK_PAD=4;
     private static final int LAYOUT_DOCK_W=LAYOUT_PILL_W*2+LAYOUT_PILL_GAP+LAYOUT_DOCK_PAD*2,LAYOUT_DOCK_H=LAYOUT_PILL_H+6;
     private int layoutDockX(){return (width-LAYOUT_DOCK_W)/2;}
     private int layoutDockY(){return height-39;}
     private void initLayout(){} // Only canvas-drawn pills live here so screen.children() stays empty.
     private int eyeX(int x,int elementWidth){return x+elementWidth+15<=width?x+elementWidth+5:Math.max(1,x-14);}
+    private int scrollbarX(){return layout.x()+layout.width()-8;}
+    private int scrollbarThumb(int track){return Math.min(track,Math.max(16,(int)((long)track*track/Math.max(1,contentHeight))));}
+    private int scrollbarThumbY(int track,int thumb,int max){return layout.bodyY()+(max<=0?0:(int)((long)scroll*(track-thumb)/max));}
+    private void setScrollFromThumbY(double thumbTop,int track,int thumb,int max){
+        int travel=Math.max(1,track-thumb);
+        double frac=Math.clamp((thumbTop-layout.bodyY())/travel,0.0,1.0);
+        scroll=(int)Math.round(frac*max);
+        updateControls();
+    }
     private void updateControls(){
         scroll=Math.clamp(scroll,0,layout.maxScroll(contentHeight));
         for(var row:controls){row.widget().setY(layout.bodyY()+row.top()-scroll);row.widget().visible=layout.fits(row.top(),row.rowHeight(),scroll);
             if(!row.widget().visible&&getFocused()==row.widget())setFocused(null);
         }
     }
+
     @Override public void extractRenderState(GuiGraphicsExtractor g,int mx,int my,float tick){
         if(page==5){renderLayout(g,mx,my,tick);return;}
         updateControls();int x=layout.x(),y=layout.y(),w=layout.width(),h=layout.height();
@@ -1325,10 +1878,16 @@ public final class ToolkitScreen extends Screen {
             g.blit(LOGO,x+10,y+8,x+44,y+42,0f,1f,0f,1f);
             ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(appearance.title()),79),x+49,y+15,p.text());
             ToolkitTheme.text(g,font,"v"+UpdateManager.getCurrentVersion(),x+49,y+28,p.muted());
+            for(var sl:sidebarLabels){
+                ToolkitTheme.text(g,font,sl.text(),x+16,sl.y(),p.muted(),ToolkitTheme.MENU_HELP_SCALE);
+            }
             g.text(font,query.isBlank()?(page<PAGES.length?PAGES[page]:""):"Search settings",layout.bodyX(),y+20,p.text(),false);
-            ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(query.isBlank()?topics().stream().filter(t->t.title().equals(selectedTopics.get(page))).map(Topic::summary).findFirst().orElse(page<DESCRIPTIONS.length?DESCRIPTIONS[page]:""):"Across all categories"),layout.bodyWidth()-100),layout.bodyX(),y+39,p.muted());
+            String desc=query.isBlank()?topics().stream().filter(t->t.title().equals(selectedTopics.get(page))).map(Topic::summary).findFirst().orElse(page<DESCRIPTIONS.length?DESCRIPTIONS[page]:""):"Across all categories";
+            if(query.isBlank()&&page==1&&"Booster history".equals(selectedTopics.get(1))&&boosterHistorySelectedId>=0){
+                desc="Extra booster earnings · shop trades excluded";
+            }
+            ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(desc),layout.bodyWidth()-100),layout.bodyX(),y+39,p.muted());
             g.fill(layout.bodyX(),y+55,layout.bodyX()+layout.bodyWidth(),y+56,p.border());
-            g.fill(layout.bodyX(),y+55,layout.bodyX()+32,y+56,p.brand());
             int sx=x+12,sy=y+52,sw=112;
             ToolkitTheme.fillRound(g,sx,sy,sw,20,3,p.surface());
             ToolkitTheme.outlineRound(g,sx,sy,sw,20,3,searchBox.isFocused()?p.accent():p.border());
@@ -1362,7 +1921,13 @@ public final class ToolkitScreen extends Screen {
             ToolkitTheme.outlineRound(g,fx,fy,fw,20,3,field.isFocused()?p.accent():p.border());
         }
         g.disableScissor();
-        if(layout.maxScroll(contentHeight)>0){int track=layout.viewport(),thumb=Math.max(12,track*track/contentHeight),ty=layout.bodyY()+scroll*(track-thumb)/layout.maxScroll(contentHeight);g.fill(x+w-5,ty,x+w-3,ty+thumb,p.muted());}
+        int maxScroll=layout.maxScroll(contentHeight);
+        if(maxScroll>0){
+            int track=layout.viewport(),thumb=scrollbarThumb(track),ty=scrollbarThumbY(track,thumb,maxScroll),barX=scrollbarX();
+            boolean hoverBar=mx>=barX-4&&mx<=barX+6&&my>=layout.bodyY()&&my<=layout.bodyY()+track;
+            ToolkitTheme.fillRound(g,barX,layout.bodyY(),3,track,1,p.surface());
+            ToolkitTheme.fillRound(g,barX,ty,3,thumb,1,draggingScrollbar||hoverBar?p.accent():p.muted());
+        }
         super.extractRenderState(g,mx,my,tick);
 
         if(bindingTarget==0&&dropdown==null){
@@ -1376,7 +1941,7 @@ public final class ToolkitScreen extends Screen {
 
         if(bindingTarget>0){
             ToolkitTheme.rounded(g,x,y,w,h,radius,p.panel());
-            g.centeredText(font,Component.literal(switch(bindingTarget){case 1->"Press your menu key";case 2->"Press your black screen key";case 4->"Press your fullbright key";case 5->"Press your earnings details key";default->"Press your sell all key";}),x+w/2,y+h/2-12,p.text());
+            g.centeredText(font,Component.literal(switch(bindingTarget){case 1->"Press your menu key";case 2->"Press your blackout toggle key";case 4->"Press your fullbright key";case 5->"Press your chest scan & details key";default->"Press your sell all key";}),x+w/2,y+h/2-12,p.text());
             g.centeredText(font,Component.literal("Escape cancels · Delete clears"),x+w/2,y+h/2+8,p.muted());
         }
         if(VisualAlertOverlay.isActive()){
@@ -1384,6 +1949,7 @@ public final class ToolkitScreen extends Screen {
         }
         if(dropdown!=null)renderDropdown(g,mx,my);
     }
+
     private record HudPart(int id,String text,int x,int y,boolean visible){}
     private List<HudPart> hudParts(){
         var mc=Minecraft.getInstance();var cfg=ToolkitConfig.get();
@@ -1487,7 +2053,9 @@ public final class ToolkitScreen extends Screen {
         var parts=hudParts();
         if(dragging!=0)renderSnapGuides(g,mc,bx,by,parts);
         int hoveredId=dragging==0?hoveredHudId(mx,my,mc,bx,by,parts):0;
-        int activeId=dragging!=0?dragging:hoveredId;
+        if(dragging!=0)selectedHudId=dragging;
+        else if(hoveredId!=0)selectedHudId=hoveredId;
+        int activeId=dragging!=0?dragging:hoveredId!=0?hoveredId:selectedHudId;
         int tx=eyeX(bx,hud.timerWidth());
         for(var type:BoosterTimers.Type.values()){
             int rowY=by+type.ordinal()*hud.timerSpacing();
@@ -1528,12 +2096,14 @@ public final class ToolkitScreen extends Screen {
         ToolkitTheme.shadow(g,dockX,dockY,LAYOUT_DOCK_W,LAYOUT_DOCK_H,5);
         ToolkitTheme.fillRound(g,dockX,dockY,LAYOUT_DOCK_W,LAYOUT_DOCK_H,5,p.panel());
         ToolkitTheme.outlineRound(g,dockX,dockY,LAYOUT_DOCK_W,LAYOUT_DOCK_H,5,p.border());
-        renderLayoutPill(g,"Reset",resetX,pillY,hitBox(mx,my,resetX,pillY,LAYOUT_PILL_W,LAYOUT_PILL_H),false);
-        renderLayoutPill(g,"Done",doneX,pillY,hitBox(mx,my,doneX,pillY,LAYOUT_PILL_W,LAYOUT_PILL_H),true);
+        boolean confirmingReset=System.currentTimeMillis()<layoutResetConfirmUntil;
+        renderLayoutPill(g,confirmingReset?"Confirm":"Reset",resetX,pillY,hitBox(mx,my,resetX,pillY,LAYOUT_PILL_W,LAYOUT_PILL_H),confirmingReset);
+        renderLayoutPill(g,"Done",doneX,pillY,hitBox(mx,my,doneX,pillY,LAYOUT_PILL_W,LAYOUT_PILL_H),!confirmingReset);
         String status=dragging!=0?"Moving: "+hudPartName(dragging)+" · Hold Shift to snap"
-            :hoveredId!=0?hudPartName(hoveredId)+" · "+(isHudPartVisible(hoveredId)?"Visible":"Hidden")+" · Drag or click eye"
+            :hoveredId!=0?hudPartName(hoveredId)+" · "+(isHudPartVisible(hoveredId)?"Visible":"Hidden")+" · Drag, arrows to nudge, click eye"
+            :selectedHudId!=0?hudPartName(selectedHudId)+" · Arrows to nudge (Shift 5px) · Esc to return"
             :hud.editorHint();
-        int statusColor=dragging!=0||hoveredId!=0?ToolkitPalette.DARK.text():ToolkitPalette.DARK.muted();
+        int statusColor=dragging!=0||hoveredId!=0||selectedHudId!=0?ToolkitPalette.DARK.text():ToolkitPalette.DARK.muted();
         g.centeredText(font,Component.literal(font.plainSubstrByWidth(status,Math.max(0,width-16))),width/2,height-12,statusColor);
         super.extractRenderState(g,mx,my,tick);
     }
@@ -1546,6 +2116,7 @@ public final class ToolkitScreen extends Screen {
         ToolkitTheme.outlineRound(g,x,y,LAYOUT_PILL_W,LAYOUT_PILL_H,3,border);
         ToolkitTheme.text(g,font,label,x+(LAYOUT_PILL_W-ToolkitTheme.textWidth(font,label))/2,y+(LAYOUT_PILL_H-8)/2,text);
     }
+
     @Override public boolean mouseScrolled(double mx,double my,double horizontal,double vertical){
         if(dropdown!=null){
             if(vertical!=0)highlightOption(highlighted+(vertical<0?1:-1));
@@ -1554,6 +2125,21 @@ public final class ToolkitScreen extends Screen {
         if(bindingTarget==0&&page!=5&&mx>=layout.bodyX()&&mx<=layout.bodyX()+layout.bodyWidth()&&my>=layout.bodyY()&&my<layout.footerY()){scroll+=(int)(-vertical*26);updateControls();return true;}
         return super.mouseScrolled(mx,my,horizontal,vertical);
     }
+
+    private boolean navigateBack(){
+        if(page==5){go(layoutReturnPage);return true;}
+        if(!query.isEmpty()){searchBox.setValue("");return true;}
+        if(page==1&&"Booster history".equals(selectedTopics.get(1))&&boosterHistorySelectedId>=0){
+            exitBoosterHistoryDetail();return true;
+        }
+        if(page==13&&"Item statistics".equals(selectedTopics.get(13))&&statsProfileId!=null){
+            if(statsSessionId!=null){statsBackFromSession();return true;}
+            statsProfileId=null;scroll=0;statsRefresh();return true;
+        }
+        if(selectedTopics.containsKey(page)){backToTopics();return true;}
+        return false;
+    }
+
     @Override public boolean keyPressed(KeyEvent event){
         if(dropdown!=null){
             switch(event.key()){
@@ -1567,11 +2153,6 @@ public final class ToolkitScreen extends Screen {
                 default -> {}
             }
             return true;
-        }
-        if(page==13&&event.key()==GLFW.GLFW_KEY_ESCAPE&&query.isBlank()&&statsProfileId!=null){
-            if(statsSessionId!=null){statsBackFromSession();return true;}
-            statsProfileId=null;
-            scroll=0;statsRefresh();return true;
         }
         if(bindingTarget>0){
             if(event.key()!=GLFW.GLFW_KEY_ESCAPE){
@@ -1591,14 +2172,19 @@ public final class ToolkitScreen extends Screen {
             return true;
         }
         if(page!=5&&event.key()==GLFW.GLFW_KEY_F&&(event.modifiers()&(GLFW.GLFW_MOD_CONTROL|GLFW.GLFW_MOD_SUPER))!=0){setFocused(searchBox);return true;}
-        if(page!=5&&event.key()==GLFW.GLFW_KEY_ESCAPE&&!query.isEmpty()){searchBox.setValue("");return true;}
-        if(page!=5&&event.key()==GLFW.GLFW_KEY_ESCAPE&&selectedTopics.containsKey(page)){backToTopics();return true;}
-        if(page==5&&event.key()==GLFW.GLFW_KEY_ESCAPE){go(layoutReturnPage);return true;}
+        if(event.key()==GLFW.GLFW_KEY_ESCAPE&&navigateBack())return true;
+        if(page==5&&selectedHudId!=0){
+            int step=shiftDown()||(event.modifiers()&GLFW.GLFW_MOD_SHIFT)!=0?5:1;
+            int dx=switch(event.key()){case GLFW.GLFW_KEY_LEFT->-step;case GLFW.GLFW_KEY_RIGHT->step;default->0;};
+            int dy=switch(event.key()){case GLFW.GLFW_KEY_UP->-step;case GLFW.GLFW_KEY_DOWN->step;default->0;};
+            if(dx!=0||dy!=0){nudgeHudPart(selectedHudId,dx,dy);persist();return true;}
+        }
         if(page!=5&&!(getFocused() instanceof EditBox)){
             if(event.key()==GLFW.GLFW_KEY_PAGE_DOWN||event.key()==GLFW.GLFW_KEY_PAGE_UP){scroll+=(event.key()==GLFW.GLFW_KEY_PAGE_DOWN?1:-1)*Math.max(24,layout.viewport()-24);updateControls();return true;}
         }
         return super.keyPressed(event);
     }
+
     @Override public boolean mouseClicked(MouseButtonEvent event,boolean handled){
         if(dropdown!=null){
             int index=optionAt(event.x(),event.y());
@@ -1607,10 +2193,21 @@ public final class ToolkitScreen extends Screen {
             return true;
         }
         if(bindingTarget>0)return true;
+        if((event.button()==3||event.button()==4)&&navigateBack())return true;
         if(page==5&&event.button()==0){
             int dockX=layoutDockX(),dockY=layoutDockY(),pillY=dockY+3;
             int resetX=dockX+LAYOUT_DOCK_PAD,doneX=resetX+LAYOUT_PILL_W+LAYOUT_PILL_GAP;
-            if(hitBox(event.x(),event.y(),resetX,pillY,LAYOUT_PILL_W,LAYOUT_PILL_H)){resetHudPositions();return true;}
+            if(hitBox(event.x(),event.y(),resetX,pillY,LAYOUT_PILL_W,LAYOUT_PILL_H)){
+                long now=System.currentTimeMillis();
+                if(now<layoutResetConfirmUntil){
+                    resetHudPositions();
+                    layoutResetConfirmUntil=0;
+                }else{
+                    layoutResetConfirmUntil=now+3000L;
+                }
+                return true;
+            }
+            layoutResetConfirmUntil=0;
             if(hitBox(event.x(),event.y(),doneX,pillY,LAYOUT_PILL_W,LAYOUT_PILL_H)){go(layoutReturnPage);return true;}
             if(hitBox(event.x(),event.y(),dockX,dockY,LAYOUT_DOCK_W,LAYOUT_DOCK_H))return true;
             var mc=Minecraft.getInstance();var cfg=ToolkitConfig.get();
@@ -1619,6 +2216,7 @@ public final class ToolkitScreen extends Screen {
             for(var part:hudParts()){
                 int pw=partWidth(part,mc),ex=eyeX(part.x(),pw),ey=part.y()-(part.id()>=6?2:3);
                 if(hitEye(event.x(),event.y(),ex,ey)){
+                    selectedHudId=part.id();
                     if(part.id()==2)cfg.cropEarningsHud=!cfg.cropEarningsHud;
                     else if(part.id()==3)cfg.fishEarningsHud=!cfg.fishEarningsHud;
                     else if(part.id()==4)cfg.xpEarningsHud=!cfg.xpEarningsHud;
@@ -1632,6 +2230,7 @@ public final class ToolkitScreen extends Screen {
             for(var type:BoosterTimers.Type.values()){
                 int rowY=by+type.ordinal()*hud.timerSpacing();
                 if(hitEye(event.x(),event.y(),tx,rowY-10)){
+                    selectedHudId=1;
                     if(type==BoosterTimers.Type.MONEY)cfg.boosterHud=!cfg.boosterHud;else cfg.xpBoosterHud=!cfg.xpBoosterHud;
                     persist();return true;
                 }
@@ -1639,14 +2238,33 @@ public final class ToolkitScreen extends Screen {
             for(var part:hudParts()){
                 int pw=partWidth(part,mc),ph=partHeight(part),pad=part.id()>=6?2:3;
                 if(hitBox(event.x(),event.y(),part.x()-pad,part.y()-pad,pw+pad*2,ph+pad*2)){
-                    dragging=part.id();grabX=event.x()-part.x();grabY=event.y()-part.y();return true;
+                    dragging=part.id();selectedHudId=part.id();grabX=event.x()-part.x();grabY=event.y()-part.y();return true;
                 }
             }
-            if(hitBox(event.x(),event.y(),bx-4,by-12,hud.timerWidth()+8,hud.timerSpacing()+hud.timerHeight()+17)){var c=ModConfig.getInstance();c.setOffset(bx-10,by-16);c.setPosition(ModConfig.Position.TOP_LEFT);dragging=1;grabX=event.x()-bx;grabY=event.y()-by;return true;}
-
+            if(hitBox(event.x(),event.y(),bx-4,by-12,hud.timerWidth()+8,hud.timerSpacing()+hud.timerHeight()+17)){var c=ModConfig.getInstance();c.setOffset(bx-10,by-16);c.setPosition(ModConfig.Position.TOP_LEFT);dragging=1;selectedHudId=1;grabX=event.x()-bx;grabY=event.y()-by;return true;}
+            selectedHudId=0;
+        }
+        if(page!=5&&event.button()==0){
+            int maxScroll=layout.maxScroll(contentHeight);
+            if(maxScroll>0){
+                int barX=scrollbarX(),trackTop=layout.bodyY(),track=layout.viewport();
+                if(event.x()>=barX-4&&event.x()<=barX+6&&event.y()>=trackTop&&event.y()<=trackTop+track){
+                    int thumb=scrollbarThumb(track),ty=scrollbarThumbY(track,thumb,maxScroll);
+                    draggingScrollbar=true;
+                    if(event.y()>=ty&&event.y()<=ty+thumb){
+                        scrollbarGrabOffset=(int)(event.y()-ty);
+                    }else{
+                        scrollbarGrabOffset=thumb/2;
+                        setScrollFromThumbY(event.y()-scrollbarGrabOffset,track,thumb,maxScroll);
+                    }
+                    setDragging(true);
+                    return true;
+                }
+            }
         }
         return super.mouseClicked(event,handled);
     }
+
     private boolean shiftDown(){
         long h=Minecraft.getInstance().getWindow().handle();
         return GLFW.glfwGetKey(h,GLFW.GLFW_KEY_LEFT_SHIFT)==GLFW.GLFW_PRESS||GLFW.glfwGetKey(h,GLFW.GLFW_KEY_RIGHT_SHIFT)==GLFW.GLFW_PRESS;
@@ -1669,44 +2287,85 @@ public final class ToolkitScreen extends Screen {
         }
         return Math.clamp(y,minY,maxY);
     }
-    @Override public boolean mouseDragged(MouseButtonEvent event,double dx,double dy){
+    private int clampOrSnapX(int x,int w,int minX,int maxX,boolean snap){
+        return snap?snapX(x,w,minX,maxX):Math.clamp(x,minX,maxX);
+    }
+    private int clampOrSnapY(int y,int h,int minY,int maxY,boolean snap){
+        return snap?snapY(y,h,minY,maxY):Math.clamp(y,minY,maxY);
+    }
+    private void nudgeHudPart(int id,int dx,int dy){
+        var mc=Minecraft.getInstance();
+        int curX,curY;
+        if(id==1){
+            curX=BoosterHudOverlay.getBarX(width);
+            curY=BoosterHudOverlay.getBarY(mc);
+        }else{
+            var match=hudParts().stream().filter(p->p.id()==id).findFirst().orElse(null);
+            if(match==null)return;
+            curX=match.x();curY=match.y();
+        }
+        moveHudPart(id,curX+dx,curY+dy,false);
+    }
+    private boolean moveHudPart(int id,int rawX,int rawY,boolean snap){
         var cfg=ModConfig.getInstance();
-        int rawX=(int)(event.x()-grabX),rawY=(int)(event.y()-grabY);
-        if(dragging==8){var c=ToolkitConfig.get();var mc=Minecraft.getInstance();
+        var mc=Minecraft.getInstance();
+        if(id==8){var c=ToolkitConfig.get();
             int pw=VoiceMusicHud.width(mc,true),ph=VoiceMusicHud.height();
-            c.voiceHudX=snapX(rawX,pw,4,Math.max(4,width-pw-4));
-            c.voiceHudY=snapY(rawY,ph,4,Math.max(4,height-ph-4));return true;
+            c.voiceHudX=clampOrSnapX(rawX,pw,4,Math.max(4,width-pw-4),snap);
+            c.voiceHudY=clampOrSnapY(rawY,ph,4,Math.max(4,height-ph-4),snap);return true;
         }
-        if(dragging==7){var c=ToolkitConfig.get();var mc=Minecraft.getInstance();
+        if(id==7){var c=ToolkitConfig.get();
             int pw=TreasureChestTracker.width(mc,true),ph=TreasureChestTracker.height(true);
-            c.treasureHudX=snapX(rawX,pw,2,Math.max(2,width-pw-2));
-            c.treasureHudY=snapY(rawY,ph,2,Math.max(2,height-ph-2));return true;
+            c.treasureHudX=clampOrSnapX(rawX,pw,2,Math.max(2,width-pw-2),snap);
+            c.treasureHudY=clampOrSnapY(rawY,ph,2,Math.max(2,height-ph-2),snap);return true;
         }
-        if(dragging==6){
-            var c=ToolkitConfig.get();
-            int pw=BoneLeggingsTracker.getWidth(Minecraft.getInstance()),ph=BoneLeggingsTracker.getHeight();
-            c.boneLeggingsHudX=snapX(rawX,pw,2,Math.max(2,width-pw-2));
-            c.boneLeggingsHudY=snapY(rawY,ph,2,Math.max(2,height-ph-2));
-            return true;
+        if(id==6){var c=ToolkitConfig.get();
+            int pw=BoneLeggingsTracker.getWidth(mc),ph=BoneLeggingsTracker.getHeight();
+            c.boneLeggingsHudX=clampOrSnapX(rawX,pw,2,Math.max(2,width-pw-2),snap);
+            c.boneLeggingsHudY=clampOrSnapY(rawY,ph,2,Math.max(2,height-ph-2),snap);return true;
         }
-        if(dragging==5){var c=ToolkitConfig.get();int pw=font.width(CropHarvestTracker.averageLabel());
-            c.cropHarvestHudX=snapX(rawX,pw,2,Math.max(2,width-pw-2));c.cropHarvestHudY=snapY(rawY,11,2,Math.max(2,height-11));return true;}
-        if(dragging==4){var c=ToolkitConfig.get();int pw=font.width(XpTracker.averageLabel());
-            c.xpHudX=snapX(rawX,pw,2,Math.max(2,width-pw-2));c.xpHudY=snapY(rawY,11,2,Math.max(2,height-11));return true;}
-        if(dragging==3){var c=ToolkitConfig.get();String fish=ToolkitMod.fishingLabel();if(fish.isEmpty())fish="Fishing est. ("+(ToolkitMod.FISHING.settings().earningsWindow==300?"5m":"60s")+"): $0/h";
+        if(id==5){var c=ToolkitConfig.get();int pw=font.width(CropHarvestTracker.averageLabel());
+            c.cropHarvestHudX=clampOrSnapX(rawX,pw,2,Math.max(2,width-pw-2),snap);
+            c.cropHarvestHudY=clampOrSnapY(rawY,11,2,Math.max(2,height-11),snap);return true;
+        }
+        if(id==4){var c=ToolkitConfig.get();int pw=font.width(XpTracker.averageLabel());
+            c.xpHudX=clampOrSnapX(rawX,pw,2,Math.max(2,width-pw-2),snap);
+            c.xpHudY=clampOrSnapY(rawY,11,2,Math.max(2,height-11),snap);return true;
+        }
+        if(id==3){var c=ToolkitConfig.get();String fish=ToolkitMod.fishingLabel();if(fish.isEmpty())fish="Fishing est. ("+(ToolkitMod.FISHING.settings().earningsWindow==300?"5m":"60s")+"): $0/h";
             int pw=font.width(fish);
-            c.fishHudX=snapX(rawX,pw,2,Math.max(2,width-pw-2));c.fishHudY=snapY(rawY,11,2,Math.max(2,height-11));return true;}
-        if(dragging==2){int pw=BoosterHudOverlay.averageWidth(Minecraft.getInstance(),BoosterStatsManager.averageLabel());
-            cfg.setAveragePosition(snapX(rawX,pw,2,Math.max(2,width-pw-2)),snapY(rawY,11,2,Math.max(2,height-11)));return true;}
-        if(dragging==1){
+            c.fishHudX=clampOrSnapX(rawX,pw,2,Math.max(2,width-pw-2),snap);
+            c.fishHudY=clampOrSnapY(rawY,11,2,Math.max(2,height-11),snap);return true;
+        }
+        if(id==2){int pw=BoosterHudOverlay.averageWidth(mc,BoosterStatsManager.averageLabel());
+            cfg.setAveragePosition(clampOrSnapX(rawX,pw,2,Math.max(2,width-pw-2),snap),clampOrSnapY(rawY,11,2,Math.max(2,height-11),snap));return true;
+        }
+        if(id==1){
             var hud=ToolkitAppearance.hud();
             int pw=hud.timerWidth(),ph=hud.timerSpacing()+hud.timerHeight();
             int maxY=Math.max(14,height-19-hud.timerHeight()-hud.timerSpacing());
-            cfg.setOffset(snapX(rawX,pw,2,Math.max(2,width-pw-2))-10,snapY(rawY,ph,14,maxY)-16);return true;
+            if(!snap)cfg.setPosition(ModConfig.Position.TOP_LEFT);
+            cfg.setOffset(clampOrSnapX(rawX,pw,2,Math.max(2,width-pw-2),snap)-10,clampOrSnapY(rawY,ph,14,maxY,snap)-16);return true;
         }
+        return false;
+    }
+    @Override public boolean mouseDragged(MouseButtonEvent event,double dx,double dy){
+        if(page!=5&&draggingScrollbar){
+            int maxScroll=layout.maxScroll(contentHeight);
+            if(maxScroll>0){
+                int track=layout.viewport(),thumb=scrollbarThumb(track);
+                setScrollFromThumbY(event.y()-scrollbarGrabOffset,track,thumb,maxScroll);
+            }
+            return true;
+        }
+        if(dragging!=0&&moveHudPart(dragging,(int)(event.x()-grabX),(int)(event.y()-grabY),true))return true;
         return super.mouseDragged(event,dx,dy);
     }
-    @Override public boolean mouseReleased(MouseButtonEvent event){if(dragging!=0){dragging=0;persist();return true;}persist();return super.mouseReleased(event);}
+    @Override public boolean mouseReleased(MouseButtonEvent event){
+        if(draggingScrollbar){draggingScrollbar=false;setDragging(false);return true;}
+        if(dragging!=0){dragging=0;persist();return true;}
+        persist();return super.mouseReleased(event);
+    }
     private void persist(){ToolkitConfig.get().save();ModConfig.getInstance().save();ToolkitMod.FISHING.settings().save();Minecraft.getInstance().options.save();}
     @Override public void removed(){persist();}
     @Override public void onClose(){persist();Minecraft.getInstance().setScreenAndShow(parent);}

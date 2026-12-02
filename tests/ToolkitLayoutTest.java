@@ -1,4 +1,9 @@
 import com.skyblocktoolkit.ToolkitLayout;
+import com.skyblocktoolkit.ToolkitSearch;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
 public final class ToolkitLayoutTest {
  public static void main(String[] args){
   for(int w:new int[]{240,320,426,640,960})for(int h:new int[]{180,240,360,540}){
@@ -7,27 +12,71 @@ public final class ToolkitLayoutTest {
   var roomy=ToolkitLayout.hub(960,540);
   if(roomy.width()!=600||roomy.height()!=400||roomy.bodyWidth()<420||roomy.compact())
    throw new AssertionError("Desktop hub reserves a generous content area");
+  var desktopEdge=ToolkitLayout.hub(480+24,340+16);
+  if(desktopEdge.compact()||desktopEdge.bodyX()!=desktopEdge.x()+152||desktopEdge.bodyY()!=desktopEdge.y()+68)
+   throw new AssertionError("Full desktop sidebar geometry mismatch");
+  var narrowCompact=ToolkitLayout.hub(479+24,340+16);
+  var shortCompact=ToolkitLayout.hub(480+24,299+16);
+  if(!narrowCompact.compact()||!shortCompact.compact()||narrowCompact.bodyX()!=narrowCompact.x()+16||narrowCompact.bodyY()!=narrowCompact.y()+96)
+   throw new AssertionError("Compact hub thresholds and inset mismatch");
   if(!ToolkitLayout.hub(426,240).compact()||ToolkitLayout.settingY(48)-ToolkitLayout.settingY(24)!=30)
    throw new AssertionError("Compact navigation and relaxed setting spacing");
+
+  // Verify the restructured 7-tab category map and moved/new search destinations.
+  Map<Integer,String> expectedPages=Map.of(
+   1,"Boosters",2,"Farming",3,"Fishing",4,"HUD & Overlays",6,"Utilities",13,"Stats",14,"Prices"
+  );
+  Set<Integer> searchPages=ToolkitSearch.ENTRIES.stream().map(ToolkitSearch.Entry::page).collect(Collectors.toSet());
+  if(!searchPages.equals(expectedPages.keySet()))
+   throw new AssertionError("Expected 7 search pages "+expectedPages.keySet()+" but got "+searchPages);
+  for(var entry:ToolkitSearch.ENTRIES){
+   if(!expectedPages.get(entry.page()).equals(entry.category()))
+    throw new AssertionError("Page/category mismatch for "+entry.title()+": "+entry.page()+" vs "+entry.category());
+  }
+
   for(String query:new String[]{"sell all","SELL ALL","sellall","  sell   all  ","farming sell all"}){
-   var results=com.skyblocktoolkit.ToolkitSearch.find(query);
+   var results=ToolkitSearch.find(query);
    if(results.size()!=1||!results.getFirst().setting().equals("Sell all key")||results.getFirst().page()!=6)
     throw new AssertionError("Expected one canonical sell-all setting: "+query);
   }
   for(String query:new String[]{"fullbright key","include boosters in crop average"}){
-   if(com.skyblocktoolkit.ToolkitSearch.find(query).size()!=1)throw new AssertionError("Shared controls have one search destination: "+query);
+   if(ToolkitSearch.find(query).size()!=1)throw new AssertionError("Shared controls have one search destination: "+query);
   }
-  if(com.skyblocktoolkit.ToolkitSearch.find("booster timers").stream().noneMatch(e->e.setting().equals("Money timer")))
+  if(ToolkitSearch.find("booster timers").stream().noneMatch(e->e.setting().equals("Money timer")&&e.page()==1))
    throw new AssertionError("Search matches the visible topic name");
-  if(com.skyblocktoolkit.ToolkitSearch.find("chat appearance").size()!=5)throw new AssertionError("Appearance group is discoverable by name");
-  var minimum=com.skyblocktoolkit.ToolkitSearch.find("  MiNiMuM   boost ");
+  if(ToolkitSearch.find("booster history").stream().noneMatch(e->e.page()==1&&e.section().equals("Booster history")&&e.setting().equals("Filter")))
+   throw new AssertionError("Booster history entries must live on Boosters (page 1)");
+  if(ToolkitSearch.find("rate tests").stream().noneMatch(e->e.page()==13&&e.section().equals("Rate tests")&&e.setting().equals("Start test")))
+   throw new AssertionError("Rate tests entries must live on Stats (page 13)");
+  if(ToolkitSearch.find("xp per hour hud").stream().noneMatch(e->e.page()==13&&e.section().equals("XP & Mining")))
+   throw new AssertionError("XP & Mining moved to Stats (page 13)");
+  if(ToolkitSearch.find("open current haul").stream().noneMatch(e->e.page()==3&&e.section().equals("Current Haul")))
+   throw new AssertionError("Current Haul moved to Fishing (page 3)");
+  if(ToolkitSearch.find("1 gc in igm").stream().noneMatch(e->e.page()==14&&e.section().equals("Currency & farming"))
+     ||ToolkitSearch.find("fish estimate source").stream().noneMatch(e->e.page()==14&&e.section().equals("Player Warp fish (/pw)"))
+     ||ToolkitSearch.find("cooked cod /sell").stream().noneMatch(e->e.page()==14&&e.section().equals("Server Shop fish (/sell)")))
+   throw new AssertionError("Prices (page 14) must expose all three sections");
+  if(ToolkitSearch.find("voice & music status").stream().noneMatch(e->e.page()==4&&e.section().equals("All HUD elements"))
+     ||ToolkitSearch.find("voice & music status").stream().noneMatch(e->e.page()==4&&e.section().equals("Voice & music")))
+   throw new AssertionError("Voice & music status must appear in HUD & Overlays (page 4)");
+  if(ToolkitSearch.find("keybinds blackout toggle key").stream().noneMatch(e->e.page()==6&&e.section().equals("Keybinds"))
+     ||ToolkitSearch.find("keybinds chest scan & details key").stream().noneMatch(e->e.page()==6&&e.section().equals("Keybinds")))
+   throw new AssertionError("Updated keybind labels must live in Utilities / Keybinds (page 6)");
+  if(ToolkitSearch.find("alert event").stream().noneMatch(e->e.page()==6&&e.section().equals("Auction & sounds")))
+   throw new AssertionError("Sound Library merged into Utilities / Auction & sounds (page 6)");
+  if(ToolkitSearch.find("fishing alert volume").stream().noneMatch(e->e.page()==3&&e.section().equals("Regular fishing")))
+   throw new AssertionError("Fishing alert volume must be searchable in Fishing (page 3)");
+  if(ToolkitSearch.find("treasure chest timer").stream().noneMatch(e->e.page()==4&&e.section().equals("Treasure chests")))
+   throw new AssertionError("Treasure chest timer must be searchable in HUD & Overlays (page 4)");
+  if(ToolkitSearch.find("chat appearance").size()!=5)throw new AssertionError("Appearance group is discoverable by name");
+  var minimum=ToolkitSearch.find("  MiNiMuM   boost ");
   if(minimum.size()!=1||!minimum.getFirst().setting().equals("Minimum boost (%)"))throw new AssertionError("Individual setting terms");
-  if(!com.skyblocktoolkit.ToolkitSearch.find("coconut history").isEmpty())throw new AssertionError("Unrelated controls must not combine keywords");
-  var fbResults = com.skyblocktoolkit.ToolkitSearch.find("fullbright");
+  if(!ToolkitSearch.find("coconut history").isEmpty())throw new AssertionError("Unrelated controls must not combine keywords");
+  var fbResults = ToolkitSearch.find("fullbright");
   if(fbResults.isEmpty() || fbResults.stream().noneMatch(e -> e.setting().equals("Fullbright") && e.page() == 6))
     throw new AssertionError("Expected fullbright setting in utilities");
-  if(!com.skyblocktoolkit.ToolkitSearch.find("no-such-setting").isEmpty())throw new AssertionError("No matches");
-  System.out.println("PASS: global setting search, canonical sell-all result, responsive bounds, fixed footer and scroll limits");
+  if(!ToolkitSearch.find("no-such-setting").isEmpty())throw new AssertionError("No matches");
+  System.out.println("PASS: 7-tab search structure, global setting search, canonical sell-all result, responsive bounds, fixed footer and scroll limits");
  }
  static void check(ToolkitLayout l,int w,int h){
    if(l.x()<0||l.y()<0||l.x()+l.width()>w||l.y()+l.height()>h)throw new AssertionError("frame bounds");

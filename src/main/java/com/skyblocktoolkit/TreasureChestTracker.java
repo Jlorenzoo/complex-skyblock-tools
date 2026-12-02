@@ -45,7 +45,7 @@ public final class TreasureChestTracker {
         int max=(int)(Math.min(300,(mc.getWindow().getGuiScaledWidth()-4)/scale));
         g.pose().pushMatrix();g.pose().translate(x,y);g.pose().scale(scale,scale);
         int w=Math.min(max,rows.stream().mapToInt(mc.font::width).max().orElse(180));
-        if(c.treasureBackground)com.moneybooster.BoosterHudOverlay.drawGlassCard(g,-2,-2,w+4,rows.size()*12+2,com.moneybooster.BoosterHudOverlay.HUD_GLASS_BG,com.moneybooster.BoosterHudOverlay.HUD_GLASS_BORDER);
+        if(c.treasureBackground)com.moneybooster.BoosterHudOverlay.drawGlassCard(g,-5,-4,w+10,rows.size()*12+5,com.moneybooster.BoosterHudOverlay.HUD_GLASS_BG,com.moneybooster.BoosterHudOverlay.HUD_GLASS_BORDER);
         for(int i=0;i<rows.size();i++)g.text(mc.font,mc.font.plainSubstrByWidth(rows.get(i),w),0,i*12,i==0?0xFFF4F5F7:0xFFD0D5DD,true);
         g.pose().popMatrix();
     }

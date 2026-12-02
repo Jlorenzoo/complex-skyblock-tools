@@ -43,14 +43,15 @@ public final class ChestHaul {
         capturedClick = held = false;
         if (storageSlots(screen.getMenu()) == 0) return;
 
-        int buttonWidth = 100;
+        int buttonWidth = 104;
         int x = left + (width - buttonWidth) / 2;
         int y = top + height + GAP;
         if (y + BUTTON_HEIGHT > screenHeight) {
             y = top - GAP - BUTTON_HEIGHT;
             if (y < 0) {
-                int right = screenWidth - left - width - 2 * GAP;
-                int leftSpace = left - 2 * GAP;
+                int outerPad = 3;
+                int right = screenWidth - left - width - GAP - outerPad;
+                int leftSpace = left - GAP - outerPad;
                 boolean useRight = right >= leftSpace;
                 buttonWidth = Math.min(buttonWidth, useRight ? right : leftSpace);
                 if (buttonWidth < 66) return;
