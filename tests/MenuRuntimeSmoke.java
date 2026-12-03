@@ -2277,11 +2277,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 if(!Files.exists(output.resolve("screenshots/server-shop-"+i+".png"))
                         ||!Files.exists(output.resolve("screenshots/price-sync-"+i+".png")))return;
             }
-            check(Files.isRegularFile(Path.of(config.priceSyncFolder).resolve("Complexify Prices")
-                    .resolve(config.priceSyncDevice+".json")),"The shared profile is published by the normal client tick");
-            press(mc,"Disconnect");
-            check(config.priceSyncFolder.isEmpty(),"Price sync can be disconnected in the menu");
-            Files.writeString(output.resolve("PASS.txt"),"PASS: six safe shop shortcuts, base/current estimates and overrides, folder publishing, light and dark full and compact layouts\n");
+            Files.writeString(output.resolve("PASS.txt"),"PASS: six safe shop shortcuts, base/current estimates and overrides, cloud pairing controls, light and dark full and compact layouts\n");
             System.exit(0);
         }
         switch(stage%4){
@@ -2318,10 +2314,16 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             case 3 -> {
                 capture(mc,"price-sync-"+sample);assertControls(mc);
                 if(sample==0){
-                    var folder=Files.createTempDirectory(mc.gameDirectory.toPath(),"price-sync-");
-                    priceInput(mc,"Shared price folder").setValue(folder.toString());
-                    press(mc,"Save folder");
-                    check(config.priceSyncFolder.equals(folder.toString()),"Folder is saved from the normal menu");
+                    press(mc,"Create sync profile");
+                    check(CloudPriceSync.validCode(config.priceSyncCode)&&config.priceSyncCreatePending,"Create generates a private pairing code");
+                    String code=config.priceSyncCode;
+                    press(mc,"Copy pairing code");
+                    check(mc.keyboardHandler.getClipboard().equals(code),"The active code can be copied to pair another PC");
+                    press(mc,"Disconnect");
+                    check(config.priceSyncCode.isEmpty(),"Price sync can be disconnected in the menu");
+                    press(mc,"Link from clipboard");
+                    check(config.priceSyncCode.equals(code)&&!config.priceSyncCreatePending,"Link uses the existing profile and cannot create it");
+                    press(mc,"Disconnect");
                 }
             }
         }

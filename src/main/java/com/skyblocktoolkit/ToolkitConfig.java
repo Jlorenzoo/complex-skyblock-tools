@@ -37,7 +37,8 @@ public final class ToolkitConfig {
     FishSaleSource fishSaleSource=FishSaleSource.PLAYER_WARP;
     private final EnumMap<PriceSettings.Item,Double> shopFishPrices=new EnumMap<>(PriceSettings.Item.class);
     private final EnumMap<ShopFishPrices,ShopFishPrices.Quote> shopFishQuotes=new EnumMap<>(ShopFishPrices.class);
-    String priceSyncFolder="";
+    String priceSyncCode="";
+    boolean priceSyncCreatePending;
     String priceSyncDevice=java.util.UUID.randomUUID().toString();
     JsonObject priceSyncEntries=new JsonObject();
     public final PriceSettings prices = new PriceSettings();
@@ -127,10 +128,14 @@ public final class ToolkitConfig {
                         applyShopQuote(fish, ShopFishPrices.Quote.fromJson(quote));
             if(j.get("useLiveShopPrices") instanceof JsonPrimitive live&&live.isBoolean())useLiveShopPrices=live.getAsBoolean();
             if(j.get("priceSync") instanceof JsonObject sync){
-                if(sync.get("folder") instanceof JsonPrimitive folder&&folder.isString())priceSyncFolder=folder.getAsString();
+                if(sync.get("code") instanceof JsonPrimitive code&&code.isString()&&CloudPriceSync.validCode(code.getAsString())){
+                    priceSyncCode=code.getAsString();
+                    if(sync.get("creating") instanceof JsonPrimitive creating&&creating.isBoolean())
+                        priceSyncCreatePending=creating.getAsBoolean();
+                    if(sync.get("entries") instanceof JsonObject entries)priceSyncEntries=entries;
+                }
                 if(sync.get("device") instanceof JsonPrimitive device&&device.isString()&&PricingSync.validDevice(device.getAsString()))
                     priceSyncDevice=device.getAsString();
-                if(sync.get("entries") instanceof JsonObject entries)priceSyncEntries=entries;
             }
             if(j.get("haulSellBonuses") instanceof JsonObject bonuses){
                 for(var bonus:SellBonus.values()){
@@ -319,7 +324,8 @@ public final class ToolkitConfig {
             j.add("shopFishQuotes",quotes);
             j.addProperty("useLiveShopPrices",useLiveShopPrices);
             var sync=new JsonObject();
-            sync.addProperty("folder",priceSyncFolder);
+            sync.addProperty("code",priceSyncCode);
+            sync.addProperty("creating",priceSyncCreatePending);
             sync.addProperty("device",priceSyncDevice);
             sync.add("entries",priceSyncEntries);
             j.add("priceSync",sync);

@@ -43,7 +43,7 @@ public final class ToolkitScreen extends Screen {
     private long hudResetConfirmUntil,layoutResetConfirmUntil,boosterResetConfirmUntil;
     private boolean openingPrices;
     private int pricingRevision=PricingSync.revision();
-    private String syncFolderError="";
+    private String priceSyncFeedback="";
     private ToolkitAppearance.Menu appearance;
     private String statsProfileId,statsSessionId;
     private int statsSessionScroll;
@@ -1750,35 +1750,41 @@ public final class ToolkitScreen extends Screen {
     }
 
     private void priceSyncControls(ToolkitConfig config){
-        int top=settingTop("Shared price folder",38,62);
+        int top=settingTop("Link your PCs",38,58);
         if(top<0)return;
-        label("Use the same cloud-synced folder on both PCs.",16);
-        label("The first PC seeds it. Other PCs load the saved prices.",28);
-        var folder=addRenderableWidget(new EditBox(font,layout.bodyX()+6,layout.bodyY()+top+4,
-                layout.bodyWidth()-12,14,Component.literal("Shared price folder")));
-        folder.setBordered(false);
-        folder.setMaxLength(4096);
-        folder.setTextColor(ToolkitTheme.palette().text());
-        folder.setSuggestion(config.priceSyncFolder.isEmpty()?"Paste your shared folder path":null);
-        folder.setValue(config.priceSyncFolder);
-        folder.setResponder(value->{folder.setSuggestion(value.isEmpty()?"Paste your shared folder path":null);syncFolderError="";});
-        settingFields.add(folder);
-        controls.add(new Control(folder,top+4,15));
-        addAction(()->"Save folder",top+24,0,80,()->{
-            syncFolderError=PricingSync.configure(config,folder.getValue())?"":"Choose an existing folder you can write to";
-            setFocused(null);
-            if(syncFolderError.isEmpty()){clearBody();buildBody();}
-        });
-        if(!config.priceSyncFolder.isEmpty()){
-            addAction(()->"Disconnect",top+24,88,80,()->{
-                PricingSync.configure(config,"");
-                folder.setValue("");
+        label("Pair once. Prices sync automatically on both PCs.",16);
+        label(()->config.priceSyncCode.isEmpty()?"Create the profile on the PC with your saved prices."
+                :"Use the same pairing code on your other PC.",28,ToolkitTheme.palette().muted(),1);
+        int width=Math.min(118,(layout.bodyWidth()-6)/2);
+        if(config.priceSyncCode.isEmpty()){
+            addAction(()->"Create sync profile",top,0,width,()->{
+                PricingSync.configure(config,CloudPriceSync.newCode(),true);
+                priceSyncFeedback="";
+                clearBody();buildBody();
+            });
+            addAction(()->"Link from clipboard",top,width+6,width,()->{
+                String code=Minecraft.getInstance().keyboardHandler.getClipboard();
+                if(code.isBlank()||!PricingSync.configure(config,code,false)){
+                    priceSyncFeedback="Copy a pairing code from your other PC first.";
+                    return;
+                }
+                priceSyncFeedback="";
+                clearBody();buildBody();
+            });
+        }else{
+            addAction(()->"Copy pairing code",top,0,width,()->{
+                Minecraft.getInstance().keyboardHandler.setClipboard(config.priceSyncCode);
+                priceSyncFeedback="Pairing code copied. Keep it private.";
+            });
+            addAction(()->"Disconnect",top,width+6,width,()->{
+                PricingSync.configure(config,"",false);
+                priceSyncFeedback="";
                 clearBody();buildBody();
             });
         }
-        labels.add(new Label(()->syncFolderError.isEmpty()?PricingSync.status(config):syncFolderError,
-                top+48,ToolkitTheme.palette().muted(),1,6));
-        contentHeight=Math.max(contentHeight,top+62);
+        labels.add(new Label(()->PricingSync.status(config),top+25,ToolkitTheme.palette().muted(),1,6));
+        labels.add(new Label(()->priceSyncFeedback,top+40,ToolkitTheme.palette().muted(),1,6));
+        contentHeight=Math.max(contentHeight,top+54);
     }
 
     private static String fishMarketStatus(){

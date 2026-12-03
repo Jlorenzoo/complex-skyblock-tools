@@ -3,28 +3,27 @@ package com.skyblocktoolkit;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import java.io.IOException;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
+import java.security.GeneralSecurityException;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.DoubleConsumer;
 import java.util.regex.Pattern;
 
-/** Syncs the Prices settings through a folder managed by the player's file-sync provider. */
+/** Merges saved prices locally and checks the paired cloud profile in the background. */
 final class PricingSync {
-    private static final String DIRECTORY = "Complexify Prices";
-    private static final long INTERVAL = 3000;
-    private static final long MAX_FILE_BYTES = 64 * 1024;
+    private static final long CHECK_INTERVAL_MS = 60_000;
+    private static final long EDIT_CHECK_MS = 1500;
+    private static final long RETRY_INTERVAL_MS = 15_000;
     private static final Pattern DEVICE = Pattern.compile("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}");
-    private record Request(CompletableFuture<JsonObject> work, int generation, JsonObject local, JsonObject baseline) {}
+    private record Result(JsonObject entries, String error) {}
+    private record Request(CompletableFuture<Result> work, int generation, JsonObject local, JsonObject baseline) {}
     private static Request pending;
-    private static String status = "Checking shared folder…";
+    private static String status = "Connecting…";
     private static long nextCheck;
+    private static long nextEditCheck;
+    private static boolean retrying;
     private static int generation;
     private static int revision;
 
@@ -32,26 +31,20 @@ final class PricingSync {
 
     static boolean validDevice(String id) { return DEVICE.matcher(id).matches(); }
     static int revision() { return revision; }
-    static String status(ToolkitConfig config) { return config.priceSyncFolder.isEmpty() ? "Price sync is off" : status; }
+    static String status(ToolkitConfig config) { return config.priceSyncCode.isEmpty() ? "Price sync is off" : status; }
 
-    static boolean configure(ToolkitConfig config, String input) {
-        String folder = "";
-        if (!input.isBlank()) {
-            try {
-                Path path = Path.of(input.strip());
-                if (!path.isAbsolute() || !Files.isDirectory(path) || !Files.isWritable(path)) return false;
-                folder = path.normalize().toString();
-            } catch (RuntimeException invalid) {
-                return false;
-            }
-        }
-        if (folder.equals(config.priceSyncFolder)) return true;
-        config.priceSyncFolder = folder;
+    static boolean configure(ToolkitConfig config, String input, boolean create) {
+        String code = input.strip();
+        if (!code.isEmpty() && !CloudPriceSync.validCode(code)) return false;
+        if (code.equals(config.priceSyncCode)) return true;
+        config.priceSyncCode = code;
+        config.priceSyncCreatePending = create;
         config.priceSyncDevice = UUID.randomUUID().toString();
         config.priceSyncEntries = new JsonObject();
-        nextCheck = 0;
+        nextCheck = nextEditCheck = 0;
+        retrying = false;
         generation++;
-        status = "Checking shared folder…";
+        status = "Connecting…";
         config.save();
         return true;
     }
@@ -63,29 +56,48 @@ final class PricingSync {
             pending = null;
             if (completed.generation() == generation) finish(config, completed, now);
         }
-        if (config.priceSyncFolder.isEmpty() || pending != null || editing || now < nextCheck) return;
+        if (config.priceSyncCode.isEmpty() || pending != null || editing || now < nextEditCheck) return;
+        if (retrying && now < nextCheck) return;
+        nextEditCheck = now + EDIT_CHECK_MS;
         JsonObject local = snapshot(config);
         JsonObject baseline = config.priceSyncEntries;
-        String folder = config.priceSyncFolder, device = config.priceSyncDevice;
-        // Network-mounted folders and on-demand cloud files can block while being read.
+        if (now < nextCheck && !hasEdits(local, baseline)) return;
+        String code = config.priceSyncCode, device = config.priceSyncDevice;
+        boolean create = config.priceSyncCreatePending;
         var work = CompletableFuture.supplyAsync(() -> {
             try {
-                return exchange(Path.of(folder), device, local, baseline, now);
-            } catch (IOException | RuntimeException unavailable) {
-                return null;
+                var synced = new CloudPriceSync(CloudPriceSync.ENDPOINT, code).exchange(device, local, baseline, now, create);
+                return new Result(synced, null);
+            } catch (CloudPriceSync.ProfileNotFound unknown) {
+                return new Result(null, "Profile not found · check the pairing code");
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+            } catch (IOException | GeneralSecurityException | RuntimeException unavailable) {
+                // Keep saved local settings available through outages.
             }
+            return new Result(null, "Sync offline · saved on this PC");
         });
         pending = new Request(work, generation, local, baseline);
     }
 
+    private static boolean hasEdits(JsonObject local, JsonObject baseline) {
+        for (String field : local.keySet()) {
+            var old = entry(baseline, field);
+            if (old == null || !local.get(field).equals(old.get("value"))) return true;
+        }
+        return false;
+    }
+
     private static void finish(ToolkitConfig config, Request completed, long now) {
-        nextCheck = now + INTERVAL;
-        JsonObject result = completed.work().getNow(null);
-        if (result == null) {
-            status = "Shared folder unavailable · using local prices";
+        Result response = completed.work().join();
+        JsonObject result = response.entries();
+        retrying = result == null;
+        nextCheck = now + (retrying ? RETRY_INTERVAL_MS : CHECK_INTERVAL_MS);
+        if (retrying) {
+            status = response.error();
             return;
         }
-        status = "Prices synced to shared folder";
+        status = "Price sync is up to date";
         JsonObject current = snapshot(config);
         JsonObject incoming = new JsonObject();
         for (String key : completed.local().keySet()) {
@@ -96,47 +108,33 @@ final class PricingSync {
             apply(config, incoming);
             revision++;
         }
-        if (!result.equals(completed.baseline()) || !incoming.isEmpty()) {
+        if (config.priceSyncCreatePending || !result.equals(completed.baseline()) || !incoming.isEmpty()) {
+            config.priceSyncCreatePending = false;
             config.priceSyncEntries = result;
             config.save();
         }
     }
 
-    static JsonObject exchange(Path folder, String device, JsonObject local, JsonObject baseline, long now) throws IOException {
-        if (!Files.isDirectory(folder)) throw new IOException("Shared folder unavailable");
-        Path directory = folder.resolve(DIRECTORY);
-        Files.createDirectories(directory);
-        Path ownFile = directory.resolve(device + ".json");
-        var merged = new JsonObject();
-        try (var files = Files.newDirectoryStream(directory, "*.json")) {
-            for (Path path : files) {
-                String name = path.getFileName().toString();
-                if (!validDevice(name.substring(0, name.length() - 5))) continue;
-                var other = read(path);
-                for (String key : local.keySet()) {
-                    var remote = entry(other, key);
-                    if (remote != null && isAfter(remote, entry(merged, key))) merged.add(key, remote);
-                }
-            }
-        }
-        for (String key : local.keySet()) {
-            var previous = entry(baseline, key);
-            var latest = entry(merged, key);
+    static JsonObject merge(String device, JsonObject local, JsonObject baseline, JsonObject remote, long now) {
+        // Preserve fields written by a newer client. Existing clients only edit fields they know.
+        JsonObject merged = remote.deepCopy();
+        for (String field : local.keySet()) {
+            var previous = entry(baseline, field);
+            var latest = entry(merged, field);
             if (previous != null && isAfter(previous, latest)) {
-                merged.add(key, previous);
+                merged.add(field, previous);
                 latest = previous;
             }
-            JsonElement value = local.get(key);
+            JsonElement value = local.get(field);
             if (latest == null || (previous != null && !previous.get("value").equals(value))) {
                 long time = latest == null ? now : Math.max(now, latest.get("time").getAsLong() + 1);
                 var edit = new JsonObject();
                 edit.addProperty("time", time);
                 edit.addProperty("device", device);
                 edit.add("value", value);
-                merged.add(key, edit);
+                merged.add(field, edit);
             }
         }
-        if (!merged.equals(read(ownFile))) write(ownFile, merged);
         return merged;
     }
 
@@ -156,29 +154,6 @@ final class PricingSync {
         if (current == null) return true;
         int time = Long.compare(candidate.get("time").getAsLong(), current.get("time").getAsLong());
         return time != 0 ? time > 0 : candidate.get("device").getAsString().compareTo(current.get("device").getAsString()) > 0;
-    }
-
-    private static JsonObject read(Path file) throws IOException {
-        try {
-            if (Files.size(file) > MAX_FILE_BYTES) return new JsonObject();
-            return JsonParser.parseString(Files.readString(file)) instanceof JsonObject json ? json : new JsonObject();
-        } catch (java.nio.file.NoSuchFileException | com.google.gson.JsonParseException invalid) {
-            return new JsonObject();
-        }
-    }
-
-    private static void write(Path file, JsonObject entries) throws IOException {
-        Path temp = Files.createTempFile(file.getParent(), ".prices-", ".tmp");
-        try {
-            Files.writeString(temp, entries.toString() + "\n");
-            try {
-                Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException unsupported) {
-                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } finally {
-            Files.deleteIfExists(temp);
-        }
     }
 
     static JsonObject snapshot(ToolkitConfig config) {

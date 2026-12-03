@@ -42,7 +42,10 @@ def main():
         '.minecraft/mods/' + voicechat.name: voicechat,
         '.minecraft/resourcepacks/' + pack.name: pack,
     }
-    for name in ('skyblocktoolkit.json', 'fishingpings.json', 'moneyboosterhud.json'):
+    toolkit_settings = json.loads((game / 'config' / 'skyblocktoolkit.json').read_text())
+    toolkit_settings.pop('priceSync', None)
+    toolkit_settings_json = (json.dumps(toolkit_settings, indent=2) + '\n').encode()
+    for name in ('fishingpings.json', 'moneyboosterhud.json'):
         path = game / 'config' / name
         json.loads(path.read_text())
         files['.minecraft/config/' + name] = path
@@ -94,10 +97,12 @@ Toolkit GPL source and licenses are in toolkit-source.
         archive.writestr('mmc-pack.json', json.dumps(components, indent=2) + '\n')
         archive.writestr('.minecraft/options.txt', control_options('resourcePacks:["vanilla","skyblocktoolkit:clear_harvest","file/' + pack.name + '"]\nincompatibleResourcePacks:[]\n', minecraft='26.2'))
         archive.writestr('READ-ME.txt', readme)
+        archive.writestr('.minecraft/config/skyblocktoolkit.json', toolkit_settings_json)
         for name, path in sorted(files.items()):
             archive.write(path, name)
     with zipfile.ZipFile(temporary) as archive:
         assert archive.testzip() is None
+        assert archive.read('.minecraft/config/skyblocktoolkit.json') == toolkit_settings_json
         for name, path in files.items():
             assert hashlib.sha256(archive.read(name)).digest() == hashlib.sha256(path.read_bytes()).digest()
         assert len([n for n in archive.namelist() if n.startswith('.minecraft/mods/')]) == 3
