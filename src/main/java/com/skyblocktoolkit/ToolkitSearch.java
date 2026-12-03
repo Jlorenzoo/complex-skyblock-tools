@@ -112,7 +112,7 @@ public final class ToolkitSearch {
         new Entry(ToolkitScreen.PRICES_PAGE,"Prices","Server Shop fish (/sell)","Cooked cod /sell","server shop fish cooked cod payout haul"),
         new Entry(ToolkitScreen.PRICES_PAGE,"Prices","Server Shop fish (/sell)","Cooked salmon /sell","server shop fish cooked salmon payout haul"),
         new Entry(ToolkitScreen.PRICES_PAGE,"Prices","Server Shop fish (/sell)","Use current shop prices","dynamic live base server shop fish /sell"),
-        new Entry(ToolkitScreen.PRICES_PAGE,"Prices","Price sync","Link your PCs","sync saved prices cloud profile pairing code across computers laptop home pc"),
+        new Entry(ToolkitScreen.PRICES_PAGE,"Prices","Shared prices","Refresh shared prices","sync global prices automatic community shared feed"),
 
         // Page 4: HUD & Overlays
         new Entry(4,"HUD & Overlays","All HUD elements","Edit HUD positions","hud layout edit move positions drag canvas screen"),

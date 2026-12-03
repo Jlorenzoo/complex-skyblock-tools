@@ -37,10 +37,7 @@ public final class ToolkitConfig {
     FishSaleSource fishSaleSource=FishSaleSource.PLAYER_WARP;
     private final EnumMap<PriceSettings.Item,Double> shopFishPrices=new EnumMap<>(PriceSettings.Item.class);
     private final EnumMap<ShopFishPrices,ShopFishPrices.Quote> shopFishQuotes=new EnumMap<>(ShopFishPrices.class);
-    String priceSyncCode="";
-    boolean priceSyncCreatePending;
-    String priceSyncDevice=java.util.UUID.randomUUID().toString();
-    JsonObject priceSyncEntries=new JsonObject();
+    JsonObject sharedPriceBaseline=new JsonObject();
     public final PriceSettings prices = new PriceSettings();
     private final EnumSet<SellBonus> haulSellBonuses = EnumSet.of(SellBonus.BOOSTER, SellBonus.MISSION, SellBonus.PHARAOH);
     public int cropHarvestHudX=12,cropHarvestHudY=90;
@@ -127,16 +124,7 @@ public final class ToolkitConfig {
                     if(quotes.get(fish.name()) instanceof JsonObject quote)
                         applyShopQuote(fish, ShopFishPrices.Quote.fromJson(quote));
             if(j.get("useLiveShopPrices") instanceof JsonPrimitive live&&live.isBoolean())useLiveShopPrices=live.getAsBoolean();
-            if(j.get("priceSync") instanceof JsonObject sync){
-                if(sync.get("code") instanceof JsonPrimitive code&&code.isString()&&CloudPriceSync.validCode(code.getAsString())){
-                    priceSyncCode=code.getAsString();
-                    if(sync.get("creating") instanceof JsonPrimitive creating&&creating.isBoolean())
-                        priceSyncCreatePending=creating.getAsBoolean();
-                    if(sync.get("entries") instanceof JsonObject entries)priceSyncEntries=entries;
-                }
-                if(sync.get("device") instanceof JsonPrimitive device&&device.isString()&&PricingSync.validDevice(device.getAsString()))
-                    priceSyncDevice=device.getAsString();
-            }
+            if(j.get("sharedPrices") instanceof JsonObject shared)sharedPriceBaseline=shared;
             if(j.get("haulSellBonuses") instanceof JsonObject bonuses){
                 for(var bonus:SellBonus.values()){
                     if(bonuses.get(bonus.name()) instanceof JsonPrimitive enabled&&enabled.isBoolean())
@@ -323,12 +311,7 @@ public final class ToolkitConfig {
             shopFishQuotes.forEach((fish,quote)->quotes.add(fish.name(),quote.toJson()));
             j.add("shopFishQuotes",quotes);
             j.addProperty("useLiveShopPrices",useLiveShopPrices);
-            var sync=new JsonObject();
-            sync.addProperty("code",priceSyncCode);
-            sync.addProperty("creating",priceSyncCreatePending);
-            sync.addProperty("device",priceSyncDevice);
-            sync.add("entries",priceSyncEntries);
-            j.add("priceSync",sync);
+            j.add("sharedPrices",sharedPriceBaseline);
             j.add("priceSettings",prices.toJson());
             var bonuses=new JsonObject();
             for(var bonus:SellBonus.values())bonuses.addProperty(bonus.name(),haulSellBonusEnabled(bonus));

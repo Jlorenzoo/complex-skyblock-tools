@@ -54,7 +54,9 @@ public final class ToolkitMod implements ClientModInitializer {
     }
 
     @Override public void onInitializeClient(){
-        ToolkitConfig.get();
+        var config=ToolkitConfig.get();
+        boolean sharedPricesEnabled=!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("toolkitmenusmoke");
+        if(sharedPricesEnabled)PricingSync.start(config);
         var appearanceFile=net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve(ToolkitAppearance.FILE_NAME);
         ToolkitAppearance.reload(appearanceFile);
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(mc->ItemStatsTracker.shutdown());
@@ -123,7 +125,8 @@ public final class ToolkitMod implements ClientModInitializer {
             BoneLeggingsTracker.connection(mc.getConnection());
             UpdateManager.tick();
             ShopFishTracker.tick(mc);
-            PricingSync.tick(ToolkitConfig.get(),mc.gui.screen() instanceof ToolkitScreen menu&&menu.editingSetting());
+            if(sharedPricesEnabled)
+                PricingSync.tick(config,mc.gui.screen() instanceof ToolkitScreen menu&&menu.editingSetting());
             if(ToolkitConfig.get().liveFishPrices&&(mc.player!=null||mc.gui.screen() instanceof ToolkitScreen)){
                 FishMarketPrices.INSTANCE.refresh(false);
             }

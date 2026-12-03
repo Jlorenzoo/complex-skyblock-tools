@@ -43,7 +43,6 @@ public final class ToolkitScreen extends Screen {
     private long hudResetConfirmUntil,layoutResetConfirmUntil,boosterResetConfirmUntil;
     private boolean openingPrices;
     private int pricingRevision=PricingSync.revision();
-    private String priceSyncFeedback="";
     private ToolkitAppearance.Menu appearance;
     private String statsProfileId,statsSessionId;
     private int statsSessionScroll;
@@ -86,7 +85,7 @@ public final class ToolkitScreen extends Screen {
             new Topic("Currency & farming","GC exchange rate, Realm crops, shards & Vote Keys"),
             new Topic("Player Warp fish (/pw)","Fish estimate source, Fish Market sync & /pw rates"),
             new Topic("Server Shop fish (/sell)","Base prices, current prices & shop shortcuts"),
-            new Topic("Price sync","Share saved price settings between your PCs"));
+            new Topic("Shared prices","Automatic updates for everyone using the mod"));
         case 4->List.of(
             new Topic("All HUD elements","Toggle displays, edit positions & reset layout"),
             new Topic("Bone Leggings",seasonalSubtitle("bone_pants","Seasonal Armor Piece · Burning Rush Rune (all tiers)")),
@@ -1724,7 +1723,7 @@ public final class ToolkitScreen extends Screen {
             shopFishPriceRow("Cooked cod /sell",ShopFishPrices.COOKED_COD,162);
             shopFishPriceRow("Cooked salmon /sell",ShopFishPrices.COOKED_SALMON,192);
         }
-        if(topic("Price sync",0))priceSyncControls(config);
+        if(topic("Shared prices",0))sharedPriceControls();
     }
 
     private void shopFishPriceRow(String name,ShopFishPrices fish,int top){
@@ -1732,7 +1731,7 @@ public final class ToolkitScreen extends Screen {
         if(top<0)return;
         var config=ToolkitConfig.get();
         var field=priceField(name,top,()->CompactMoney.plain(config.shopFishPrice(fish.item)),amount->config.setShopFishPrice(fish.item,amount),false);
-        field.setTooltip(Tooltip.create(Component.literal("IGM per fish. Editing sets an override. A fresh shop reading from Open Shop clears it.")));
+        field.setTooltip(Tooltip.create(Component.literal("IGM per fish. Edits are shared. Reading a fresh price with Open Shop clears the override.")));
         var shop=addAction(()->"Open Shop",top,layout.bodyWidth()-145,63,()->ShopFishTracker.open(Minecraft.getInstance(),fish));
         shop.active=ShopFishTracker.available(Minecraft.getInstance());
         shop.setTooltip(Tooltip.create(Component.literal(shop.active?"/"+fish.command():"Join Complex Skyblock to open /"+fish.command())));
@@ -1749,42 +1748,10 @@ public final class ToolkitScreen extends Screen {
         return (manual?"Manual · ":"")+"Base "+base+current;
     }
 
-    private void priceSyncControls(ToolkitConfig config){
-        int top=settingTop("Link your PCs",38,58);
-        if(top<0)return;
-        label("Pair once. Prices sync automatically on both PCs.",16);
-        label(()->config.priceSyncCode.isEmpty()?"Create the profile on the PC with your saved prices."
-                :"Use the same pairing code on your other PC.",28,ToolkitTheme.palette().muted(),1);
-        int width=Math.min(118,(layout.bodyWidth()-6)/2);
-        if(config.priceSyncCode.isEmpty()){
-            addAction(()->"Create sync profile",top,0,width,()->{
-                PricingSync.configure(config,CloudPriceSync.newCode(),true);
-                priceSyncFeedback="";
-                clearBody();buildBody();
-            });
-            addAction(()->"Link from clipboard",top,width+6,width,()->{
-                String code=Minecraft.getInstance().keyboardHandler.getClipboard();
-                if(code.isBlank()||!PricingSync.configure(config,code,false)){
-                    priceSyncFeedback="Copy a pairing code from your other PC first.";
-                    return;
-                }
-                priceSyncFeedback="";
-                clearBody();buildBody();
-            });
-        }else{
-            addAction(()->"Copy pairing code",top,0,width,()->{
-                Minecraft.getInstance().keyboardHandler.setClipboard(config.priceSyncCode);
-                priceSyncFeedback="Pairing code copied. Keep it private.";
-            });
-            addAction(()->"Disconnect",top,width+6,width,()->{
-                PricingSync.configure(config,"",false);
-                priceSyncFeedback="";
-                clearBody();buildBody();
-            });
-        }
-        labels.add(new Label(()->PricingSync.status(config),top+25,ToolkitTheme.palette().muted(),1,6));
-        labels.add(new Label(()->priceSyncFeedback,top+40,ToolkitTheme.palette().muted(),1,6));
-        contentHeight=Math.max(contentHeight,top+54);
+    private void sharedPriceControls(){
+        label("Price edits sync automatically to everyone.",16);
+        label(PricingSync::status,29,ToolkitTheme.palette().muted(),1);
+        button("Refresh shared prices",48,PricingSync::refresh);
     }
 
     private static String fishMarketStatus(){
@@ -1883,8 +1850,8 @@ public final class ToolkitScreen extends Screen {
         field.setValue(read.get());
         field.setTextColor(ToolkitTheme.palette().text());
         field.setTooltip(Tooltip.create(Component.literal(gcRate
-                ? "IGM for 1 GC · enter a positive amount such as 80M"
-                : name+" · accepts K, M and B")));
+                ? "IGM for 1 GC · edits are shared · enter an amount such as 80M"
+                : name+" · edits are shared · accepts K, M and B")));
         field.setResponder(input->{
             // Switching units refreshes the field from the stored amount without rounding it again.
             boolean unchanged=input.equals(read.get());

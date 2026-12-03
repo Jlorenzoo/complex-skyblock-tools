@@ -2277,7 +2277,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 if(!Files.exists(output.resolve("screenshots/server-shop-"+i+".png"))
                         ||!Files.exists(output.resolve("screenshots/price-sync-"+i+".png")))return;
             }
-            Files.writeString(output.resolve("PASS.txt"),"PASS: six safe shop shortcuts, base/current estimates and overrides, cloud pairing controls, light and dark full and compact layouts\n");
+            Files.writeString(output.resolve("PASS.txt"),"PASS: six safe shop shortcuts, base/current estimates and overrides, shared price status and refresh, light and dark full and compact layouts\n");
             System.exit(0);
         }
         switch(stage%4){
@@ -2309,21 +2309,13 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             }
             case 2 -> {
                 mc.setScreenAndShow(new ToolkitScreen(null,14));
-                pressTopic(mc,"Price sync");
+                pressTopic(mc,"Shared prices");
             }
             case 3 -> {
                 capture(mc,"price-sync-"+sample);assertControls(mc);
                 if(sample==0){
-                    press(mc,"Create sync profile");
-                    check(CloudPriceSync.validCode(config.priceSyncCode)&&config.priceSyncCreatePending,"Create generates a private pairing code");
-                    String code=config.priceSyncCode;
-                    press(mc,"Copy pairing code");
-                    check(mc.keyboardHandler.getClipboard().equals(code),"The active code can be copied to pair another PC");
-                    press(mc,"Disconnect");
-                    check(config.priceSyncCode.isEmpty(),"Price sync can be disconnected in the menu");
-                    press(mc,"Link from clipboard");
-                    check(config.priceSyncCode.equals(code)&&!config.priceSyncCreatePending,"Link uses the existing profile and cannot create it");
-                    press(mc,"Disconnect");
+                    press(mc,"Refresh shared prices");
+                    check(mc.gui.screen() instanceof ToolkitScreen,"Refreshing keeps the shared prices page open");
                 }
             }
         }
