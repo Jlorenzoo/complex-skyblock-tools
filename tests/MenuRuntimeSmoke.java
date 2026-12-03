@@ -2328,6 +2328,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             check(priceInput(mc,"Cooked salmon /sell").visible,"Right Shift restores the last topic and scroll position");
             var ctor=ToolkitConfig.class.getDeclaredConstructor();ctor.setAccessible(true);
             check(ctor.newInstance().lastMenuView.equals(config.lastMenuView),"The last menu is saved to settings");
+            config.setShopFishPrice(PriceSettings.Item.COD,1666);
             mc.setScreenAndShow(new FishShopPreview());
             check(config.shopQuote(ShopFishPrices.COD).current()==2194.45,"The rank-free current price is saved");
             stage++;return;
@@ -2337,8 +2338,8 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             var texts=preview.tooltip.stream().map(Component::getString).toList();
             check(texts.contains("Shop payout: 2,633.34 IGM / fish")
                             && texts.contains("Current rate before bonuses: 2,194.45 IGM / fish")
-                            && texts.contains("Estimates (manual): 1,600.00 IGM / fish"),
-                    "The tooltip distinguishes the actual payout, current rate, and configured estimate");
+                            && texts.contains("Estimates (manual): 1,666.00 IGM / fish"),
+                    "The tooltip distinguishes the actual payout, current rate, and configured estimate: "+texts);
             capture(mc,"sell-one-tooltip");
             net.minecraft.client.KeyMapping.click(com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_RIGHT_SHIFT));
             stage++;return;
