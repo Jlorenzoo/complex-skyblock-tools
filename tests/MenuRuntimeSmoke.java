@@ -87,10 +87,14 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 chest.getMenu().setCarried(new ItemStack(Items.COD));
                 check(clicks.allowMouseClick(chest, click) && haul.entries().isEmpty(), "No haul action while carrying items");
                 chest.getMenu().setCarried(ItemStack.EMPTY);
+                check(haul.capture("Earlier chest", new CurrentHaul.Contents(1728, 0, 0, 0, 0, 0, 0)),
+                        "Set up a saved haul distinct from the open chest");
             }
             case 2 -> {
                 var chest = ((HaulPreview) mc.gui.screen()).chest;
                 capture(mc, "haul-chest-" + suffix);
+                check(haul.totals().cod() == 1728, "Showing an open chest leaves the saved haul untouched");
+                haul.reset();
                 var click = chest.haulClick();
                 var clicks = ScreenMouseEvents.allowMouseClick(chest).invoker();
                 check(!clicks.allowMouseClick(chest, click), "The Add to Haul action consumes the vanilla click");
@@ -2330,8 +2334,11 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         }
         if(stage==18){
             var preview=(FishShopPreview)mc.gui.screen();
-            check(preview.tooltip.stream().anyMatch(line->line.getString().equals("Complexify saved 2,194.45 IGM / fish")),
-                    "The actual tooltip confirms which price was saved");
+            var texts=preview.tooltip.stream().map(Component::getString).toList();
+            check(texts.contains("Shop payout: 2,633.34 IGM / fish")
+                            && texts.contains("Current rate before bonuses: 2,194.45 IGM / fish")
+                            && texts.contains("Estimates (manual): 1,600.00 IGM / fish"),
+                    "The tooltip distinguishes the actual payout, current rate, and configured estimate");
             capture(mc,"sell-one-tooltip");
             net.minecraft.client.KeyMapping.click(com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_RIGHT_SHIFT));
             stage++;return;

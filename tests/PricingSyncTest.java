@@ -39,12 +39,15 @@ public final class PricingSyncTest {
 
     private static void checkShopLore() {
         long now = 1000;
-        var action = ShopFishPrices.COD.quoteFromSellOne(
-                List.of("§m$2,194.45/ea§r ➜ $2,633.34/ea", "(+20% Pharaoh Bonus)"), now);
-        check(action.base() == 0 && action.current() == 2194.45, "Sell 1 uses the crossed-out pre-rank amount");
-        check(ShopFishPrices.COD.quoteFromSellOne(List.of("$2,194.45/ea"), now).current() == 2194.45,
-                "A single per-item price works without a rank bonus");
-        check(ShopFishPrices.COD.quoteFromSellOne(List.of("$140,444.80/stack"), now) == null,
+        var action = ShopFishPrices.readSellOne(
+                List.of("§m$2,194.45/ea§r ➜ $2,633.34/ea", "(+20% Pharaoh Bonus)"));
+        check(action.quote(now).base() == 0 && action.current() == 2194.45 && action.payout() == 2633.34,
+                "Sell 1 preserves the exact boosted payout and saves the pre-rank quote");
+        check(ShopFishPrices.readSellOne(List.of("$2,194.45/ea")).equals(new ShopFishPrices.SellOne(2194.45, 2194.45)),
+                "An unboosted Sell 1 price is both the current rate and payout");
+        check(ShopFishPrices.readSellOne(List.of("$1,000/ea", "$1,000/ea ➜ $1,200/ea")) == null,
+                "Conflicting payout lines are ambiguous");
+        check(ShopFishPrices.readSellOne(List.of("$140,444.80/stack")) == null,
                 "A stack price isn't accepted as the Sell 1 quote");
         check(ShopFishPrices.fromShopTitle("Shop ➜ Cod") == ShopFishPrices.COD
                 && ShopFishPrices.fromShopTitle("Shop -> Cooked Cod") == ShopFishPrices.COOKED_COD

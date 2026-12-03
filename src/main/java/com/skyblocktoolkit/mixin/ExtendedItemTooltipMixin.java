@@ -40,7 +40,7 @@ public abstract class ExtendedItemTooltipMixin implements ExtendedItemTooltip.Co
         if (hoveredSlot == null || hoveredSlot.getItem() != stack) return;
         var lines = cir.getReturnValue();
         var extendedLines = toolkit$extended.withDetails(hoveredSlot, stack, lines);
-        var shopLines = ShopFishTracker.withSavedPrice((AbstractContainerScreen<?>)(Object)this, hoveredSlot, stack, extendedLines);
+        var shopLines = ShopFishTracker.withSalePrice((AbstractContainerScreen<?>)(Object)this, hoveredSlot, stack, extendedLines);
         if (shopLines != lines) cir.setReturnValue(shopLines);
     }
 }

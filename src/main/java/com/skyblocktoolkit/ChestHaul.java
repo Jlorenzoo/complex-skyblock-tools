@@ -5,6 +5,7 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -12,6 +13,7 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Util;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ShulkerBoxMenu;
@@ -28,9 +30,15 @@ public final class ChestHaul {
 
     private static final int BUTTON_HEIGHT = 18;
     private static final int GAP = 4;
+    private static final int PANEL_HEIGHT = 103;
+    private static final int PANEL_MAX_WIDTH = 144;
+    private static final int EDGE = 3;
 
     private final AbstractContainerScreen<?> screen;
     private Button button;
+    private int chestLeft, chestRight, panelTop, leftWidth, rightWidth;
+    private long nextPreviewScan;
+    private CurrentHaul.Contents preview;
     private boolean held;
     private boolean capturedClick;
     private boolean saved;
@@ -41,7 +49,15 @@ public final class ChestHaul {
     public void register(Minecraft client, int left, int top, int width, int height, int screenWidth, int screenHeight) {
         button = null;
         capturedClick = held = false;
-        if (storageSlots(screen.getMenu()) == 0) return;
+        String title = screen.getTitle().getString();
+        if (storageSlots(screen.getMenu()) == 0 || ShopFishTracker.isServerShop(title)
+                || ShopFishPrices.fromShopTitle(title) != null) return;
+
+        chestLeft = left;
+        chestRight = left + width;
+        panelTop = Math.clamp(top, EDGE, Math.max(EDGE, screenHeight - PANEL_HEIGHT - EDGE));
+        leftWidth = Math.min(PANEL_MAX_WIDTH, left - GAP - EDGE);
+        rightWidth = Math.min(PANEL_MAX_WIDTH, screenWidth - chestRight - GAP - EDGE);
 
         int buttonWidth = 104;
         int x = left + (width - buttonWidth) / 2;
@@ -49,24 +65,28 @@ public final class ChestHaul {
         if (y + BUTTON_HEIGHT > screenHeight) {
             y = top - GAP - BUTTON_HEIGHT;
             if (y < 0) {
-                int outerPad = 3;
-                int right = screenWidth - left - width - GAP - outerPad;
-                int leftSpace = left - GAP - outerPad;
-                boolean useRight = right >= leftSpace;
-                buttonWidth = Math.min(buttonWidth, useRight ? right : leftSpace);
-                if (buttonWidth < 66) return;
+                boolean useRight = rightWidth >= leftWidth;
+                buttonWidth = Math.min(buttonWidth, Math.max(rightWidth, leftWidth));
                 x = useRight ? left + width + GAP : left - GAP - buttonWidth;
-                y = Math.max(0, top + (height - BUTTON_HEIGHT) / 2);
+                y = Math.min(screenHeight - BUTTON_HEIGHT - EDGE,
+                        Math.max(panelTop + PANEL_HEIGHT + GAP, top + (height - BUTTON_HEIGHT) / 2));
             }
         }
 
-        button = ToolkitMod.obsidianButton(Component.literal("Add to Haul"), ignored -> capture(),
-                x, y, buttonWidth, BUTTON_HEIGHT,
-                () -> saved ? ToolkitTheme.MONEY_TIMER : !feedback.isEmpty() ? 0xFFF59E0B : 0xFFE5254A);
-        button.setTooltip(Tooltip.create(Component.literal("Scan chest & shulkers into Current Haul")));
+        if (buttonWidth >= 66) {
+            button = ToolkitMod.obsidianButton(Component.literal("Add to Haul"), ignored -> capture(),
+                    x, y, buttonWidth, BUTTON_HEIGHT, () -> {
+                        var colors = ToolkitTheme.palette();
+                        return saved ? colors.moneyText() : !feedback.isEmpty() ? colors.error() : colors.brand();
+                    });
+            button.setTooltip(Tooltip.create(Component.literal("Scan chest & shulkers into Current Haul")));
+        }
         ScreenKeyboardEvents.allowKeyPress(screen).register((current, key) -> {
             if (screen.getFocused() instanceof EditBox || !ToolkitMod.earningsDetailsKey.matches(key)) return true;
-            if (!held) feedback = "";
+            if (!held) {
+                feedback = "";
+                nextPreviewScan = 0;
+            }
             held = true;
             return false;
         });
@@ -76,7 +96,7 @@ public final class ChestHaul {
             return false;
         });
         ScreenMouseEvents.allowMouseClick(screen).register((current, click) -> {
-            if (!visible(client) || !button.isMouseOver(click.x(), click.y())
+            if (button == null || !visible(client) || !button.isMouseOver(click.x(), click.y())
                     || click.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return true;
             // A haul click must never reach vanilla's outside-of-container item actions.
             capturedClick = true;
@@ -99,10 +119,58 @@ public final class ChestHaul {
     }
 
     public void render(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float tick) {
-        if (button == null || !visible(Minecraft.getInstance())) return;
+        var client = Minecraft.getInstance();
+        if (!visible(client)) return;
+        long now = Util.getMillis();
+        if (now >= nextPreviewScan || preview == null) {
+            preview = scan(screen.getMenu());
+            nextPreviewScan = now + 200;
+        }
+        var haul = CurrentHaul.get();
+        String container = screen.getMenu() instanceof ShulkerBoxMenu ? "This shulker" : "This chest";
+        panel(graphics, client.font, chestLeft - GAP - leftWidth, leftWidth, container, preview,
+                preview.fish() + " fish");
+        var total = haul.totals();
+        panel(graphics, client.font, chestRight + GAP, rightWidth, "Current Haul", total,
+                total.fish() + " fish · " + haul.entries().size() + " saved");
+
+        if (button == null) return;
         String label = !feedback.isEmpty() ? feedback : saved ? "Added to Haul" : "Add to Haul";
         button.setMessage(Component.literal(label));
         button.extractRenderState(graphics, mouseX, mouseY, tick);
+    }
+
+    private void panel(GuiGraphicsExtractor graphics, Font font, int x, int width, String title,
+                       CurrentHaul.Contents contents, String count) {
+        if (width <= 12) return;
+        var config = ToolkitConfig.get();
+        var colors = ToolkitTheme.palette();
+        var sell = contents.value(config);
+        var players = contents.playerShops(config, FishMarketPrices.INSTANCE.state());
+        var estimate = CurrentHaul.estimateSell(sell, players, config);
+        ToolkitTheme.rounded(graphics, x, panelTop, width, PANEL_HEIGHT, 5, colors.border());
+        ToolkitTheme.rounded(graphics, x + 1, panelTop + 1, width - 2, PANEL_HEIGHT - 2, 4, colors.panel());
+        int textX = x + 6;
+        int textWidth = width - 12;
+        panelText(graphics, font, title, textX, 7, textWidth, colors.accent());
+        panelText(graphics, font, count, textX, 19, textWidth, colors.muted());
+        graphics.fill(textX, panelTop + 29, x + width - 6, panelTop + 30, colors.divider());
+        panelValue(graphics, font, "Base /sell", sell.igm(), sell.partial(), textX, 35, textWidth, colors);
+        panelValue(graphics, font, "/sell · " + estimate.percent() + "%", estimate.gross(), sell.partial(),
+                textX, 56, textWidth, colors);
+        panelValue(graphics, font, "Player shops", players.igm(), players.partial(), textX, 77, textWidth, colors);
+    }
+
+    private void panelValue(GuiGraphicsExtractor graphics, Font font, String label, double igm, boolean partial,
+                            int x, int y, int width, ToolkitPalette colors) {
+        panelText(graphics, font, label, x, y, width, colors.muted());
+        String value = partial && igm == 0 ? "Unpriced" : (partial ? "~" : "") + CompactMoney.display(igm) + " IGM";
+        panelText(graphics, font, value, x, y + 10, width, partial ? colors.muted() : colors.text());
+    }
+
+    private void panelText(GuiGraphicsExtractor graphics, Font font, String text, int x, int y, int width, int color) {
+        float scale = Math.min(ToolkitTheme.MENU_TEXT_SCALE, (float) width / font.width(text));
+        ToolkitTheme.text(graphics, font, text, x, panelTop + y, color, scale);
     }
 
     private void capture() {

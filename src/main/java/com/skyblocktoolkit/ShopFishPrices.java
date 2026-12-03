@@ -57,17 +57,23 @@ enum ShopFishPrices {
         return SELL_ONE.matcher(shopText(name)).matches();
     }
 
-    Quote quoteFromSellOne(List<String> lore, long now) {
-        double current = 0;
+    record SellOne(double current, double payout) {
+        Quote quote(long now) { return new Quote(0, current, now); }
+    }
+
+    static SellOne readSellOne(List<String> lore) {
+        SellOne sale = null;
         for (String line : lore) {
             var match = SALE_PRICE.matcher(shopText(line));
             if (!match.matches()) continue;
-            // The first price is the server's current quote before the player's rank bonus.
-            double observed = amount(match.group(1), match.group(2), null);
-            if (current > 0 && current != observed) return null;
-            current = observed;
+            double current = amount(match.group(1), match.group(2), null);
+            double payout = match.group(3) == null ? current : amount(match.group(3), match.group(4), null);
+            if (current <= 0 || payout <= 0) continue;
+            var observed = new SellOne(current, payout);
+            if (sale != null && !sale.equals(observed)) return null;
+            sale = observed;
         }
-        return current > 0 ? new Quote(0, current, now) : null;
+        return sale;
     }
 
     private static String shopText(String text) {

@@ -21,7 +21,8 @@ public final class ShopFishTracker {
     private static AbstractContainerScreen<?> requestedScreen;
     private static boolean requestSaved;
     private static long nextScan;
-    private record SavedSale(AbstractContainerScreen<?> screen, Slot slot, ItemStack stack, Component notice) {}
+    private record SavedSale(AbstractContainerScreen<?> screen, Slot slot, ItemStack stack,
+                             ShopFishPrices fish, ShopFishPrices.SellOne sale) {}
     private static SavedSale savedSale;
 
     static boolean available(Minecraft mc) {
@@ -95,30 +96,42 @@ public final class ShopFishTracker {
             if (slot.container == inventory) continue;
             var stack = slot.getItem();
             if (stack.isEmpty() || !ShopFishPrices.isSellOne(stack.getHoverName().getString())) continue;
-            var quote = fish.quoteFromSellOne(lore(stack), now);
-            if (quote == null) continue;
+            var sale = ShopFishPrices.readSellOne(lore(stack));
+            if (sale == null) continue;
             var config = ToolkitConfig.get();
             boolean refreshRequested = requested == fish && !requestSaved;
-            if (config.observeShopFish(fish, quote, refreshRequested)) config.save();
+            if (config.observeShopFish(fish, sale.quote(now), refreshRequested)) config.save();
             if (refreshRequested) {
                 requestedScreen = screen;
                 requestSaved = true;
             }
-            String price = String.format(Locale.ROOT, "%,.2f", quote.current());
-            savedSale = new SavedSale(screen, slot, stack,
-                    Component.literal("Complexify saved " + price + " IGM / fish").withStyle(ChatFormatting.GRAY));
+            savedSale = new SavedSale(screen, slot, stack, fish, sale);
             return true;
         }
         if (savedSale != null && savedSale.screen() == screen) savedSale = null;
         return false;
     }
 
-    public static List<Component> withSavedPrice(AbstractContainerScreen<?> screen, Slot slot, ItemStack stack, List<Component> lines) {
-        var sale = savedSale;
-        if (sale == null || sale.screen() != screen || sale.slot() != slot || sale.stack() != stack) return lines;
+    public static List<Component> withSalePrice(AbstractContainerScreen<?> screen, Slot slot, ItemStack stack, List<Component> lines) {
+        var saved = savedSale;
+        if (saved == null || saved.screen() != screen || saved.slot() != slot || saved.stack() != stack) return lines;
         var result = new ArrayList<>(lines);
-        result.add(sale.notice());
+        var sale = saved.sale();
+        result.add(priceLine("Shop payout", sale.payout()));
+        var config = ToolkitConfig.get();
+        double estimate = config.shopFishPrice(saved.fish().item);
+        if (sale.current() != sale.payout()) result.add(priceLine("Current rate before bonuses", sale.current()));
+        if (estimate != sale.current() || sale.payout() == sale.current()) {
+            String source = config.manualShopPrice(saved.fish()) != null ? "manual"
+                    : config.useLiveShopPrices ? "current" : "base";
+            result.add(priceLine("Estimates (" + source + ")", estimate));
+        }
         return result;
+    }
+
+    private static Component priceLine(String label, double price) {
+        return Component.literal(String.format(Locale.ROOT, "%s: %,.2f IGM / fish", label, price))
+                .withStyle(ChatFormatting.GRAY);
     }
 
     private static List<String> lore(ItemStack stack) {
