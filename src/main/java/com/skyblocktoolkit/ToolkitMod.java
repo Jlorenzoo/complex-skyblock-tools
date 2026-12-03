@@ -156,7 +156,8 @@ public final class ToolkitMod implements ClientModInitializer {
                 String topic=requestedTopic;
                 requestedTopic=null;
                 if(mc.gui.screen() instanceof ToolkitScreen)mc.gui.screen().onClose();
-                else mc.setScreenAndShow(new ToolkitScreen(mc.gui.screen(),requestedPage,topic));
+                else mc.setScreenAndShow(requestedPage==0?ToolkitScreen.reopen(mc.gui.screen())
+                        :new ToolkitScreen(mc.gui.screen(),requestedPage,topic));
             }
         });
         ClientCommandRegistrationCallback.EVENT.register((dispatcher,access)->{
@@ -220,7 +221,7 @@ public final class ToolkitMod implements ClientModInitializer {
             if(!(screen instanceof TitleScreen)&&!(screen instanceof OptionsScreen)&&!(screen instanceof PauseScreen p&&p.showsPauseMenu()))return;
             var widgets=Screens.getWidgets(screen);int bw=Math.min(112,width-16),bh=20;
             int[] pos=findComplexifyButtonPos(screen,widgets,width,height,bw,bh);
-            var complexify=obsidianButton(Component.literal("Complexify"),b->mc.setScreenAndShow(new ToolkitScreen(screen,0)),pos[0],pos[1],bw,bh,()->0xFFE5254A);
+            var complexify=obsidianButton(Component.literal("Complexify"),b->mc.setScreenAndShow(ToolkitScreen.reopen(screen)),pos[0],pos[1],bw,bh,()->0xFFE5254A);
             complexify.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Open Complexify ("+menuKey.getTranslatedKeyMessage().getString()+")")));
             widgets.add(complexify);
         });

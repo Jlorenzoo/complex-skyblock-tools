@@ -44,6 +44,7 @@ def main():
     }
     toolkit_settings = json.loads((game / 'config' / 'skyblocktoolkit.json').read_text())
     toolkit_settings.pop('priceSync', None)
+    toolkit_settings.pop('lastMenuView', None)
     toolkit_settings_json = (json.dumps(toolkit_settings, indent=2) + '\n').encode()
     for name in ('fishingpings.json', 'moneyboosterhud.json'):
         path = game / 'config' / name

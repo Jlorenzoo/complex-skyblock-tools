@@ -1,6 +1,7 @@
 package com.skyblocktoolkit.mixin;
 
 import com.skyblocktoolkit.ExtendedItemTooltip;
+import com.skyblocktoolkit.ShopFishTracker;
 import java.util.List;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
@@ -39,6 +40,7 @@ public abstract class ExtendedItemTooltipMixin implements ExtendedItemTooltip.Co
         if (hoveredSlot == null || hoveredSlot.getItem() != stack) return;
         var lines = cir.getReturnValue();
         var extendedLines = toolkit$extended.withDetails(hoveredSlot, stack, lines);
-        if (extendedLines != lines) cir.setReturnValue(extendedLines);
+        var shopLines = ShopFishTracker.withSavedPrice((AbstractContainerScreen<?>)(Object)this, hoveredSlot, stack, extendedLines);
+        if (shopLines != lines) cir.setReturnValue(shopLines);
     }
 }

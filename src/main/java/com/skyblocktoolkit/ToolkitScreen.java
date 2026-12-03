@@ -1,5 +1,8 @@
 package com.skyblocktoolkit;
 
+import com.google.gson.Gson;
+import com.google.gson.JsonParseException;
+
 import com.moneybooster.*;
 import com.fishingpings.FishingConfig;
 import com.fishingpings.FishingConfig.BiteSound;
@@ -64,7 +67,9 @@ public final class ToolkitScreen extends Screen {
     private record SidebarLabel(String text,int y){}
     private final List<SidebarLabel> sidebarLabels=new ArrayList<>();
 
-    private List<Topic> topics(){return switch(page){
+    private List<Topic> topics(){return topics(page);}
+
+    private static List<Topic> topics(int page){return switch(page){
         case 1->List.of(
             new Topic("Booster timers & alerts","Money & XP timers, activation and ending alerts"),
             new Topic("Coconut alerts","Sound, banners and minimum boost"),
@@ -310,6 +315,44 @@ public final class ToolkitScreen extends Screen {
         "Item statistics, rate tests & XP tracking",
         "Item values used by earnings estimates"
     };
+
+    private static final Gson MENU_VIEWS=new Gson();
+    private record MenuView(int page,int scroll,int layoutReturnPage,Map<Integer,String> topics,Set<String> expandedDetails,
+                            String query,int savedScroll,String statsProfileId,String statsSessionId,int statsSessionScroll,
+                            ItemStatsLocation statsArea,long boosterHistorySelectedId,int boosterHistorySavedScroll){}
+
+    static ToolkitScreen reopen(Screen parent){
+        MenuView view;
+        try{
+            view=MENU_VIEWS.fromJson(ToolkitConfig.get().lastMenuView,MenuView.class);
+        }catch(JsonParseException invalid){
+            view=null;
+        }
+        if(view==null||view.page()==0)return new ToolkitScreen(parent,0);
+        var screen=new ToolkitScreen(parent,view.page());
+        if(view.topics()!=null)view.topics().forEach((page,title)->{
+            if(page!=null&&topics(page).stream().anyMatch(topic->topic.title().equals(title)))
+                screen.selectedTopics.put(page,title);
+        });
+        if(view.expandedDetails()!=null)screen.expandedDetails.addAll(view.expandedDetails());
+        screen.query=view.query()==null?"":view.query().substring(0,Math.min(80,view.query().length()));
+        screen.scroll=Math.max(0,view.scroll());
+        screen.savedScroll=Math.max(0,view.savedScroll());
+        screen.layoutReturnPage=view.layoutReturnPage()==5?1:routePage(view.layoutReturnPage());
+        screen.statsProfileId=view.statsProfileId();
+        screen.statsSessionId=view.statsSessionId();
+        screen.statsSessionScroll=Math.max(0,view.statsSessionScroll());
+        screen.statsArea=view.statsArea();
+        screen.boosterHistorySelectedId=view.boosterHistorySelectedId();
+        screen.boosterHistorySavedScroll=Math.max(0,view.boosterHistorySavedScroll());
+        return screen;
+    }
+
+    private void rememberMenu(){
+        var view=new MenuView(page,scroll,layoutReturnPage,selectedTopics,expandedDetails,query,savedScroll,
+                statsProfileId,statsSessionId,statsSessionScroll,statsArea,boosterHistorySelectedId,boosterHistorySavedScroll);
+        ToolkitConfig.get().lastMenuView=MENU_VIEWS.toJsonTree(view).getAsJsonObject();
+    }
 
     public ToolkitScreen(Screen parent,int page){
         this(parent,page,null);
@@ -2401,7 +2444,7 @@ public final class ToolkitScreen extends Screen {
         persist();return super.mouseReleased(event);
     }
     private void persist(){ToolkitConfig.get().save();ModConfig.getInstance().save();ToolkitMod.FISHING.settings().save();Minecraft.getInstance().options.save();}
-    @Override public void removed(){persist();}
+    @Override public void removed(){rememberMenu();persist();}
     @Override public void onClose(){persist();Minecraft.getInstance().setScreenAndShow(parent);}
     @Override public boolean isPauseScreen(){return parent!=null&&parent.isPauseScreen();}
 }

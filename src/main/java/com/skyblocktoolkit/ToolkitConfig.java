@@ -38,6 +38,7 @@ public final class ToolkitConfig {
     private final EnumMap<PriceSettings.Item,Double> shopFishPrices=new EnumMap<>(PriceSettings.Item.class);
     private final EnumMap<ShopFishPrices,ShopFishPrices.Quote> shopFishQuotes=new EnumMap<>(ShopFishPrices.class);
     JsonObject sharedPriceBaseline=new JsonObject();
+    JsonObject lastMenuView=new JsonObject();
     public final PriceSettings prices = new PriceSettings();
     private final EnumSet<SellBonus> haulSellBonuses = EnumSet.of(SellBonus.BOOSTER, SellBonus.MISSION, SellBonus.PHARAOH);
     public int cropHarvestHudX=12,cropHarvestHudY=90;
@@ -84,6 +85,7 @@ public final class ToolkitConfig {
             if(j.has("boosterExpiringAlert"))boosterExpiringAlert=j.get("boosterExpiringAlert").getAsBoolean();
             if(j.has("expiringFlash"))expiringFlash=j.get("expiringFlash").getAsBoolean();
             if(j.has("lightMode"))lightMode=j.get("lightMode").getAsBoolean();
+            if(j.get("lastMenuView") instanceof JsonObject view)lastMenuView=view;
             if(j.has("voiceMusicHud"))voiceMusicHud=j.get("voiceMusicHud").getAsBoolean();
             if(j.has("voiceHudX"))voiceHudX=Math.clamp(j.get("voiceHudX").getAsInt(),4,10000);
             if(j.has("voiceHudY"))voiceHudY=Math.clamp(j.get("voiceHudY").getAsInt(),4,10000);
@@ -287,6 +289,7 @@ public final class ToolkitConfig {
             j.addProperty("boosterExpiringAlert",boosterExpiringAlert);
             j.addProperty("expiringFlash",expiringFlash);
             j.addProperty("lightMode",lightMode);
+            j.add("lastMenuView",lastMenuView);
             j.addProperty("voiceMusicHud",voiceMusicHud);j.addProperty("voiceHudX",voiceHudX);j.addProperty("voiceHudY",voiceHudY);
             j.addProperty("startupServer",startupServer);j.addProperty("startupServerPacks",startupServerPacks);
             j.addProperty("coconutSoundEnabled",coconutSoundEnabled);j.addProperty("coconutVisualAlert",coconutVisualAlert);

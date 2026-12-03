@@ -39,6 +39,19 @@ public final class PricingSyncTest {
 
     private static void checkShopLore() {
         long now = 1000;
+        var action = ShopFishPrices.COD.quoteFromSellOne(
+                List.of("§m$2,194.45/ea§r ➜ $2,633.34/ea", "(+20% Pharaoh Bonus)"), now);
+        check(action.base() == 0 && action.current() == 2194.45, "Sell 1 uses the crossed-out pre-rank amount");
+        check(ShopFishPrices.COD.quoteFromSellOne(List.of("$2,194.45/ea"), now).current() == 2194.45,
+                "A single per-item price works without a rank bonus");
+        check(ShopFishPrices.COD.quoteFromSellOne(List.of("$140,444.80/stack"), now) == null,
+                "A stack price isn't accepted as the Sell 1 quote");
+        check(ShopFishPrices.fromShopTitle("Shop ➜ Cod") == ShopFishPrices.COD
+                && ShopFishPrices.fromShopTitle("Shop -> Cooked Cod") == ShopFishPrices.COOKED_COD
+                && ShopFishPrices.fromShopTitle("Player Shop ➜ Cod") == null,
+                "The actual title identifies the fish even when the sell control is another item");
+        check(ShopFishPrices.isSellOne("§aSell 1 §7[CLICK]") && !ShopFishPrices.isSellOne("Sell 16 [CLICK]"),
+                "Only the single-fish sell control is read");
         var cod = ShopFishPrices.COD.quote(List.of("◇ Original Sell Price: $1,600", "Buy Price: $9,999", "Sell Price: $1,200.01 [−25%]"), now);
         check(cod.base() == 1600 && cod.current() == 1200.01, "Explicit base and current are kept separately");
         var cooked = ShopFishPrices.COOKED_COD.quote(List.of("Sell Price: $256K/stack", "Sell Multi: +25%"), now);

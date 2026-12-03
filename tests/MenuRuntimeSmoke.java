@@ -2269,15 +2269,81 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             .map(c->(EditBox)c).findFirst().orElseThrow();
     }
 
+    private static final class FishShopPreview extends Screen {
+        private ContainerScreen shop;
+        private java.util.List<Component> tooltip=java.util.List.of();
+
+        FishShopPreview() { super(Component.literal("Shop tooltip fixture")); }
+
+        @Override protected void init() {
+            var inventory=new Inventory(null,null){
+                @Override public Component getDisplayName(){return Component.translatable("container.inventory");}
+            };
+            var chest=ChestMenu.threeRows(1,inventory);
+            shop=new ContainerScreen(chest,inventory,Component.literal("Shop ➜ Cod")){
+                @Override protected java.util.List<Component> getTooltipFromContainerItem(ItemStack stack){
+                    tooltip=super.getTooltipFromContainerItem(stack);
+                    return tooltip;
+                }
+            };
+            chest.getSlot(4).set(new ItemStack(Items.COD));
+            var action=new ItemStack(Items.LIME_DYE);
+            action.set(DataComponents.CUSTOM_NAME,Component.literal("Sell 1 ").withStyle(ChatFormatting.GREEN)
+                    .append(Component.literal("[CLICK]").withStyle(ChatFormatting.GRAY)));
+            action.set(DataComponents.LORE,new ItemLore(java.util.List.of(
+                    Component.empty().withStyle(style->style.withItalic(false))
+                            .append(Component.literal("$2,194.45/ea").withStyle(ChatFormatting.GRAY,ChatFormatting.STRIKETHROUGH))
+                            .append(Component.literal(" ➜ ").withStyle(ChatFormatting.WHITE))
+                            .append(Component.literal("$2,633.34/ea").withStyle(ChatFormatting.GREEN)),
+                    Component.literal("(+20% Pharaoh Bonus)").withStyle(ChatFormatting.GREEN))));
+            chest.getSlot(20).set(action);
+            shop.init(width,height);
+            check(ShopFishTracker.readSellOne(shop,inventory,System.currentTimeMillis()),"The real Sell 1 dye slot is read without a click");
+        }
+
+        @Override public void extractRenderState(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float tick){
+            var slot=shop.getMenu().getSlot(20);
+            int x=(width-176)/2+slot.x+8,y=(height-168)/2+slot.y+8;
+            shop.extractBackground(graphics,x,y,tick);
+            shop.extractRenderState(graphics,x,y,tick);
+        }
+    }
+
     private void pricesPreview(Minecraft mc) throws Exception {
         int sample=stage/4;
         var config=ToolkitConfig.get();
         if(stage==16){
+            mc.setScreenAndShow(new ToolkitScreen(null,14,"Server Shop fish (/sell)"));
+            scrollBottom(mc);
+            check(priceInput(mc,"Cooked salmon /sell").visible,"Cooked salmon is visible at the saved scroll position");
+            mc.gui.screen().onClose();
+            net.minecraft.client.KeyMapping.click(com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_RIGHT_SHIFT));
+            stage++;return;
+        }
+        if(stage==17){
+            check(priceInput(mc,"Cooked salmon /sell").visible,"Right Shift restores the last topic and scroll position");
+            var ctor=ToolkitConfig.class.getDeclaredConstructor();ctor.setAccessible(true);
+            check(ctor.newInstance().lastMenuView.equals(config.lastMenuView),"The last menu is saved to settings");
+            mc.setScreenAndShow(new FishShopPreview());
+            check(config.shopQuote(ShopFishPrices.COD).current()==2194.45,"The rank-free current price is saved");
+            stage++;return;
+        }
+        if(stage==18){
+            var preview=(FishShopPreview)mc.gui.screen();
+            check(preview.tooltip.stream().anyMatch(line->line.getString().equals("Complexify saved 2,194.45 IGM / fish")),
+                    "The actual tooltip confirms which price was saved");
+            capture(mc,"sell-one-tooltip");
+            net.minecraft.client.KeyMapping.click(com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_RIGHT_SHIFT));
+            stage++;return;
+        }
+        if(stage==19){
+            check(priceInput(mc,"Cooked salmon /sell").visible,"Reopening from the shop returns to the prices the player was editing");
             for(int i=0;i<4;i++){
                 if(!Files.exists(output.resolve("screenshots/server-shop-"+i+".png"))
                         ||!Files.exists(output.resolve("screenshots/price-sync-"+i+".png")))return;
             }
-            Files.writeString(output.resolve("PASS.txt"),"PASS: six safe shop shortcuts, base/current estimates and overrides, shared price status and refresh, light and dark full and compact layouts\n");
+            if(!Files.exists(output.resolve("screenshots/sell-one-tooltip.png")))return;
+            Files.writeString(output.resolve("PASS.txt"),"PASS: six safe shop shortcuts, Sell 1 tooltip before rank bonuses, last topic and scroll reopen, shared price controls, light and dark full and compact layouts\n");
             System.exit(0);
         }
         switch(stage%4){

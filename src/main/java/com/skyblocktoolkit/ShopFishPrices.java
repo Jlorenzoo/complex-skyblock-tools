@@ -2,6 +2,7 @@ package com.skyblocktoolkit;
 
 import com.google.gson.JsonObject;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 /** Per-fish prices from the Complex Gaming server shop. */
@@ -35,6 +36,43 @@ enum ShopFishPrices {
             + UNIT + "(?:\\s*[\\[(]" + PERCENT + "%[\\])])?$", Pattern.CASE_INSENSITIVE);
     private static final Pattern CHANGE = Pattern.compile("^(?:sell (?:multi(?:plier)?|price (?:change|modifier|adjustment))|(?:market|demand|price) (?:change|modifier|adjustment))\\s*:\\s*" + PERCENT + "%$", Pattern.CASE_INSENSITIVE);
     private static final Pattern DECORATION = Pattern.compile("^[^\\p{L}\\p{N}$]+|[\\s\\u200b]+$");
+
+    private static final String ARROW = "(?:[-=]>|[→➜➔➡➤➞▶►»›]|\\p{So})";
+    private static final Pattern SHOP_TITLE = Pattern.compile("^shop\\s*(?:" + ARROW + "|[:\\-])\\s*(.+)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SELL_ONE = Pattern.compile("^sell\\s+1(?:\\s*\\[click])?$", Pattern.CASE_INSENSITIVE);
+    private static final String EACH_PRICE = "\\$\\s*" + AMOUNT + "\\s*/\\s*ea(?:ch)?";
+    private static final Pattern SALE_PRICE = Pattern.compile("^" + EACH_PRICE
+            + "(?:\\s*" + ARROW + "\\s*" + EACH_PRICE + ")?$", Pattern.CASE_INSENSITIVE);
+
+    static ShopFishPrices fromShopTitle(String title) {
+        var match = SHOP_TITLE.matcher(shopText(title));
+        if (!match.matches()) return null;
+        String itemName = match.group(1).toLowerCase(Locale.ROOT);
+        if (itemName.equals("raw cod") || itemName.equals("raw salmon")) itemName = itemName.substring(4);
+        for (var fish : values()) if (fish.commandName.equals(itemName)) return fish;
+        return null;
+    }
+
+    static boolean isSellOne(String name) {
+        return SELL_ONE.matcher(shopText(name)).matches();
+    }
+
+    Quote quoteFromSellOne(List<String> lore, long now) {
+        double current = 0;
+        for (String line : lore) {
+            var match = SALE_PRICE.matcher(shopText(line));
+            if (!match.matches()) continue;
+            // The first price is the server's current quote before the player's rank bonus.
+            double observed = amount(match.group(1), match.group(2), null);
+            if (current > 0 && current != observed) return null;
+            current = observed;
+        }
+        return current > 0 ? new Quote(0, current, now) : null;
+    }
+
+    private static String shopText(String text) {
+        return text.replaceAll("§.", "").replace('\u00a0', ' ').strip();
+    }
 
     record Quote(double base, double current, long observedAt) {
         JsonObject toJson() {
