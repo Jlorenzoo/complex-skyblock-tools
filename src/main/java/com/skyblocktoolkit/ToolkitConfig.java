@@ -27,6 +27,7 @@ public final class ToolkitConfig {
     public double goldShardPrice,voteKeyPrice,realmMoneyPerMillionCrops;
     public double codPrice,salmonPrice,pufferPrice,tropicalPrice;
     boolean liveFishPrices=true;
+    boolean useLiveShopPrices;
     enum FishSaleSource {
         PLAYER_WARP("Player warp"), SERVER_SHOP("Server shop (/sell)");
 
@@ -35,6 +36,10 @@ public final class ToolkitConfig {
     }
     FishSaleSource fishSaleSource=FishSaleSource.PLAYER_WARP;
     private final EnumMap<PriceSettings.Item,Double> shopFishPrices=new EnumMap<>(PriceSettings.Item.class);
+    private final EnumMap<ShopFishPrices,ShopFishPrices.Quote> shopFishQuotes=new EnumMap<>(ShopFishPrices.class);
+    String priceSyncFolder="";
+    String priceSyncDevice=java.util.UUID.randomUUID().toString();
+    JsonObject priceSyncEntries=new JsonObject();
     public final PriceSettings prices = new PriceSettings();
     private final EnumSet<SellBonus> haulSellBonuses = EnumSet.of(SellBonus.BOOSTER, SellBonus.MISSION, SellBonus.PHARAOH);
     public int cropHarvestHudX=12,cropHarvestHudY=90;
@@ -112,11 +117,20 @@ public final class ToolkitConfig {
                 catch(IllegalArgumentException ignored){}
             }
             if(j.get("shopFishPrices") instanceof JsonObject shop){
-                for(var fish:new PriceSettings.Item[]{PriceSettings.Item.COD,PriceSettings.Item.SALMON,
-                        PriceSettings.Item.PUFFERFISH,PriceSettings.Item.TROPICAL_FISH,
-                        PriceSettings.Item.COOKED_COD,PriceSettings.Item.COOKED_SALMON}){
-                    setShopFishPrice(fish,readPrice(shop,fish.name()));
+                for(var fish:ShopFishPrices.values()){
+                    if(shop.has(fish.name()))setShopFishPrice(fish.item,readPrice(shop,fish.name()));
                 }
+            }
+            if(j.get("shopFishQuotes") instanceof JsonObject quotes)
+                for(var fish:ShopFishPrices.values())
+                    if(quotes.get(fish.name()) instanceof JsonObject quote)
+                        applyShopQuote(fish, ShopFishPrices.Quote.fromJson(quote));
+            if(j.get("useLiveShopPrices") instanceof JsonPrimitive live&&live.isBoolean())useLiveShopPrices=live.getAsBoolean();
+            if(j.get("priceSync") instanceof JsonObject sync){
+                if(sync.get("folder") instanceof JsonPrimitive folder&&folder.isString())priceSyncFolder=folder.getAsString();
+                if(sync.get("device") instanceof JsonPrimitive device&&device.isString()&&PricingSync.validDevice(device.getAsString()))
+                    priceSyncDevice=device.getAsString();
+                if(sync.get("entries") instanceof JsonObject entries)priceSyncEntries=entries;
             }
             if(j.get("haulSellBonuses") instanceof JsonObject bonuses){
                 for(var bonus:SellBonus.values()){
@@ -194,10 +208,34 @@ public final class ToolkitConfig {
     public double goldShardIgm(){return prices.inIgm(PriceSettings.Item.GOLD_SHARD,goldShardPrice);}
     public double voteKeyIgm(){return prices.inIgm(PriceSettings.Item.VOTE_KEY,voteKeyPrice);}
     public double realmIgmPerMillion(){return prices.inIgm(PriceSettings.Item.REALM_CROPS,realmMoneyPerMillionCrops);}
-    double shopFishPrice(PriceSettings.Item fish){return shopFishPrices.getOrDefault(fish,0.0);}
-    void setShopFishPrice(PriceSettings.Item fish,double amount){
-        if(amount==0)shopFishPrices.remove(fish);
-        else shopFishPrices.put(fish,amount);
+    double shopFishPrice(PriceSettings.Item item){
+        Double manual=shopFishPrices.get(item);
+        if(manual!=null)return manual;
+        var fish=ShopFishPrices.forItem(item);
+        if(fish==null)return 0;
+        var quote=shopFishQuotes.get(fish);
+        if(quote==null)return fish.publishedBase;
+        if(useLiveShopPrices&&quote.current()>0)return quote.current();
+        return quote.base()>0?quote.base():fish.publishedBase;
+    }
+    void setShopFishPrice(PriceSettings.Item fish,double amount){shopFishPrices.put(fish,amount);}
+    Double manualShopPrice(ShopFishPrices fish){return shopFishPrices.get(fish.item);}
+    void clearShopFishPrice(ShopFishPrices fish){shopFishPrices.remove(fish.item);}
+    ShopFishPrices.Quote shopQuote(ShopFishPrices fish){return shopFishQuotes.get(fish);}
+    void applyShopQuote(ShopFishPrices fish,ShopFishPrices.Quote quote){
+        if(quote==null)shopFishQuotes.remove(fish);
+        else shopFishQuotes.put(fish,quote);
+    }
+    boolean observeShopFish(ShopFishPrices fish,ShopFishPrices.Quote quote,boolean refreshRequested){
+        boolean cleared=refreshRequested&&shopFishPrices.remove(fish.item)!=null;
+        var old=shopFishQuotes.get(fish);
+        double base=quote.base()>0||old==null?quote.base():old.base();
+        double current=quote.current()>0||old==null?quote.current():old.current();
+        if(old!=null&&old.base()==base&&old.current()==current
+                &&(!refreshRequested||quote.observedAt()-old.observedAt()<60_000))return cleared;
+        applyShopQuote(fish,new ShopFishPrices.Quote(base,current,
+                quote.current()>0||old==null?quote.observedAt():old.observedAt()));
+        return true;
     }
     boolean haulSellBonusEnabled(SellBonus bonus){return haulSellBonuses.contains(bonus);}
     void setHaulSellBonus(SellBonus bonus,boolean enabled){
@@ -276,6 +314,15 @@ public final class ToolkitConfig {
             var shop=new JsonObject();
             shopFishPrices.forEach((fish,amount)->shop.addProperty(fish.name(),amount));
             j.add("shopFishPrices",shop);
+            var quotes=new JsonObject();
+            shopFishQuotes.forEach((fish,quote)->quotes.add(fish.name(),quote.toJson()));
+            j.add("shopFishQuotes",quotes);
+            j.addProperty("useLiveShopPrices",useLiveShopPrices);
+            var sync=new JsonObject();
+            sync.addProperty("folder",priceSyncFolder);
+            sync.addProperty("device",priceSyncDevice);
+            sync.add("entries",priceSyncEntries);
+            j.add("priceSync",sync);
             j.add("priceSettings",prices.toJson());
             var bonuses=new JsonObject();
             for(var bonus:SellBonus.values())bonuses.addProperty(bonus.name(),haulSellBonusEnabled(bonus));
@@ -309,7 +356,7 @@ public final class ToolkitConfig {
             j.addProperty("treasureHudX",treasureHudX);j.addProperty("treasureHudY",treasureHudY);
             j.addProperty("fullBright",fullBright);
             j.addProperty("showStatusEffects",showStatusEffects);
-            Files.writeString(temp,new GsonBuilder().setPrettyPrinting().create().toJson(j)+"\n");
+            Files.writeString(temp,new GsonBuilder().setPrettyPrinting().serializeNulls().create().toJson(j)+"\n");
             try{Files.move(temp,path,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}catch(AtomicMoveNotSupportedException e){Files.move(temp,path,StandardCopyOption.REPLACE_EXISTING);}
         }catch(Exception e){System.err.println("[SkyblockToolkit] Settings could not be saved: "+e.getMessage());}
         finally{if(temp!=null)try{Files.deleteIfExists(temp);}catch(Exception ignored){}}

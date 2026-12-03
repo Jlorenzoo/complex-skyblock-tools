@@ -1158,6 +1158,11 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             try{
                 if(mc.gui.overlay()!=null||++ticks<100)return;
                 if(ticks%Integer.getInteger("toolkit.menuTickInterval",20)!=0)return;
+                if(Boolean.getBoolean("toolkit.pricesPreviewOnly")) {
+                    mc.setWindowActive(true);
+                    pricesPreview(mc);
+                    return;
+                }
                 if(Boolean.getBoolean("toolkit.appearancePreviewOnly")) {
                     mc.setWindowActive(true);
                     appearancePreview(mc);
@@ -2264,6 +2269,65 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             .map(c->(EditBox)c).findFirst().orElseThrow();
     }
 
+    private void pricesPreview(Minecraft mc) throws Exception {
+        int sample=stage/4;
+        var config=ToolkitConfig.get();
+        if(stage==16){
+            for(int i=0;i<4;i++){
+                if(!Files.exists(output.resolve("screenshots/server-shop-"+i+".png"))
+                        ||!Files.exists(output.resolve("screenshots/price-sync-"+i+".png")))return;
+            }
+            check(Files.isRegularFile(Path.of(config.priceSyncFolder).resolve("Complexify Prices")
+                    .resolve(config.priceSyncDevice+".json")),"The shared profile is published by the normal client tick");
+            press(mc,"Disconnect");
+            check(config.priceSyncFolder.isEmpty(),"Price sync can be disconnected in the menu");
+            Files.writeString(output.resolve("PASS.txt"),"PASS: six safe shop shortcuts, base/current estimates and overrides, folder publishing, light and dark full and compact layouts\n");
+            System.exit(0);
+        }
+        switch(stage%4){
+            case 0 -> {
+                config.lightMode=sample%2==1;
+                mc.getWindow().setWindowed(sample>=2?1000:1280,800);
+                mc.options.guiScale().set(sample>=2?3:2);mc.resizeGui();
+                mc.setScreenAndShow(new ToolkitScreen(null,14));
+                pressTopic(mc,"Server Shop fish (/sell)");
+                var shops=mc.gui.screen().children().stream()
+                    .filter(child->child instanceof Button b&&b.getMessage().getString().equals("Open Shop")).toList();
+                check(shops.size()==6&&shops.stream().noneMatch(child->((Button)child).active),
+                        "Each fish has one shop shortcut and commands are disabled offline");
+                config.clearShopFishPrice(ShopFishPrices.COD);
+                config.observeShopFish(ShopFishPrices.COD,new ShopFishPrices.Quote(1600,2000,System.currentTimeMillis()),true);
+                config.useLiveShopPrices=true;
+                check(config.shopFishPrice(PriceSettings.Item.COD)==2000,"Current shop price used in estimates");
+                config.useLiveShopPrices=false;
+                check(config.shopFishPrice(PriceSettings.Item.COD)==1600,"Base shop price used in estimates");
+                var cod=priceInput(mc,"Raw cod /sell");cod.setValue("1666");
+                check(config.shopFishPrice(PriceSettings.Item.COD)==1666,"Manual shop estimate can be set");
+                config.observeShopFish(ShopFishPrices.COD,new ShopFishPrices.Quote(1600,2020,System.currentTimeMillis()),true);
+                check(config.shopFishPrice(PriceSettings.Item.COD)==1600,"Reading the requested fish restores its automatic estimate");
+                cod.setValue("1600");
+            }
+            case 1 -> {
+                capture(mc,"server-shop-"+sample);assertControls(mc);
+                scrollBottom(mc);assertControls(mc);
+            }
+            case 2 -> {
+                mc.setScreenAndShow(new ToolkitScreen(null,14));
+                pressTopic(mc,"Price sync");
+            }
+            case 3 -> {
+                capture(mc,"price-sync-"+sample);assertControls(mc);
+                if(sample==0){
+                    var folder=Files.createTempDirectory(mc.gameDirectory.toPath(),"price-sync-");
+                    priceInput(mc,"Shared price folder").setValue(folder.toString());
+                    press(mc,"Save folder");
+                    check(config.priceSyncFolder.equals(folder.toString()),"Folder is saved from the normal menu");
+                }
+            }
+        }
+        stage++;
+    }
+
     private void checkShopFishPrices(Minecraft mc) throws Exception {
         var config=ToolkitConfig.get();
         double pwarpPrice=config.fishIgm(PriceSettings.Item.COD,config.codPrice);
@@ -2404,7 +2468,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             Files.writeString(fishingPath,"{\"codPrice\":150000,\"tropicalPrice\":230000,\"oniVoteKeyPrice\":42000,\"oniShardPrice\":123000}");
             var legacy=constructor.newInstance();
             check(legacy.liveFishPrices&&legacy.fishSaleSource==ToolkitConfig.FishSaleSource.PLAYER_WARP
-                  &&legacy.shopFishPrice(PriceSettings.Item.COD)==0&&legacy.codPrice==150_000&&legacy.tropicalPrice==230_000&&legacy.voteKeyIgm()==42_000
+                  &&legacy.shopFishPrice(PriceSettings.Item.COD)==1600&&legacy.codPrice==150_000&&legacy.tropicalPrice==230_000&&legacy.voteKeyIgm()==42_000
                   &&legacy.goldShardIgm()==123_000&&legacy.realmIgmPerMillion()==1_234_567
                   &&legacy.prices.realmBatch()==1_000_000&&!legacy.prices.usesGc(PriceSettings.Item.COD)
                   &&legacy.prices.batchSize(PriceSettings.Item.GOLD_SHARD)==1&&legacy.prices.batchSize(PriceSettings.Item.COD)==1,

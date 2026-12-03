@@ -99,15 +99,17 @@ def main():
             shutil.copy2(mod, mods / ("menu-smoke.jar" if mod == smoke else mod.name))
         config = game / 'config/skyblocktoolkit.json'
         values = json.loads(config.read_text(encoding='utf-8')) if config.exists() else {}
+        copied_sync = values.pop('priceSync', None)
         # A live pack may already auto-join. Always intercept that route in the
         # disposable offline client; never contact its configured real server.
         check_startup = cli.startup or bool(values.get('startupServer'))
         if check_startup:
             values['startupServer'] = 'skyblock.mc-complex.com:25565'
             values['startupServerPacks'] = True
+            migration_args.append('-Dtoolkit.testStartupConnect=true')
+        if check_startup or copied_sync is not None:
             config.parent.mkdir(parents=True, exist_ok=True)
             config.write_text(json.dumps(values), encoding='utf-8')
-            migration_args.append('-Dtoolkit.testStartupConnect=true')
         if not cli.profile:
             (game / "options.txt").write_text("onboardAccessibility:false\nshowMusicToast:false\nmaxFps:30\nrenderDistance:2\npauseOnLostFocus:false\n")
         args = ["-Xmx1G", *migration_args, "-Dtoolkit.preview=" + str(output), "-Dfabric.log.disableAnsi=true",

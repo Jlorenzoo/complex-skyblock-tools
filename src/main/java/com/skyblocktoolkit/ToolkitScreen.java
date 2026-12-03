@@ -42,6 +42,8 @@ public final class ToolkitScreen extends Screen {
     private boolean confirmingHaulReset;
     private long hudResetConfirmUntil,layoutResetConfirmUntil,boosterResetConfirmUntil;
     private boolean openingPrices;
+    private int pricingRevision=PricingSync.revision();
+    private String syncFolderError="";
     private ToolkitAppearance.Menu appearance;
     private String statsProfileId,statsSessionId;
     private int statsSessionScroll;
@@ -83,7 +85,8 @@ public final class ToolkitScreen extends Screen {
         case PRICES_PAGE->List.of(
             new Topic("Currency & farming","GC exchange rate, Realm crops, shards & Vote Keys"),
             new Topic("Player Warp fish (/pw)","Fish estimate source, Fish Market sync & /pw rates"),
-            new Topic("Server Shop fish (/sell)","IGM paid by /sell for raw and cooked fish"));
+            new Topic("Server Shop fish (/sell)","Base prices, current prices & shop shortcuts"),
+            new Topic("Price sync","Share saved price settings between your PCs"));
         case 4->List.of(
             new Topic("All HUD elements","Toggle displays, edit positions & reset layout"),
             new Topic("Bone Leggings",seasonalSubtitle("bone_pants","Seasonal Armor Piece · Burning Rush Rune (all tiers)")),
@@ -924,6 +927,12 @@ public final class ToolkitScreen extends Screen {
 
     @Override public void tick(){
         super.tick();
+        if(pricingRevision!=PricingSync.revision()&&!editingSetting()&&dropdown==null&&!isDragging()&&page!=5){
+            pricingRevision=PricingSync.revision();
+            boolean searchFocused=getFocused()==searchBox;
+            rebuildWidgets();
+            if(searchFocused)setFocused(searchBox);
+        }
         if(page!=5&&!ToolkitAppearance.menu().equals(appearance)&&dropdown==null&&bindingTarget==0&&!isDragging()){
             // Keep an active settings field intact until the player finishes editing.
             if(!(getFocused() instanceof EditBox)||getFocused()==searchBox){
@@ -942,6 +951,8 @@ public final class ToolkitScreen extends Screen {
         }
         if(!haulAmounts.isEmpty()&&ToolkitConfig.get().liveFishPrices&&haulMarket!=FishMarketPrices.INSTANCE.state())refreshHaul();
     }
+
+    boolean editingSetting(){return getFocused() instanceof EditBox&&getFocused()!=searchBox;}
 
     private static String statsTime(long ms){
         long seconds=ms/1000;
@@ -1702,22 +1713,72 @@ public final class ToolkitScreen extends Screen {
             fishPriceRow("Tropical fish · 2%",PriceSettings.Item.TROPICAL_FISH,firstFish+3*spacing,()->config.tropicalPrice,v->config.tropicalPrice=v);
         }
         if(topic("Server Shop fish (/sell)",0)){
-            label("IGM paid by /sell for one fish.",16);
-            shopFishPriceRow("Raw cod /sell",PriceSettings.Item.COD,32);
-            shopFishPriceRow("Raw salmon /sell",PriceSettings.Item.SALMON,56);
-            shopFishPriceRow("Pufferfish /sell",PriceSettings.Item.PUFFERFISH,80);
-            shopFishPriceRow("Tropical fish /sell",PriceSettings.Item.TROPICAL_FISH,104);
-            shopFishPriceRow("Cooked cod /sell",PriceSettings.Item.COOKED_COD,128);
-            shopFishPriceRow("Cooked salmon /sell",PriceSettings.Item.COOKED_SALMON,152);
+            toggle("Use current shop prices",16,()->config.useLiveShopPrices,()->{
+                config.useLiveShopPrices=!config.useLiveShopPrices;
+                clearBody();buildBody();
+            });
+            shopFishPriceRow("Raw cod /sell",ShopFishPrices.COD,42);
+            shopFishPriceRow("Raw salmon /sell",ShopFishPrices.SALMON,72);
+            shopFishPriceRow("Pufferfish /sell",ShopFishPrices.PUFFERFISH,102);
+            shopFishPriceRow("Tropical fish /sell",ShopFishPrices.TROPICAL_FISH,132);
+            shopFishPriceRow("Cooked cod /sell",ShopFishPrices.COOKED_COD,162);
+            shopFishPriceRow("Cooked salmon /sell",ShopFishPrices.COOKED_SALMON,192);
         }
+        if(topic("Price sync",0))priceSyncControls(config);
     }
 
-    private void shopFishPriceRow(String name,PriceSettings.Item item,int top){
-        top=settingTop(name,top,24);
+    private void shopFishPriceRow(String name,ShopFishPrices fish,int top){
+        top=settingTop(name,top,30);
         if(top<0)return;
         var config=ToolkitConfig.get();
-        var field=priceField(name,top,()->CompactMoney.plain(config.shopFishPrice(item)),amount->config.setShopFishPrice(item,amount),false);
-        field.setTooltip(Tooltip.create(Component.literal("IGM paid by /sell for one fish")));
+        var field=priceField(name,top,()->CompactMoney.plain(config.shopFishPrice(fish.item)),amount->config.setShopFishPrice(fish.item,amount),false);
+        field.setTooltip(Tooltip.create(Component.literal("IGM per fish. Editing sets an override. A fresh shop reading from Open Shop clears it.")));
+        var shop=addAction(()->"Open Shop",top,layout.bodyWidth()-145,63,()->ShopFishTracker.open(Minecraft.getInstance(),fish));
+        shop.active=ShopFishTracker.available(Minecraft.getInstance());
+        shop.setTooltip(Tooltip.create(Component.literal(shop.active?"/"+fish.command():"Join Complex Skyblock to open /"+fish.command())));
+        labels.add(new Label(()->shopFishStatus(config,fish),top+21,ToolkitTheme.palette().muted(),.85f,6));
+        contentHeight=Math.max(contentHeight,top+30);
+    }
+
+    private static String shopFishStatus(ToolkitConfig config,ShopFishPrices fish){
+        var quote=config.shopQuote(fish);
+        boolean manual=config.manualShopPrice(fish)!=null;
+        if(!manual&&quote==null)return "";
+        String base=CompactMoney.plain(quote==null||quote.base()==0?fish.publishedBase:quote.base());
+        String current=quote==null||quote.current()==0?"":" · Last seen "+CompactMoney.plain(quote.current());
+        return (manual?"Manual · ":"")+"Base "+base+current;
+    }
+
+    private void priceSyncControls(ToolkitConfig config){
+        int top=settingTop("Shared price folder",38,62);
+        if(top<0)return;
+        label("Use the same cloud-synced folder on both PCs.",16);
+        label("The first PC seeds it. Other PCs load the saved prices.",28);
+        var folder=addRenderableWidget(new EditBox(font,layout.bodyX()+6,layout.bodyY()+top+4,
+                layout.bodyWidth()-12,14,Component.literal("Shared price folder")));
+        folder.setBordered(false);
+        folder.setMaxLength(4096);
+        folder.setTextColor(ToolkitTheme.palette().text());
+        folder.setSuggestion(config.priceSyncFolder.isEmpty()?"Paste your shared folder path":null);
+        folder.setValue(config.priceSyncFolder);
+        folder.setResponder(value->{folder.setSuggestion(value.isEmpty()?"Paste your shared folder path":null);syncFolderError="";});
+        settingFields.add(folder);
+        controls.add(new Control(folder,top+4,15));
+        addAction(()->"Save folder",top+24,0,80,()->{
+            syncFolderError=PricingSync.configure(config,folder.getValue())?"":"Choose an existing folder you can write to";
+            setFocused(null);
+            if(syncFolderError.isEmpty()){clearBody();buildBody();}
+        });
+        if(!config.priceSyncFolder.isEmpty()){
+            addAction(()->"Disconnect",top+24,88,80,()->{
+                PricingSync.configure(config,"");
+                folder.setValue("");
+                clearBody();buildBody();
+            });
+        }
+        labels.add(new Label(()->syncFolderError.isEmpty()?PricingSync.status(config):syncFolderError,
+                top+48,ToolkitTheme.palette().muted(),1,6));
+        contentHeight=Math.max(contentHeight,top+62);
     }
 
     private static String fishMarketStatus(){

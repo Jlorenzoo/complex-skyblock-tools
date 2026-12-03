@@ -31,6 +31,7 @@ def main():
     preview = parser.add_mutually_exclusive_group()
     preview.add_argument('--haul', action='store_true', help='Exercise Current Haul and capture its four layouts')
     preview.add_argument('--appearance', action='store_true', help='Exercise live menu and HUD appearance reloads')
+    preview.add_argument('--prices', action='store_true', help='Exercise server shop and price sync in all four layouts')
     parser.add_argument('--output', type=Path, default=ROOT / 'artifacts/menu-preview-linux', help='Separate output directory for screenshots and runtime evidence')
     cli = parser.parse_args()
     PRISM = Path.home() / ".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher"
@@ -104,6 +105,7 @@ def main():
         # The smoke-only connection mixin intercepts this before any network access.
         values['startupServer'] = 'skyblock.mc-complex.com:25565'
         values['startupServerPacks'] = True
+        values.pop('priceSync', None)
         config.parent.mkdir(parents=True, exist_ok=True)
         config.write_text(json.dumps(values), encoding='utf-8')
         (config.parent / 'complexify-appearance.json').unlink(missing_ok=True)
@@ -111,6 +113,7 @@ def main():
         args = ["-Xmx1G", "-Dtoolkit.preview=" + str(output), "-Dfabric.log.disableAnsi=true",
                 "-Dtoolkit.haulPreviewOnly=" + str(cli.haul).lower(),
                 "-Dtoolkit.appearancePreviewOnly=" + str(cli.appearance).lower(),
+                "-Dtoolkit.pricesPreviewOnly=" + str(cli.prices).lower(),
                 "-Dtoolkit.menuTickInterval=7",
                 "-Dtoolkit.testStartupConnect=true",
                 "-cp", os.pathsep.join(map(str, [*libraries, client])), profile["mainClass"],

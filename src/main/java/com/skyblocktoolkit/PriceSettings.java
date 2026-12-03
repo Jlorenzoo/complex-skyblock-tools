@@ -40,6 +40,24 @@ public final class PriceSettings {
     public int batchSize(Item item) { return item == Item.REALM_CROPS ? realmBatch() : itemUnit(item).count; }
     ItemUnit itemUnit(Item item) { return itemUnits.getOrDefault(item, ItemUnit.PIECE); }
     boolean usesGc(Item item) { return gcPrices.contains(item); }
+    boolean restoreUnits(Item item, int batch, boolean gc) {
+        if (item == Item.REALM_CROPS) {
+            if (batch != 100_000 && batch != 1_000_000) return false;
+            perHundredThousand = batch == 100_000;
+        } else {
+            ItemUnit unit = switch (batch) {
+                case 1 -> ItemUnit.PIECE;
+                case 64 -> ItemUnit.STACK;
+                case 1728 -> ItemUnit.SHULKER;
+                default -> null;
+            };
+            if (unit == null) return false;
+            itemUnits.put(item, unit);
+        }
+        if (gc) gcPrices.add(item);
+        else gcPrices.remove(item);
+        return true;
+    }
     void setCashPerGc(double cashPerGc) { this.cashPerGc = cashPerGc; }
     void cycleBatch(Item item) {
         if (item == Item.REALM_CROPS) perHundredThousand = !perHundredThousand;

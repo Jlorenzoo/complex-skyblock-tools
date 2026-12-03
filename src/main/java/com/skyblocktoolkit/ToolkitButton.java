@@ -64,6 +64,7 @@ public final class ToolkitButton extends Button {
             case "Currency & farming" -> Items.EMERALD;
             case "Player Warp fish (/pw)" -> Items.COD;
             case "Server Shop fish (/sell)" -> Items.COOKED_COD;
+            case "Price sync" -> Items.ENDER_CHEST;
             case "All HUD elements", "Active HUD elements" -> Items.SPYGLASS;
             case "Voice & music" -> Items.NOTE_BLOCK;
             case "Layout & positioning", "Startup & updates", "Startup" -> Items.COMPASS;
