@@ -32,32 +32,46 @@ public final class ChestHaul {
     private static final int GAP = 4;
     private static final int PANEL_HEIGHT = 103;
     private static final int PANEL_MAX_WIDTH = 144;
+    private static final int MIN_BUTTON_WIDTH = 66;
     private static final int EDGE = 3;
 
     private final AbstractContainerScreen<?> screen;
-    private Button button;
+    private Button addButton;
+    private Button resetButton;
     private int chestLeft, chestRight, panelTop, leftWidth, rightWidth;
     private long nextPreviewScan;
     private CurrentHaul.Contents preview;
     private boolean held;
     private boolean capturedClick;
     private boolean saved;
+    private boolean confirmingReset;
+    private boolean resetFailed;
     private String feedback = "";
 
     public ChestHaul(AbstractContainerScreen<?> screen) { this.screen = screen; }
 
     public void register(Minecraft client, int left, int top, int width, int height, int screenWidth, int screenHeight) {
-        button = null;
-        capturedClick = held = false;
+        addButton = resetButton = null;
+        capturedClick = held = confirmingReset = resetFailed = false;
         String title = screen.getTitle().getString();
         if (storageSlots(screen.getMenu()) == 0 || ShopFishTracker.isServerShop(title)
                 || ShopFishPrices.fromShopTitle(title) != null) return;
 
         chestLeft = left;
         chestRight = left + width;
-        panelTop = Math.clamp(top, EDGE, Math.max(EDGE, screenHeight - PANEL_HEIGHT - EDGE));
         leftWidth = Math.min(PANEL_MAX_WIDTH, left - GAP - EDGE);
         rightWidth = Math.min(PANEL_MAX_WIDTH, screenWidth - chestRight - GAP - EDGE);
+
+        int resetHeight = rightWidth >= ToolkitTheme.textWidth(client.font, "Reset Haul") + 12
+                && screenHeight >= PANEL_HEIGHT + GAP + BUTTON_HEIGHT + 2 * EDGE ? GAP + BUTTON_HEIGHT : 0;
+        panelTop = Math.clamp(top, EDGE, Math.max(EDGE, screenHeight - PANEL_HEIGHT - resetHeight - EDGE));
+        if (resetHeight > 0) {
+            int resetWidth = Math.min(104, rightWidth);
+            resetButton = ToolkitButton.action("Reset Haul", ignored -> resetHaul(),
+                    chestRight + GAP + rightWidth - resetWidth, panelTop + PANEL_HEIGHT + GAP,
+                    resetWidth, BUTTON_HEIGHT);
+            resetButton.setTooltip(Tooltip.create(Component.literal("Clear all saved scans from Current Haul")));
+        }
 
         int buttonWidth = 104;
         int x = left + (width - buttonWidth) / 2;
@@ -65,42 +79,51 @@ public final class ChestHaul {
         if (y + BUTTON_HEIGHT > screenHeight) {
             y = top - GAP - BUTTON_HEIGHT;
             if (y < 0) {
-                boolean useRight = rightWidth >= leftWidth;
-                buttonWidth = Math.min(buttonWidth, Math.max(rightWidth, leftWidth));
-                x = useRight ? left + width + GAP : left - GAP - buttonWidth;
+                boolean useRight = leftWidth < MIN_BUTTON_WIDTH;
+                buttonWidth = Math.min(buttonWidth, useRight ? rightWidth : leftWidth);
+                x = useRight ? chestRight + GAP : left - GAP - buttonWidth;
+                int panelBottom = panelTop + PANEL_HEIGHT + (useRight ? resetHeight : 0);
                 y = Math.min(screenHeight - BUTTON_HEIGHT - EDGE,
-                        Math.max(panelTop + PANEL_HEIGHT + GAP, top + (height - BUTTON_HEIGHT) / 2));
+                        Math.max(panelBottom + GAP, top + (height - BUTTON_HEIGHT) / 2));
             }
         }
 
-        if (buttonWidth >= 66) {
-            button = ToolkitMod.obsidianButton(Component.literal("Add to Haul"), ignored -> capture(),
+        if (buttonWidth >= MIN_BUTTON_WIDTH) {
+            addButton = ToolkitMod.obsidianButton(Component.literal("Add to Haul"), ignored -> capture(),
                     x, y, buttonWidth, BUTTON_HEIGHT, () -> {
                         var colors = ToolkitTheme.palette();
                         return saved ? colors.moneyText() : !feedback.isEmpty() ? colors.error() : colors.brand();
                     });
-            button.setTooltip(Tooltip.create(Component.literal("Scan chest & shulkers into Current Haul")));
+            addButton.setTooltip(Tooltip.create(Component.literal("Scan chest & shulkers into Current Haul")));
         }
         ScreenKeyboardEvents.allowKeyPress(screen).register((current, key) -> {
             if (screen.getFocused() instanceof EditBox || !ToolkitMod.earningsDetailsKey.matches(key)) return true;
             if (!held) {
                 feedback = "";
                 nextPreviewScan = 0;
+                resetFailed = false;
             }
             held = true;
             return false;
         });
         ScreenKeyboardEvents.allowKeyRelease(screen).register((current, key) -> {
             if (!held || !ToolkitMod.earningsDetailsKey.matches(key)) return true;
-            held = false;
+            held = confirmingReset = false;
             return false;
         });
         ScreenMouseEvents.allowMouseClick(screen).register((current, click) -> {
-            if (button == null || !visible(client) || !button.isMouseOver(click.x(), click.y())
-                    || click.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return true;
+            if (!visible(client) || click.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return true;
+            Button target = null;
+            if (resetButton != null) {
+                resetButton.active = !CurrentHaul.get().entries().isEmpty();
+                if (resetButton.active && resetButton.isMouseOver(click.x(), click.y())) target = resetButton;
+            }
+            if (target == null) confirmingReset = false;
+            if (target == null && addButton != null && addButton.isMouseOver(click.x(), click.y())) target = addButton;
+            if (target == null) return true;
             // A haul click must never reach vanilla's outside-of-container item actions.
             capturedClick = true;
-            button.mouseClicked(click, false);
+            target.mouseClicked(click, false);
             return false;
         });
         ScreenMouseEvents.allowMouseDrag(screen).register((current, click, dx, dy) ->
@@ -110,12 +133,14 @@ public final class ChestHaul {
             capturedClick = false;
             return false;
         });
-        ScreenEvents.remove(screen).register(current -> held = false);
+        ScreenEvents.remove(screen).register(current -> held = confirmingReset = false);
     }
 
     private boolean visible(Minecraft client) {
         if (!client.isWindowActive()) held = false;
-        return held && screen.getMenu().getCarried().isEmpty();
+        boolean visible = held && screen.getMenu().getCarried().isEmpty();
+        if (!visible) confirmingReset = false;
+        return visible;
     }
 
     public void render(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float tick) {
@@ -134,10 +159,17 @@ public final class ChestHaul {
         panel(graphics, client.font, chestRight + GAP, rightWidth, "Current Haul", total,
                 total.fish() + " fish · " + haul.entries().size() + " saved");
 
-        if (button == null) return;
-        String label = !feedback.isEmpty() ? feedback : saved ? "Added to Haul" : "Add to Haul";
-        button.setMessage(Component.literal(label));
-        button.extractRenderState(graphics, mouseX, mouseY, tick);
+        if (addButton != null) {
+            String label = !feedback.isEmpty() ? feedback : saved ? "Added to Haul" : "Add to Haul";
+            addButton.setMessage(Component.literal(label));
+            addButton.extractRenderState(graphics, mouseX, mouseY, tick);
+        }
+        if (resetButton != null) {
+            resetButton.active = !haul.entries().isEmpty();
+            String label = confirmingReset ? "Confirm" : resetFailed ? "Reset failed" : "Reset Haul";
+            resetButton.setMessage(Component.literal(label));
+            resetButton.extractRenderState(graphics, mouseX, mouseY, tick);
+        }
     }
 
     private void panel(GuiGraphicsExtractor graphics, Font font, int x, int width, String title,
@@ -185,6 +217,20 @@ public final class ChestHaul {
             saved = true;
             feedback = "Added to Haul";
         } else feedback = "Haul save failed";
+    }
+
+    private void resetHaul() {
+        if (!confirmingReset) {
+            confirmingReset = true;
+            resetFailed = false;
+            return;
+        }
+        confirmingReset = false;
+        resetFailed = !CurrentHaul.get().reset();
+        if (!resetFailed) {
+            saved = false;
+            feedback = "";
+        }
     }
 
     private static int storageSlots(AbstractContainerMenu menu) {

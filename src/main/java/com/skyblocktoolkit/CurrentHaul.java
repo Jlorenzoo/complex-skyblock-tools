@@ -256,8 +256,8 @@ final class CurrentHaul {
         save(entries.stream().filter(entry -> entry.id != id).toList());
     }
 
-    void reset() {
-        save(List.of());
+    boolean reset() {
+        return save(List.of());
     }
 
     private boolean save(List<Entry> next) {

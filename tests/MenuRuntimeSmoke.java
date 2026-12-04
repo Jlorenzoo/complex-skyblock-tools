@@ -81,27 +81,56 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             case 1 -> {
                 var chest = ((HaulPreview) mc.gui.screen()).chest;
                 var click = chest.haulClick();
+                var reset = chest.haulResetClick();
                 var clicks = ScreenMouseEvents.allowMouseClick(chest).invoker();
-                check(clicks.allowMouseClick(chest, click), "The chest action is hidden until the details key is held");
-                check(!ScreenKeyboardEvents.allowKeyPress(chest).invoker().allowKeyPress(chest, key), "Details key is handled in the open chest");
-                chest.getMenu().setCarried(new ItemStack(Items.COD));
-                check(clicks.allowMouseClick(chest, click) && haul.entries().isEmpty(), "No haul action while carrying items");
-                chest.getMenu().setCarried(ItemStack.EMPTY);
                 check(haul.capture("Earlier chest", new CurrentHaul.Contents(1728, 0, 0, 0, 0, 0, 0)),
                         "Set up a saved haul distinct from the open chest");
+                check(clicks.allowMouseClick(chest, click), "The chest action is hidden until the details key is held");
+                check(clicks.allowMouseClick(chest, reset), "The reset action is hidden until the details key is held");
+                check(!ScreenKeyboardEvents.allowKeyPress(chest).invoker().allowKeyPress(chest, key), "Details key is handled in the open chest");
+                chest.getMenu().setCarried(new ItemStack(Items.COD));
+                check(clicks.allowMouseClick(chest, click) && clicks.allowMouseClick(chest, reset)
+                        && haul.entries().size() == 1, "No haul action while carrying items");
+                chest.getMenu().setCarried(ItemStack.EMPTY);
             }
             case 2 -> {
                 var chest = ((HaulPreview) mc.gui.screen()).chest;
                 capture(mc, "haul-chest-" + suffix);
                 check(haul.totals().cod() == 1728, "Showing an open chest leaves the saved haul untouched");
-                haul.reset();
                 var click = chest.haulClick();
                 var clicks = ScreenMouseEvents.allowMouseClick(chest).invoker();
+                var releases = ScreenMouseEvents.allowMouseRelease(chest).invoker();
+                var reset = chest.haulResetClick();
+                check(!clicks.allowMouseClick(chest, reset) && haul.entries().size() == 1,
+                        "The right-side reset button asks for confirmation and consumes the click");
+                check(!ScreenMouseEvents.allowMouseDrag(chest).invoker().allowMouseDrag(chest, reset, 2, 0),
+                        "Dragging a reset click stays out of the container");
+                check(!ScreenKeyboardEvents.allowKeyRelease(chest).invoker().allowKeyRelease(chest, key),
+                        "Releasing details cancels the pending reset");
+                check(!releases.allowMouseRelease(chest, reset), "Reset release stays captured after the key is released");
+                ScreenKeyboardEvents.allowKeyPress(chest).invoker().allowKeyPress(chest, key);
+                check(!clicks.allowMouseClick(chest, reset) && haul.entries().size() == 1,
+                        "After cancellation, reset still requires a second click");
+                check(!releases.allowMouseRelease(chest, reset), "Reset confirmation consumes the release");
+                check(!clicks.allowMouseClick(chest, reset) && haul.entries().isEmpty() && haul.totals().fish() == 0,
+                        "Confirming from the chest clears the saved haul");
+                releases.allowMouseRelease(chest, reset);
+                var savedHaul = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("complexify-haul.json");
+                check(new CurrentHaul(savedHaul).entries().isEmpty(), "The chest reset persists in the haul store");
+                check(clicks.allowMouseClick(chest, reset), "The reset button is disabled for an empty haul");
                 check(!clicks.allowMouseClick(chest, click), "The Add to Haul action consumes the vanilla click");
                 check(!ScreenKeyboardEvents.allowKeyRelease(chest).invoker().allowKeyRelease(chest, key), "Release hides the haul action");
-                check(!ScreenMouseEvents.allowMouseRelease(chest).invoker().allowMouseRelease(chest, click), "The release stays captured after the key is released");
+                check(!releases.allowMouseRelease(chest, click), "The release stays captured after the key is released");
                 ScreenKeyboardEvents.allowKeyPress(chest).invoker().allowKeyPress(chest, key);
                 check(!clicks.allowMouseClick(chest, click) && haul.entries().size() == 1, "Repeated clicks leave one scan");
+                releases.allowMouseRelease(chest, click);
+                check(!clicks.allowMouseClick(chest, reset), "Reset is available again after adding a scan");
+                releases.allowMouseRelease(chest, reset);
+                check(!clicks.allowMouseClick(chest, reset) && haul.entries().isEmpty(), "Reset clears a scan of the open chest");
+                releases.allowMouseRelease(chest, reset);
+                check(!clicks.allowMouseClick(chest, click) && haul.entries().size() == 1,
+                        "The same chest can be scanned again after reset without reopening it");
+                releases.allowMouseRelease(chest, click);
                 check(chest.getMenu().getSlot(0).getItem().getCount() == 10, "The scan leaves the chest unchanged");
                 var expected = new CurrentHaul.Contents(13, 8, 4, 2, 5, 7, 1, java.util.List.of(
                         new CurrentHaul.ArtisanCount(new ArtisanFish.Variant(CurrentHaul.Fish.PUFFERFISH, "Rare", 140), 128),
@@ -168,7 +197,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 var equalShop = new CurrentHaul.Value(2_000_000_000, 0, 0);
                 check(CurrentHaul.estimateSell(largeHaul, equalShop, config).boosterProfit() == 0,
                         "The booster breaks even when its net payout matches the best alternative");
-                var reopened = new CurrentHaul(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("complexify-haul.json"));
+                var reopened = new CurrentHaul(savedHaul);
                 check(reopened.entries().equals(haul.entries()), "Saved scans survive reopening the local store");
                 if (sample == 0) {
                     var epic = HaulChest.artisan(Items.SALMON, 1, "Salmon", "Epic", ChatFormatting.DARK_PURPLE, 160);
@@ -389,9 +418,16 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         MouseButtonEvent haulClick() {
             int below = topPos + imageHeight + 4;
             int above = topPos - 22;
-            int x = (below + 18 <= height || above >= 0) ? width / 2 : leftPos + imageWidth + 20;
-            int y = below + 18 <= height ? below + 9 : above >= 0 ? above + 9 : topPos + imageHeight / 2;
+            int x = (below + 18 <= height || above >= 0) ? width / 2 : leftPos - 24;
+            int y = below + 18 <= height ? below + 9 : above >= 0 ? above + 9
+                    : Math.max(topPos + 116, topPos + imageHeight / 2);
             return new MouseButtonEvent(x, y, new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_LEFT, 0));
+        }
+
+        MouseButtonEvent haulResetClick() {
+            int panelRight = Math.min(leftPos + imageWidth + 4 + 144, width - 3);
+            return new MouseButtonEvent(panelRight - 10, topPos + 116,
+                    new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_LEFT, 0));
         }
     }
 
