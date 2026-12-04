@@ -26,6 +26,8 @@ public final class BoneLeggingsTracker {
     private static boolean lastSpeedMode = false;
     private static boolean rushActive;
     private static Object connection;
+    private static int inventoryScanCooldown;
+    private static final Pattern SECTION_CODES = Pattern.compile("§.");
     private static final Pattern MODE_MESSAGE = Pattern.compile(
             "^[^a-z0-9]*burning rush [ivxlcdm]+\\s*[┃│|]\\s*✔\\s*your bones (ignite!|cool down\\.)$");
     private static ItemStack lastServerStack = null;
@@ -69,7 +71,7 @@ public final class BoneLeggingsTracker {
     }
 
     static boolean matchesItemText(String text) {
-        String name = text.replaceAll("§.", "").toLowerCase(Locale.ROOT);
+        String name = SECTION_CODES.matcher(text).replaceAll("").toLowerCase(Locale.ROOT);
         return name.contains("burning rush") || (name.contains("bone") &&
                 (name.contains("legging") || name.contains("pant") || name.contains("armor")));
     }
@@ -101,7 +103,7 @@ public final class BoneLeggingsTracker {
 
     static void updateModeFromChat(String text, boolean equipped) {
         if (text == null) return;
-        var message = MODE_MESSAGE.matcher(text.replaceAll("§.", "").toLowerCase(Locale.ROOT).strip());
+        var message = MODE_MESSAGE.matcher(SECTION_CODES.matcher(text).replaceAll("").toLowerCase(Locale.ROOT).strip());
         // The server announces both ends of the mode. Individual Speed effects can expire while it is active.
         if (message.matches()) {
             rushActive = equipped && message.group(1).equals("ignite!");
@@ -112,6 +114,7 @@ public final class BoneLeggingsTracker {
         rushActive = false;
         lastSpeedMode = false;
         lastServerStack = null;
+        inventoryScanCooldown = 0;
     }
 
     public static void connection(Object current) {
@@ -143,6 +146,10 @@ public final class BoneLeggingsTracker {
     }
 
     public static ItemStack getItemStack(Minecraft mc) {
+        return getItemStack(mc, false);
+    }
+
+    private static ItemStack getItemStack(Minecraft mc, boolean scanFullInventory) {
         if (mc != null && mc.player != null) {
             try {
                 ItemStack legs = mc.player.getItemBySlot(EquipmentSlot.LEGS);
@@ -160,11 +167,14 @@ public final class BoneLeggingsTracker {
                     rememberServerStack(off);
                     return off;
                 }
-                for (int i = 0; i < mc.player.getInventory().getContainerSize(); i++) {
-                    ItemStack stack = mc.player.getInventory().getItem(i);
-                    if (isBoneLeggings(stack)) {
-                        rememberServerStack(stack);
-                        return stack;
+                if (scanFullInventory && lastServerStack == null) {
+                    var inventory = mc.player.getInventory();
+                    for (int i = 0; i < inventory.getContainerSize(); i++) {
+                        ItemStack stack = inventory.getItem(i);
+                        if (!stack.isEmpty() && isBoneLeggings(stack)) {
+                            rememberServerStack(stack);
+                            return stack;
+                        }
                     }
                 }
             } catch (Throwable ignored) {}
@@ -200,7 +210,9 @@ public final class BoneLeggingsTracker {
 
     public static void tick(Minecraft mc) {
         if (mc == null || mc.player == null) return;
-        getItemStack(mc); // Capture the server appearance even while the HUD is hidden.
+        boolean scanInventory = lastServerStack == null && (inventoryScanCooldown-- <= 0);
+        if (scanInventory) inventoryScanCooldown = 20;
+        getItemStack(mc, scanInventory); // Capture the server appearance even while the HUD is hidden.
         boolean speed = hasSpeedMode(mc);
         if (speed && !lastSpeedMode) {
             var cfg = ToolkitConfig.get();

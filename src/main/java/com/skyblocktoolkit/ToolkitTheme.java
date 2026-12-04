@@ -28,6 +28,17 @@ public final class ToolkitTheme {
         g.text(font,font.substrByWidth(Component.literal(text),(int)(width/MENU_HELP_SCALE)).getString(),0,0,palette().muted(),false);
         g.pose().popMatrix();
     }
+    private static final int MAX_CACHED_RADIUS=16;
+    private static final int[][] ROUND_INSETS=new int[MAX_CACHED_RADIUS+1][];
+    static {
+        for(int r=0;r<=MAX_CACHED_RADIUS;r++){
+            ROUND_INSETS[r]=new int[r];
+            for(int row=0;row<r;row++){
+                double distance=r-row-.5;
+                ROUND_INSETS[r][row]=(int)Math.ceil(r-Math.sqrt(r*r-distance*distance));
+            }
+        }
+    }
     private ToolkitTheme(){}
     /** Static, native-pixel line primitive for icons and borders. */
     public static void line(GuiGraphicsExtractor g,int x,int y,int endX,int endY,int color){
@@ -41,21 +52,29 @@ public final class ToolkitTheme {
         }
     }
     public static void brandFrame(GuiGraphicsExtractor g,int x,int y,int w,int h,boolean compact){
-        if(!compact)g.fill(x+132,y+1,x+133,y+h-1,palette().border());
+        if(!compact)g.fill(x+138,y+1,x+139,y+h-1,palette().border());
     }
     public static void brandHeader(GuiGraphicsExtractor g,int x,int y,int w,boolean compact){
-        if(compact)g.fill(x+1,y+35,x+w-1,y+36,palette().border());
+        if(compact)g.fill(x+1,y+32,x+w-1,y+33,palette().border());
     }
     public static void shadow(GuiGraphicsExtractor g,int x,int y,int w,int h,int radius){
-        rounded(g,x-2,y+3,w+4,h+2,radius+1,palette().shadow());
+        int shadow=palette().shadow();
+        int outer=(((shadow>>>24)/2)<<24)|(shadow&0x00FFFFFF);
+        rounded(g,x-3,y+4,w+6,h+3,radius+2,outer);
+        rounded(g,x-1,y+2,w+2,h+1,radius+1,shadow);
+    }
+    public static void card(GuiGraphicsExtractor g,int x,int y,int w,int h,int radius,int fill,int border){
+        fillRound(g,x,y,w,h,radius,fill);
+        if(w>radius*2+4&&h>4)g.fill(x+Math.max(2,radius),y+1,x+w-Math.max(2,radius),y+2,palette().sheen());
+        outlineRound(g,x,y,w,h,radius,border);
     }
     public static void itemBadge(GuiGraphicsExtractor g,int x,int y,int size){
         itemBadge(g,x,y,size,false);
     }
     public static void itemBadge(GuiGraphicsExtractor g,int x,int y,int size,boolean highlighted){
         var p=palette();
-        fillRound(g,x,y,size,size,4,p.sidebar());
-        outlineRound(g,x,y,size,size,4,highlighted?p.accentTrack():p.border());
+        fillRound(g,x,y,size,size,5,p.recessed());
+        outlineRound(g,x,y,size,size,5,highlighted?p.accentTrack():p.border());
     }
     public static void fillRound(GuiGraphicsExtractor g,int x,int y,int w,int h,int radius,int color){
         rounded(g,x,y,w,h,radius,color);
@@ -82,6 +101,7 @@ public final class ToolkitTheme {
         }
     }
     private static int roundInset(int r,int row){
+        if(r<=MAX_CACHED_RADIUS&&row>=0&&row<r)return ROUND_INSETS[r][row];
         double distance=r-row-.5;
         return (int)Math.ceil(r-Math.sqrt(r*r-distance*distance));
     }
@@ -94,6 +114,85 @@ public final class ToolkitTheme {
             int inset=roundInset(r,row);
             g.fill(x+inset,y+row,x+w-inset,y+row+1,color);
             g.fill(x+inset,y+h-row-1,x+w-inset,y+h-row,color);
+        }
+    }
+    /** Crisp 9x9 pixel icons for sidebar navigation, search, and utility actions. */
+    public static void navIcon(GuiGraphicsExtractor g,String id,int x,int y,int color){
+        if(id==null)return;
+        switch(id){
+            case "farm"->{
+                // Sprout/leaf stalk
+                g.fill(x+4,y+2,x+5,y+8,color);
+                g.fill(x+1,y+2,x+4,y+3,color);g.fill(x+2,y+3,x+4,y+4,color);
+                g.fill(x+5,y+1,x+8,y+2,color);g.fill(x+5,y+2,x+7,y+3,color);
+                g.fill(x+2,y+7,x+7,y+8,color);
+            }
+            case "fish"->{
+                // Sleek fish silhouette
+                g.fill(x+3,y+2,x+7,y+3,color);
+                g.fill(x+2,y+3,x+8,y+6,color);
+                g.fill(x+3,y+6,x+7,y+7,color);
+                g.fill(x,y+2,x+2,y+4,color);
+                g.fill(x,y+5,x+2,y+7,color);
+            }
+            case "boost"->{
+                // Lightning bolt
+                g.fill(x+4,y+1,x+7,y+2,color);
+                g.fill(x+3,y+2,x+6,y+4,color);
+                g.fill(x+2,y+4,x+7,y+5,color);
+                g.fill(x+4,y+5,x+6,y+7,color);
+                g.fill(x+3,y+7,x+5,y+8,color);
+            }
+            case "haul"->{
+                // Chest / crate
+                g.outline(x+1,y+1,7,7,color);
+                g.fill(x+1,y+4,x+8,y+5,color);
+                g.fill(x+4,y+3,x+5,y+6,color);
+            }
+            case "stats"->{
+                // 3 ascending bar columns
+                g.fill(x+1,y+5,x+3,y+8,color);
+                g.fill(x+4,y+3,x+6,y+8,color);
+                g.fill(x+7,y+1,x+9,y+8,color);
+            }
+            case "prices"->{
+                // Coin / diamond tag
+                g.fill(x+4,y+1,x+5,y+2,color);
+                g.fill(x+2,y+2,x+7,y+3,color);
+                g.fill(x+1,y+3,x+8,y+6,color);
+                g.fill(x+2,y+6,x+7,y+7,color);
+                g.fill(x+4,y+7,x+5,y+8,color);
+            }
+            case "hud"->{
+                // 4-quadrant HUD frame
+                g.fill(x+1,y+1,x+4,y+4,color);
+                g.fill(x+5,y+1,x+8,y+4,color);
+                g.fill(x+1,y+5,x+4,y+8,color);
+                g.outline(x+5,y+5,3,3,color);
+            }
+            case "utils"->{
+                // Dual horizontal slider tracks
+                g.fill(x+1,y+2,x+8,y+3,color);
+                g.fill(x+2,y+1,x+4,y+4,color);
+                g.fill(x+1,y+6,x+8,y+7,color);
+                g.fill(x+5,y+5,x+7,y+8,color);
+            }
+            case "search"->{
+                // Magnifying glass
+                g.outline(x+1,y+1,5,5,color);
+                g.fill(x+5,y+5,x+6,y+6,color);
+                g.fill(x+6,y+6,x+7,y+7,color);
+                g.fill(x+7,y+7,x+8,y+8,color);
+            }
+            case "edit_hud"->{
+                // 4-corner frame
+                g.fill(x+1,y+1,x+4,y+2,color);g.fill(x+1,y+1,x+2,y+4,color);
+                g.fill(x+5,y+1,x+8,y+2,color);g.fill(x+7,y+1,x+8,y+4,color);
+                g.fill(x+1,y+7,x+4,y+8,color);g.fill(x+1,y+5,x+2,y+8,color);
+                g.fill(x+5,y+7,x+8,y+8,color);g.fill(x+7,y+5,x+8,y+8,color);
+                g.fill(x+4,y+4,x+5,y+5,color);
+            }
+            default->{}
         }
     }
 }

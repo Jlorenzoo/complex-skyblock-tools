@@ -101,7 +101,7 @@ public final class FishingPingsMod implements ClientModInitializer {
             resetOniOnLevelChange(mc);
             sampleOniFish(mc,now);
             if(mc.level!=lastLevel){signals.reset();secondWarningAt=-1;warningPreview=false;lastLevel=mc.level;}
-            if(openMenu){openMenu=false;mc.setScreenAndShow(new com.skyblocktoolkit.ToolkitScreen(null,2));}
+            if(openMenu){openMenu=false;mc.setScreenAndShow(new com.skyblocktoolkit.ToolkitScreen(null,3));}
             // Positive deadline = middle note; negative deadline = final low note.
             if(secondWarningAt!=-1&&now>=Math.abs(secondWarningAt)){
                 boolean middle=secondWarningAt>=0;secondWarningAt=middle?-(now+200):-1;

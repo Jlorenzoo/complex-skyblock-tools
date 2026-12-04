@@ -8,19 +8,22 @@ public record ToolkitPalette(boolean lightMode, int panel, int sidebar, int surf
         int accent, int accentSurface, int accentTrack, int onAccent, int border, int track,
         int divider, int scrim, int shadow, int error, int moneyText, int xpText) {
     public static final ToolkitPalette DARK = new ToolkitPalette(false,
-        0xFF111318, 0xFF0A0B0E, 0xFF181B22, 0xFF222630, 0xFFF4F5F7, 0xFFA2A9B8,
-        0xFFFF526E, 0xFF2D121A, 0xFFE5254A, 0xFFFFFFFF, 0xFF282C37, 0xFF2C303B,
-        0xFF232732, 0x52040508, 0x66000000, 0xFFFF6B81, 0xFF67C982, 0xFF9D9AEB);
+        0xFF101218, 0xFF0A0B0F, 0xFF171A23, 0xFF202431, 0xFFF5F6FA, 0xFF9BA3B5,
+        0xFFFF5C78, 0xFF2B121B, 0xFFE5254A, 0xFFFFFFFF, 0xFF262B38, 0xFF2A2F3D,
+        0xFF1D212D, 0x62050609, 0x55000000, 0xFFFF6B81, 0xFF67C982, 0xFFA39FF0);
     public static final ToolkitPalette LIGHT = new ToolkitPalette(true,
-        0xFFFAFAFC, 0xFFF1F2F6, 0xFFE8E9F0, 0xFFDDDFE8, 0xFF1E212B, 0xFF555D6D,
-        0xFFAE1939, 0xFFF6E9ED, 0xFFD51F43, 0xFFFFFFFF, 0xFFC9CEDB, 0xFFB5BBC8,
-        0xFFD8DCE6, 0x280B0E16, 0x2A070B14, 0xFFA61C3A, 0xFF237142, 0xFF6550B5);
+        0xFFF4F5F9, 0xFFECEEF4, 0xFFFFFFFF, 0xFFF0F2F8, 0xFF14171F, 0xFF50586B,
+        0xFFBE183B, 0xFFFCEBEF, 0xFFD81E42, 0xFFFFFFFF, 0xFFD5DAE5, 0xFFC2C8D6,
+        0xFFDFE3EC, 0x300B0E16, 0x22070B14, 0xFFB01938, 0xFF1A6E3E, 0xFF5B45B0);
     /** Artwork crimson is structural; text accents use contrast-adjusted shades. */
     public int brand(){return 0xFFE5254A;}
     public int motif(){return lightMode?0xFFEAD8DE:0xFF3A1622;}
     public int carbon(){return lightMode?0xFFE5E6EB:0xFF14161C;}
     public int facetLight(){return lightMode?0xFFD47990:0xFF9D344E;}
     public int facetDark(){return lightMode?0xFFE9B7C4:0xFF542133;}
+    public int elevatedBorder(){return lightMode?0xFFE4A6B4:0xFF5A2031;}
+    public int sheen(){return lightMode?0xB0FFFFFF:0x10FFFFFF;}
+    public int recessed(){return lightMode?0xFFE5E8F1:0xFF0C0E13;}
     public static ToolkitPalette of(boolean light) { return light ? LIGHT : DARK; }
 
     static ToolkitPalette overrides(ToolkitPalette base, JsonObject values) {

@@ -35,6 +35,8 @@ public final class ToolkitAppearance {
     private static final Appearance DEFAULTS = parse(new JsonObject());
     private static Appearance current = DEFAULTS;
     private static String lastContents;
+    private static long lastModifiedNanos = Long.MIN_VALUE;
+    private static long lastSize = -1;
     private static long nextPoll = System.nanoTime();
     private static boolean readFailed;
 
@@ -53,13 +55,34 @@ public final class ToolkitAppearance {
     }
 
     static void reload(Path path) {
+        if (!Files.exists(path)) {
+            if (lastContents == null && lastSize == -1 && !readFailed) return;
+            lastContents = null;
+            lastModifiedNanos = Long.MIN_VALUE;
+            lastSize = -1;
+            readFailed = false;
+            current = DEFAULTS;
+            return;
+        }
         String contents;
-        try (var input = Files.newInputStream(path)) {
-            byte[] bytes = input.readNBytes(MAX_BYTES + 1);
-            if (bytes.length > MAX_BYTES) throw new IOException("File exceeds " + MAX_BYTES + " bytes");
-            contents = new String(bytes, StandardCharsets.UTF_8);
+        try {
+            long mtime = Files.getLastModifiedTime(path).to(TimeUnit.NANOSECONDS);
+            long size = Files.size(path);
+            if (!readFailed && lastContents != null && mtime == lastModifiedNanos && size == lastSize) return;
+            try (var input = Files.newInputStream(path)) {
+                byte[] bytes = input.readNBytes(MAX_BYTES + 1);
+                if (bytes.length > MAX_BYTES) throw new IOException("File exceeds " + MAX_BYTES + " bytes");
+                contents = new String(bytes, StandardCharsets.UTF_8);
+            }
+            lastModifiedNanos = mtime;
+            lastSize = size;
         } catch (NoSuchFileException missing) {
-            contents = null;
+            lastContents = null;
+            lastModifiedNanos = Long.MIN_VALUE;
+            lastSize = -1;
+            readFailed = false;
+            current = DEFAULTS;
+            return;
         } catch (IOException error) {
             if (!readFailed) LOGGER.warn("Could not read {}: {}", FILE_NAME, error.getMessage());
             readFailed = true;
@@ -68,10 +91,6 @@ public final class ToolkitAppearance {
         readFailed = false;
         if (Objects.equals(contents, lastContents)) return;
         lastContents = contents;
-        if (contents == null) {
-            current = DEFAULTS;
-            return;
-        }
         try (var reader = new JsonReader(new StringReader(contents))) {
             reader.setStrictness(Strictness.STRICT);
             var root = JsonParser.parseReader(reader).getAsJsonObject();
@@ -90,8 +109,8 @@ public final class ToolkitAppearance {
                 ToolkitPalette.overrides(ToolkitPalette.LIGHT, section(menu, "light")),
                 integer(menu, "width", 600, 500, 720),
                 integer(menu, "height", 400, 320, 480),
-                integer(menu, "rightInset", 20, 16, 28),
-                integer(menu, "radius", 6, 0, 12),
+                integer(menu, "rightInset", 18, 16, 28),
+                integer(menu, "radius", 8, 0, 12),
                 label(menu, "title", "COMPLEXIFY", 32),
                 label(menu, "compactTitle", "Complexify", 32),
                 label(menu, "searchPlaceholder", "Search...", 32),

@@ -28,7 +28,7 @@ Complexify’s visual identity is inspired by high-performance esports HUDs and 
 2. **Dark-Room Balance (Anti-Eye Strain)**:
    - Keep large surfaces neutral; reserve vivid crimson and white for small controls and branding.
    - Structural rails and selected markers use artwork crimson (`#E5254A`); text accents use contrast-adjusted crimson and rose.
-   - Text uses crisp silver-white (`#F4F5F7`) and handles use white with gentle luminance to keep late-night sessions comfortable in completely dark rooms.
+   - Text uses crisp silver-white (`#F5F6FA`) and handles use white with gentle luminance to keep late-night sessions comfortable in completely dark rooms.
 3. **Official Modpack Branding**:
    - The official emblem from [`assets/logo.png`](assets/logo.png) (with transparent background) is embedded directly into the header/sidebar of the toolkit UI.
 
@@ -42,21 +42,21 @@ The menu header switches between **Dark mode** and **Light mode** using a compac
 
 | Palette accessor | Dark / red | Light / red | Purpose |
 | :--- | :--- | :--- | :--- |
-| `panel()` | `#111318` | `#FAFAFC` | Main panel |
-| `sidebar()` | `#0A0B0E` | `#F1F2F6` | Sidebar |
-| `surface()` | `#181B22` | `#E8E9F0` | Controls and fields |
-| `hover()` | `#222630` | `#DDDFE8` | Hover / focus fill |
-| `text()` | `#F4F5F7` | `#1E212B` | Primary text |
-| `muted()` | `#A2A9B8` | `#555D6D` | Secondary text |
-| `accent()` | `#FF526E` | `#AE1939` | Brand, selection, focus |
-| `accentSurface()` | `#2D121A` | `#F6E9ED` | Selected navigation fill |
-| `accentTrack()` | `#E5254A` | `#D51F43` | Enabled switch / slider |
-| `border()` | `#282C37` | `#C9CEDB` | Subtle panel / control edge |
-| `error()` | `#FF6B81` | `#A61C3A` | Invalid input |
+| `panel()` | `#101218` | `#F4F5F9` | Main panel |
+| `sidebar()` | `#0A0B0F` | `#ECEEF4` | Sidebar |
+| `surface()` | `#171A23` | `#FFFFFF` | Controls and fields |
+| `hover()` | `#202431` | `#F0F2F8` | Hover / focus fill |
+| `text()` | `#F5F6FA` | `#14171F` | Primary text |
+| `muted()` | `#9BA3B5` | `#50586B` | Secondary text |
+| `accent()` | `#FF5C78` | `#BE183B` | Brand, selection, focus |
+| `accentSurface()` | `#2B121B` | `#FCEBEF` | Selected navigation fill |
+| `accentTrack()` | `#E5254A` | `#D81E42` | Enabled switch / slider |
+| `border()` | `#262B38` | `#D5DAE5` | Subtle panel / control edge |
+| `error()` | `#FF6B81` | `#B01938` | Invalid input |
 
-The hub uses a minimalist obsidian-and-crimson frame with the official shield emblem, `1px` rounded borders (`palette().border()`), and clean sidebar/header dividers free of partial line stubs. Topic rows use 40px rounded surfaces with `1px` borders (highlighting in crimson on hover or focus), neutral `itemBadge` icon tiles, and `>` chevrons; the settings body stays neutral. Compact layouts retain the emblem, header divider, and centered horizontal tabs with bottom crimson active underlines. Selected sidebar tabs use a tinted fill and a subtle left crimson pill marker.
+The hub uses the official shield emblem, neutral surfaces and a thin rounded frame. Desktop navigation uses small icons alongside the category labels. The active category uses a crimson marker and a tinted fill. Compact layouts keep the theme switch and use a single row of short category labels. Section tabs sit above the scrolling settings and keep a crimson underline on the selected section.
 
-Both themes use deliberate surface contrast, restrained red accents, matching subtle borders, `4px`-radius bordered action controls (`ToolkitButton` and `FlatButton`), and soft shadows. Light mode uses an off-white canvas and deep ink text, rather than reversing the colors mechanically. Toggles and slider thumbs stay warm white against their tracks. History, rate tests, inputs and detail screens use the same shared palette.
+Light mode uses an off-white canvas, white controls and deep ink text. Dark mode uses an obsidian canvas with a slightly lighter surface for controls. Rounded borders and a subtle top highlight distinguish cards from the panel. Toggles and slider thumbs stay white against their tracks. History, rate tests, inputs and detail screens use the same palette.
 
 `ToolkitPaletteTest` checks at least 4.5:1 contrast for primary and secondary text across menu surfaces, selected navigation, invalid input and colored timer status. Money/XP status text uses darker semantic colors in light mode; the gameplay HUD keeps its existing green/purple identity.
 
@@ -99,26 +99,26 @@ Activation, coconut and ending banners use a compact 30px-high toast near the to
 
 ## 4. Menu & Lunar-Style Navigation Hub
 
-The toolkit hub (`ToolkitScreen`) uses a streamlined sidebar organized into **3 muted section groups** (`GAMEPLAY`, `ECONOMY`, `INTERFACE`) across **7 primary tabs**:
+The desktop sidebar keeps related destinations together. A fresh menu opens to Farming. Each category opens directly to its first or last selected section.
 
-- **GAMEPLAY**:
-  1. **Boosters** (`Boost`): Booster timers & alerts (money/XP timers, 5-second reminders, banners, screen flashes & previews), Coconut alerts (sound, banner, flash, sound selection, and minimum boost threshold), and native **Booster history** (session/latest/coconut totals, Money-only vs. All-consumables filter, 2-click confirmed Reset totals, scrollable activation log with fixed-breadcrumb `Activation details` drilldown, and a direct Rate tests link).
-  2. **Farming** (`Farm`): Crop visibility & HUDs (Clear Harvest textures, Crop earnings HUD, Harvest per hour HUD, booster inclusion toggle, crop price & Rate test links) and Income sources & shards (Gold Shards, Vote Keys, and Realm crop payments).
-  3. **Fishing** (`Fish`): Regular fishing (Fishing earnings HUD, 60s/5m earnings window, bite sound/volume, depleted area alerts & sound selection, fish price links), **Void Rod** (ready-to-reel & snapped-line alerts, sound selections, reel depth target, alert volume & previews), **Oni Rod** (full-energy chime, Fishing earnings HUD, expandable chime sound selection & previews), and **Current Haul** (chest scanner summary, `/sell` vs. `/pw` vs. `15 GC` booster comparison, expandable Sell bonuses, saved scan cards, and a fixed-breadcrumb Trash reset with confirmation).
-- **ECONOMY**:
-  4. **Stats** (`Stats`): Structured topic overview with fixed top breadcrumbs across every level: **Item statistics** (3-level drilldown — Items list with `Current item` and `Area` filter, Item detail, and Session detail — all navigating via the fixed top breadcrumb rather than inline scrolling back buttons), native **Rate tests** (`Money` / `Minecraft XP` mode selector, `1 min` / `5 min` / `Free run` duration pills, Rate test HUD & XP booster toggles, live rate/earned/bonus readouts, and Start/Stop/Cancel controls), and **XP & Mining** (XP per hour HUD, XP booster inclusion, and Rate test link).
-  5. **Prices** (`Prices`): Divided into 3 focused topics — **Currency & farming** (`1 GC in IGM`, Realm crops with 100K/1M batching, Gold shard, and Vote Key with piece/stack/shulker and IGM/GC controls), **Player Warp fish (/pw)** (Fish estimate source selector, live Fish Market sync toggle & status, and per-fish `/pw` rates), and **Server Shop fish (/sell)** (editable per-fish IGM `/sell` rates for raw and cooked fish).
-- **INTERFACE**:
-  6. **HUD & Overlays** (`HUD`): **All HUD elements** (Edit HUD positions, 2-click confirmed Reset HUD positions, and all 11 HUD/overlay visibility toggles including Voice & music status, Rate test info, and Potion icons), **Bone Leggings** (HUD overlay, speed chime & sound choice, HUD reposition link, expandable Display appearance), **Seasonal cooldowns** (independent ready chimes for Soulmate, Shuffle Deck, and other seasonal abilities, shared sound choice & preview), **Treasure chests** (Treasure chest timer, 30-second filter, discovered chests, reward pool estimates, expandable appearance/timing & tracking details), and **Voice & music** (Voice & music status toggle, audio routing summary, and HUD position link).
-  7. **Utilities** (`Utils`): **Keybinds** (Menu, Blackout toggle, Sell all, Fullbright, and Chest scan & details keys, plus tooltip pin/copy notes), **Display & Blackout (AFK)** (Fullbright, Potion icons, Blackout toggle, opacity, wake hint, and overlay chat using a low-strain obsidian bottom status pill), **Chat & tooltips** (Chat selection defaulting to Crimson `#E5254A` and cycling Crimson/Blue/Sage/White, Select word for double/triple-click, expandable Chat appearance controls, crimson-tinted `0x7AE5254A` item tooltip line selection, and brief `"Copied"` cues), **Auction & sounds** (Sale alert, sound/volume/amplification, plus Sound Library cue selector & previews), and **Startup & updates** (Auto-join server selector, Auto-download resource pack, mod version & status, and Check for updates).
+| Group | Category | Sections |
+| :--- | :--- | :--- |
+| Gameplay | Farming | Crops & HUDs, Shards & Realm |
+| Gameplay | Fishing | Regular, Void Rod, Oni Rod |
+| Gameplay | Boosters | Timers & alerts, Coconuts, History |
+| Economy | Current Haul | Saved chest scans, /sell and /pw values, booster comparison, sell bonuses |
+| Economy | Stats | Item stats, Rate tests, XP & Mining |
+| Economy | Prices | Farming & GC, Fish (/pw), Fish (/sell), Shared |
+| Interface | HUD & Overlays | All HUDs, Bone Leggings, Cooldowns, Treasure, Voice |
+| Interface | Utilities | Keybinds, Display & AFK, Chat & tooltips, Sounds, Updates |
 
-Toggle descriptions are part of the owning widget: align both lines at a 6px inset, use 75% muted helper text 3px below the title, and keep the switch level with the title. Described toggles use a 28px target and scroll as one unit, with a consistent gap before the next setting. Keep field hints at the same inset and helper scale.
+The hub fits a 600 × 400 GUI-pixel frame by default. When the frame is narrower than 480 pixels or shorter than 310 pixels, the categories move to a compact row with shorter labels. Compact section tabs keep full names for narration and tooltips.
 
-Use 20px control targets with a 30px row rhythm and extra space before section headings. Menu labels and buttons use the shared 85% text scale; editable values retain native text for legibility. Section headings use neutral primary text so crimson stays focused on selected navigation and active controls. Most settings have a left-aligned label and a right-aligned switch, short value field or slider. Item-focused topic cards (`Void Rod`, `Oni Rod`, `Bone Leggings`, and item stat cards) use 32px targets with native item rendering. `ToolkitButton` action buttons use 4px rounded `palette().surface()` fills (`palette().hover()` when hovered/focused) with a `1px` rounded outline (`palette().border()`, `palette().accentTrack()` on hover, `palette().accent()` on keyboard focus); paired actions have equal widths. Do not stretch numeric fields, key bindings or sliders across the entire content area. Input text has no shadow in either theme. The hub is at most 600 × 400 GUI pixels, with a 132px sidebar displaying muted group headings (`GAMEPLAY`, `ECONOMY`, `INTERFACE`), and moves navigation to a compact top row on narrow or short screens (`< 480px` wide or `< 300px` tall) where 7 readable tabs (`Boost`, `Farm`, `Fish`, `Stats`, `Prices`, `HUD`, `Utils`) fit comfortably without clipping.
+Use 20px control targets with a 30px row rhythm. Described toggles use a 28px target, with muted helper text below the title and the switch aligned to the right. Sliders and short fields align to the right. Item cards retain native item rendering.
 
-Category landing views show a short list of topics with a title, a one-line scope description and a chevron. Each entire row is clickable and keyboard accessible. Open one topic at a time, with a fixed breadcrumb above the scrolling settings (including `Stats` drilldowns and `Booster history` → `Activation details`); Escape or the mouse back button returns one level before closing. Returning restores keyboard focus and scrolls the originating topic row into view. Clicking the selected category also returns to its list. Switching categories, theme and window size retain the selected topic during the menu session. Destructive resets (`Edit HUD` Reset, `Reset HUD positions`, `Booster history` Reset totals, `Current Haul` Reset haul) require a second confirmation click.
+Section tabs and detail breadcrumbs stay fixed while settings scroll. History activations and item sessions use breadcrumbs to return to their lists. Escape clears a search or returns from a detail before closing the menu. Close and Edit HUD stay in the footer. Resetting the HUD positions, booster history or Current Haul requires confirmation.
 
-Search stays above the scrolling content. It searches individual setting labels, categories and setting keywords across every category, ignoring case and matching all entered words within one setting. Results group the same editable controls as the topic views under clickable `Category / Topic` headings that jump straight to that topic and clear search. Settings inside collapsed groups are available directly in search, and concise field/status hints remain visible for context. Search matches topic names as well as labels and keywords. Use descriptive, independently expandable detail groups for occasional appearance, valuation and calibration controls; keep the primary toggles visible. Expanders retain their keyboard focus and state through rebuilds. Shared settings have one search destination; the sell-all binding lives in Utilities → Keybinds. Ctrl+F / Cmd+F focuses search; Escape clears the query first, restoring the previous scroll position; a second Escape returns from a topic to its category. Theme changes retain the query. Page Up / Page Down scroll the body when an input is not focused. Close and Edit HUD stay in the footer; leaving the HUD canvas returns to its originating category.
+Search looks across categories and opens live settings under clickable category and section headings. Ctrl+F or Cmd+F focuses it. Clearing the query restores the previous section and scroll position. Detail controls can be found through search even when their groups are collapsed. Page Up and Page Down scroll the body when an input is unfocused.
 
 ### 4.1. Navigation Tabs
 - **Default State**: Transparent surface and `palette().muted()` text.
@@ -129,10 +129,10 @@ Search stays above the scrolling content. It searches individual setting labels,
   - Marker: subtle `2px` left crimson pill (`palette().brand()`) on sidebar tabs, or bottom crimson underline on compact horizontal tabs.
 
 ### 4.2. Toggle Switches
-- **Track**: `20px` × `10px` rounded capsule.
+- **Track**: `24px` × `12px` rounded capsule.
   - Off: `palette().track()` with a `1px` `palette().border()` edge.
   - On: `palette().accentTrack()`.
-- **Slider Thumb**: `6px` × `6px` rounded pill.
+- **Slider Thumb**: `8px` × `8px` rounded pill.
   - Both states: `palette().onAccent()`, with position indicating off/on.
 
 ### 4.3. Sliders

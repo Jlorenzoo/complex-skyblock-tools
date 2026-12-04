@@ -4,10 +4,15 @@ import com.moneybooster.BoosterStatsManager;
 import com.moneybooster.RateTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.item.HoeItem;
+import java.util.Locale;
+import java.util.regex.Pattern;
 
 /** Gold shards are estimated item value, never a cash or booster ledger entry. */
 public final class GoldShardTracker {
     private static final GoldShardEarnings earnings=new GoldShardEarnings();
+    private static final Pattern SECTION_CODES=Pattern.compile("§.");
+    private static final Pattern NON_ALNUM=Pattern.compile("[^\\p{L}\\p{N} ]");
+    private static final Pattern GOLD_SHARD=Pattern.compile("(?i)Gold Shards?");
     private GoldShardTracker() {}
     public static void reset(){earnings.reset(System.currentTimeMillis());}
     public static void chat(String text){
@@ -20,8 +25,11 @@ public final class GoldShardTracker {
         var inventory=mc.player.getInventory();
         for(int i=0;i<inventory.getContainerSize();i++){
             var stack=inventory.getItem(i);
-            String name=stack.getHoverName().getString().replaceAll("§.","").replaceAll("[^\\p{L}\\p{N} ]","").strip();
-            if(name.matches("(?i)Gold Shards?"))count+=stack.getCount();
+            if(stack.isEmpty())continue;
+            String raw=stack.getHoverName().getString();
+            if(!raw.toLowerCase(Locale.ROOT).contains("shard"))continue;
+            String name=NON_ALNUM.matcher(SECTION_CODES.matcher(raw).replaceAll("")).replaceAll("").strip();
+            if(GOLD_SHARD.matcher(name).matches())count+=stack.getCount();
         }
         long now=System.currentTimeMillis();
         boolean farming=mc.gui.screen()==null&&mc.player.getMainHandItem().getItem() instanceof HoeItem

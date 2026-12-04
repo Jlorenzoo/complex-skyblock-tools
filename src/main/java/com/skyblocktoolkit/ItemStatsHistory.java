@@ -3,6 +3,7 @@ package com.skyblocktoolkit;
 import com.google.gson.*;
 import java.nio.file.*;
 import java.util.*;
+import java.util.concurrent.*;
 
 /** Per-item history and bounded session receipts, independent of the booster history. */
 public final class ItemStatsHistory {
@@ -33,13 +34,19 @@ public final class ItemStatsHistory {
             return (base?baseCash:cash)+(includeShards?shards*shardPrice:0)+realmCropValue(realmCropPrice);
         }
     }
-    private static final Gson GSON=new GsonBuilder().setPrettyPrinting().create();
+    private static final Gson GSON=new Gson();
+    private static final ExecutorService WRITER=Executors.newSingleThreadExecutor(r->{
+        Thread t=new Thread(r,"Complexify-ItemStats-IO");t.setDaemon(true);return t;
+    });
     private static final class Data {int schema=1;List<Profile> profiles=new ArrayList<>();List<Session> sessions=new ArrayList<>();}
     private final Path path;
     private Data data=new Data();
+    private final Map<String,Profile> profileById=new HashMap<>();
     private final List<Session> active=new ArrayList<>();
-    private long savedAt;
-    private boolean dirty,readOnly;
+    private Snapshot pendingSnapshot;
+    private CompletableFuture<String> pendingSave;
+    private long savedAt,revision;
+    private boolean dirty,dataDirty,readOnly;
     private String error="";
     public ItemStatsHistory(Path path) {
         this.path=path;
@@ -56,17 +63,19 @@ public final class ItemStatsHistory {
             for(var s:loaded.sessions) {
                 if(s==null||s.id==null||!sessionIds.add(s.id)||!ids.contains(s.profileId)||s.started<0||s.lastSeen<s.started||s.ended<0||s.ended>0&&s.ended<s.started||s.shards<0||s.fish<0||s.crops<0||!valid(s.cash)||!valid(s.baseCash)||!valid(s.fishValue))throw new IllegalArgumentException("Invalid session");
                 if(s.location==null)s.location=ItemStatsLocation.UNKNOWN;
-                if(s.ended==0){s.ended=Math.max(s.started,s.lastSeen);s.status="Interrupted";dirty=true;}
+                if(s.ended==0){s.ended=Math.max(s.started,s.lastSeen);s.status="Interrupted";dirty=true;dataDirty=true;}
             }
             data=loaded;
+            for(var p:loaded.profiles)profileById.put(p.id,p);
         } catch(Exception e){readOnly=true;error="Stats could not be loaded; original file preserved.";System.err.println("[Complexify] "+error+" "+e.getMessage());}
     }
     private static boolean valid(double value){return Double.isFinite(value)&&value>=0;}
     public String error(){return error;}
+    public long revision(){return revision;}
     public Profile register(String scope,String fingerprint,String name,String slot,String icon) {
         if(readOnly)throw new IllegalStateException(error);
         var p=new Profile();p.id=UUID.randomUUID().toString();p.scope=scope;p.fingerprint=fingerprint;
-        p.name=p.label=name;p.slot=slot;p.icon=icon;data.profiles.add(p);dirty=true;return p;
+        p.name=p.label=name;p.slot=slot;p.icon=icon;data.profiles.add(p);profileById.put(p.id,p);dirty=dataDirty=true;revision++;return p;
     }
     public List<Profile> profiles(String scope){return data.profiles.stream().filter(p->p.scope.equals(scope)).toList();}
     public boolean hasData(String profileId,ItemStatsLocation location){return data.sessions.stream().anyMatch(s->s.profileId.equals(profileId)&&(location==null||s.location==location)&&s.hasData());}
@@ -82,7 +91,7 @@ public final class ItemStatsHistory {
             .toList();
     }
     public long earningSessions(){return active.stream().filter(s->s.hasData()&&ItemStatsEligibility.profile(profile(s.profileId))).count();}
-    public Profile profile(String id){return data.profiles.stream().filter(p->p.id.equals(id)).findFirst().orElse(null);}
+    public Profile profile(String id){return id==null?null:profileById.get(id);}
     public List<Session> sessions(String profileId){return sessions(profileId,null);}
     public List<Session> sessions(String profileId,ItemStatsLocation location){
         return data.sessions.reversed().stream()
@@ -95,19 +104,26 @@ public final class ItemStatsHistory {
     public boolean recording(String profileId){return active.stream().anyMatch(s->s.profileId.equals(profileId));}
     public Profile activeProfile(){return active()==null?null:profile(active().profileId);}
     public boolean writable(){return !readOnly;}
-    public void changed(){dirty=true;}
-    public void rename(Profile p,String name){if(readOnly||p==null||name==null||name.isBlank())return;p.label=name.strip().substring(0,Math.min(48,name.strip().length()));dirty=true;}
+    public void changed(){dirty=dataDirty=true;revision++;}
+    public void rename(Profile p,String name){if(readOnly||p==null||name==null||name.isBlank())return;p.label=name.strip().substring(0,Math.min(48,name.strip().length()));dirty=dataDirty=true;revision++;}
     public Session start(Profile p,long now) {
         return start(p,now,ItemStatsLocation.UNKNOWN);
     }
     public Session start(Profile p,long now,ItemStatsLocation location) {
         if(readOnly||p==null||profile(p.id)!=p||recording(p.id))throw new IllegalStateException("Cannot start session");
         var s=new Session();s.id=UUID.randomUUID().toString();s.profileId=p.id;s.started=s.lastSeen=now;s.location=location;
-        data.sessions.add(s);active.add(s);dirty=true;return s;
+        data.sessions.add(s);active.add(s);dirty=dataDirty=true;revision++;return s;
     }
-    public void stop(String profileId,long now,String reason){for(var s:List.copyOf(active))if(s.profileId.equals(profileId)){s.lastSeen=s.ended=Math.max(s.started,now);s.status=reason;active.remove(s);dirty=true;}}
+    public void stop(String profileId,long now,String reason){for(var s:List.copyOf(active))if(s.profileId.equals(profileId)){s.lastSeen=s.ended=Math.max(s.started,now);s.status=reason;active.remove(s);dirty=dataDirty=true;revision++;}}
     public void stop(long now,String reason){for(var s:List.copyOf(active))stop(s.profileId,now,reason);}
-    public void tick(long now){for(var s:active){s.lastSeen=Math.max(s.started,now);dirty=true;}if(dirty&&now-savedAt>=2000)save(now);}
+    public void tick(long now){
+        finishPendingSave(false);
+        if(!active.isEmpty()){
+            for(var s:active){s.lastSeen=Math.max(s.started,now);}
+            dirty=true;
+        }
+        if((dataDirty&&now-savedAt>=3000)||(dirty&&now-savedAt>=30_000))saveAsync(now);
+    }
     // Only a receipt wholly inside one session can be assigned. Boundary-spanning samples stay unassigned.
     private List<Session> containing(long from,long to,boolean point){
         var result=new ArrayList<Session>();var credited=new HashSet<String>();
@@ -119,14 +135,14 @@ public final class ItemStatsHistory {
     }
     public void money(double cash,int percentage,long from,long to){
         if(!valid(cash)||cash==0||to<=from)return;
-        for(var s:containing(from,to,false)){s.cash+=cash;s.baseCash+=cash/(1+Math.max(0,percentage)/100.0);dirty=true;}
+        for(var s:containing(from,to,false)){s.cash+=cash;s.baseCash+=cash/(1+Math.max(0,percentage)/100.0);dirty=dataDirty=true;revision++;}
     }
     public void shards(long count,long at){shards(count,at,p->true);}
-    public void shards(long count,long at,java.util.function.Predicate<Profile> source){if(count<=0)return;for(var s:containing(at,at,true))if(source.test(profile(s.profileId))){s.shards+=count;dirty=true;}}
+    public void shards(long count,long at,java.util.function.Predicate<Profile> source){if(count<=0)return;for(var s:containing(at,at,true))if(source.test(profile(s.profileId))){s.shards+=count;dirty=dataDirty=true;revision++;}}
     public void fish(long count,double value,long at){fish(count,value,at,p->true);}
-    public void fish(long count,double value,long at,java.util.function.Predicate<Profile> source){if(count<=0||!valid(value))return;for(var s:containing(at,at,true))if(source.test(profile(s.profileId))){s.fish+=count;s.fishValue+=value;dirty=true;}}
+    public void fish(long count,double value,long at,java.util.function.Predicate<Profile> source){if(count<=0||!valid(value))return;for(var s:containing(at,at,true))if(source.test(profile(s.profileId))){s.fish+=count;s.fishValue+=value;dirty=dataDirty=true;revision++;}}
     public void crops(long count,long at){crops(count,at,p->true);}
-    public void crops(long count,long at,java.util.function.Predicate<Profile> source){if(count<=0)return;for(var s:containing(at,at,true))if(source.test(profile(s.profileId))){s.crops+=count;dirty=true;}}
+    public void crops(long count,long at,java.util.function.Predicate<Profile> source){if(count<=0)return;for(var s:containing(at,at,true))if(source.test(profile(s.profileId))){s.crops+=count;dirty=dataDirty=true;revision++;}}
     public Totals totals(String profileId){
         return totals(profileId,null);
     }
@@ -138,23 +154,79 @@ public final class ItemStatsHistory {
         }
         return new Totals(count,elapsed,cash,base,shards,fish,value,crops,realmCrops);
     }
-    public void save(long now){
-        if(readOnly||!dirty)return;
+    private record Snapshot(Data data,List<Profile> persisted){}
+
+    private Snapshot snapshotConfirmed(){
+        Data confirmed=new Data();
+        var earnedIds=new HashSet<String>();
+        for(var s:data.sessions)if(s.hasData())earnedIds.add(s.profileId);
+        var ids=new HashSet<String>();
+        var liveProfiles=new ArrayList<Profile>();
+        // Preserve existing history, including old broad-scan entries, but never persist new empty candidates.
+        for(var p:data.profiles)if(p.persisted||earnedIds.contains(p.id)){
+            var copy=new Profile();
+            copy.id=p.id;copy.scope=p.scope;copy.fingerprint=p.fingerprint;copy.name=p.name;
+            copy.label=p.label;copy.slot=p.slot;copy.icon=p.icon;copy.physicalId=p.physicalId;
+            copy.lastLocation=p.lastLocation;copy.automatic=p.automatic;
+            confirmed.profiles.add(copy);ids.add(p.id);liveProfiles.add(p);
+        }
+        for(var s:data.sessions)if(ids.contains(s.profileId)){
+            var copy=new Session();
+            copy.id=s.id;copy.profileId=s.profileId;copy.status=s.status;copy.location=s.location;
+            copy.started=s.started;copy.lastSeen=s.lastSeen;copy.ended=s.ended;
+            copy.shards=s.shards;copy.fish=s.fish;copy.crops=s.crops;
+            copy.cash=s.cash;copy.baseCash=s.baseCash;copy.fishValue=s.fishValue;
+            confirmed.sessions.add(copy);
+        }
+        return new Snapshot(confirmed,liveProfiles);
+    }
+
+    private String writeSnapshot(Data snapshot){
         Path temporary=null;
         try {
-            Data confirmed=new Data();var ids=new HashSet<String>();
-            // Preserve existing history, including old broad-scan entries, but never persist new empty candidates.
-            for(var p:data.profiles)if(p.persisted||hasData(p.id,null)){confirmed.profiles.add(p);ids.add(p.id);}
-            for(var s:data.sessions)if(ids.contains(s.profileId))confirmed.sessions.add(s);
-            if(confirmed.profiles.isEmpty()&&!Files.exists(path)){dirty=false;savedAt=now;return;}
-            Files.createDirectories(path.toAbsolutePath().getParent());
-            temporary=Files.createTempFile(path.toAbsolutePath().getParent(),"item-stats-",".tmp");
-            Files.writeString(temporary,GSON.toJson(confirmed));
+            if(snapshot.profiles.isEmpty()&&!Files.exists(path))return "";
+            Path parent=path.toAbsolutePath().getParent();
+            Files.createDirectories(parent);
+            temporary=Files.createTempFile(parent,"item-stats-",".tmp");
+            Files.writeString(temporary,GSON.toJson(snapshot));
             try{Files.move(temporary,path,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}
             catch(AtomicMoveNotSupportedException e){Files.move(temporary,path,StandardCopyOption.REPLACE_EXISTING);}
-            for(var p:confirmed.profiles)p.persisted=true;
-            dirty=false;savedAt=now;error="";
-        }catch(Exception e){error="Stats save failed; retrying. "+e.getMessage();}
+            return "";
+        }catch(Exception e){return "Stats save failed; retrying. "+e.getMessage();}
         finally{if(temporary!=null)try{Files.deleteIfExists(temporary);}catch(Exception ignored){}}
+    }
+
+    private void saveAsync(long now){
+        if(readOnly||pendingSave!=null)return;
+        pendingSnapshot=snapshotConfirmed();
+        Data snapshot=pendingSnapshot.data();
+        savedAt=now;dirty=false;dataDirty=false;
+        pendingSave=CompletableFuture.supplyAsync(()->writeSnapshot(snapshot),WRITER);
+    }
+
+    private void finishPendingSave(boolean wait){
+        if(pendingSave==null||(!wait&&!pendingSave.isDone()))return;
+        recordSaveResult(pendingSnapshot,pendingSave.join());
+        pendingSave=null;
+        pendingSnapshot=null;
+    }
+
+    private void recordSaveResult(Snapshot snapshot,String saveError){
+        error=saveError;
+        if(error.isEmpty()){
+            for(var p:snapshot.persisted())p.persisted=true;
+        }else{
+            dirty=dataDirty=true;
+        }
+    }
+
+    public void save(long now){
+        if(readOnly)return;
+        finishPendingSave(true);
+        if(!dirty)return;
+        var snapshot=snapshotConfirmed();
+        dirty=dataDirty=false;
+        savedAt=now;
+        recordSaveResult(snapshot,writeSnapshot(snapshot.data()));
     }
 }

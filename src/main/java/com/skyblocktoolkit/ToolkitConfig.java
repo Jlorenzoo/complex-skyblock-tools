@@ -66,7 +66,9 @@ public final class ToolkitConfig {
     public boolean fullBright=false;
     public boolean showStatusEffects=true;
     public static ToolkitConfig get(){return INSTANCE;}
+    private static final Gson GSON=new GsonBuilder().setPrettyPrinting().serializeNulls().create();
     private final Path path;
+    private String lastSavedJson;
     private ToolkitConfig(){
         Path p = null;
         try {
@@ -287,7 +289,6 @@ public final class ToolkitConfig {
     public void save(){
         if(path==null)return;
         Path temp=null;try{
-            Files.createDirectories(path.getParent());temp=Files.createTempFile(path.getParent(),"toolkit-",".tmp");
             var j=new JsonObject();j.addProperty("boosterHud",boosterHud);j.addProperty("chatEnabled",chatEnabled);j.addProperty("wordSelect",wordSelect);
             j.addProperty("xpBoosterHud",xpBoosterHud);j.addProperty("boosterReminder",boosterReminder);
             j.addProperty("boosterExpiringAlert",boosterExpiringAlert);
@@ -355,8 +356,12 @@ public final class ToolkitConfig {
             j.addProperty("treasureHudX",treasureHudX);j.addProperty("treasureHudY",treasureHudY);
             j.addProperty("fullBright",fullBright);
             j.addProperty("showStatusEffects",showStatusEffects);
-            Files.writeString(temp,new GsonBuilder().setPrettyPrinting().serializeNulls().create().toJson(j)+"\n");
+            String json=GSON.toJson(j)+"\n";
+            if(json.equals(lastSavedJson)&&Files.exists(path))return;
+            Files.createDirectories(path.getParent());temp=Files.createTempFile(path.getParent(),"toolkit-",".tmp");
+            Files.writeString(temp,json);
             try{Files.move(temp,path,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}catch(AtomicMoveNotSupportedException e){Files.move(temp,path,StandardCopyOption.REPLACE_EXISTING);}
+            lastSavedJson=json;
         }catch(Exception e){System.err.println("[SkyblockToolkit] Settings could not be saved: "+e.getMessage());}
         finally{if(temp!=null)try{Files.deleteIfExists(temp);}catch(Exception ignored){}}
     }

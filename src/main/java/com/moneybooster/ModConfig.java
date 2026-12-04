@@ -32,6 +32,7 @@ public class ModConfig {
     private int offsetX = 0;
     private int offsetY = 0;
     private final Path configPath;
+    private String lastSavedJson;
 
     private ModConfig() {
         Path p = null;
@@ -129,7 +130,9 @@ public class ModConfig {
                     "  \"averageX\": " + averageX + ",\n" +
                     "  \"averageY\": " + averageY + "\n" +
                     "}\n";
+            if (json.equals(lastSavedJson) && Files.exists(configPath)) return;
             SafeFiles.write(configPath, json);
+            lastSavedJson = json;
         } catch (IOException e) {
             e.printStackTrace();
         }

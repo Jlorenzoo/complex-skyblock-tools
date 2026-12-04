@@ -33,7 +33,10 @@ public class BoosterHistoryTest {
   if(reopened.activeId()!=-1 || !reopened.find(unknown.id).status.equals("Interrupted"))throw new AssertionError("Stale active after restart");
   long id=reopened.start("Server booster","Server booster",null,false,50,600,"Money booster",5000).id;
   if(id<=unknown.id)throw new AssertionError("IDs reused");
-  reopened.clear(6000); if(!new BoosterHistory(path).newestFirst().isEmpty())throw new AssertionError("Clear persisted");
+  reopened.addBonus(id,100);
+  reopened.tick(8000);
+  reopened.clear(8100);
+  if(!new BoosterHistory(path).newestFirst().isEmpty())throw new AssertionError("Pending write must not restore cleared history");
   System.out.println("PASS: per-item attribution, equal-percent replacements, non-money effects, custom sprite persistence, restart, IDs and reset");
  }
 }

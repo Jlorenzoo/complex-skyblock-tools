@@ -3,37 +3,75 @@ package com.skyblocktoolkit;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.fabricmc.loader.api.FabricLoader;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 
 /** Optional reflection bridge: no mandatory dependency or copies of voice-chat classes. */
 public final class VoiceMusicHud {
     static VoiceMusicState.Display preview;
     private static VoiceMusicState.Display display=new VoiceMusicState.Display("Checking voice","Reading voice and music settings",false);
+    private static boolean reflectionInit,reflectionAvailable;
+    private static Method getPlayerStateManager,getClient,getPttKeyHandler,getConnection,getMicThread,
+            isConnected,isDisabled,isMuted,isAnyDown,getGroup,isClosed,configGet;
+    private static Field clientConfigField,micActivationField,microphoneField;
+
     public static void tick(){
         if(!ToolkitConfig.get().voiceMusicHud)return;
         SonarStatus.start();
         display=VoiceMusicState.display(readVoice(),SonarStatus.latest,System.currentTimeMillis());
     }
-    static Object call(Object target,String name)throws ReflectiveOperationException{
-        return target.getClass().getMethod(name).invoke(target);
-    }
-    static Object config(Object config,String field)throws ReflectiveOperationException{
-        Object entry=config.getClass().getField(field).get(config);
-        return Class.forName("de.maxhenkel.voicechat.configbuilder.entry.ConfigEntry").getMethod("get").invoke(entry);
+    private static void initReflection()throws ReflectiveOperationException{
+        if(reflectionInit)return;
+        reflectionInit=true;
+        if(!FabricLoader.getInstance().isModLoaded("voicechat"))return;
+        Class<?> manager=Class.forName("de.maxhenkel.voicechat.voice.client.ClientManager");
+        Class<?> clientClass=Class.forName("de.maxhenkel.voicechat.voice.client.ClientVoicechat");
+        Class<?> connClass=Class.forName("de.maxhenkel.voicechat.voice.client.ClientVoicechatConnection");
+        Class<?> stateClass=Class.forName("de.maxhenkel.voicechat.voice.client.ClientPlayerStateManager");
+        Class<?> pttClass=Class.forName("de.maxhenkel.voicechat.voice.client.PTTKeyHandler");
+        Class<?> micThreadClass=Class.forName("de.maxhenkel.voicechat.voice.client.MicThread");
+        Class<?> vcClient=Class.forName("de.maxhenkel.voicechat.VoicechatClient");
+        Class<?> cfgEntry=Class.forName("de.maxhenkel.voicechat.configbuilder.entry.ConfigEntry");
+        getPlayerStateManager=manager.getMethod("getPlayerStateManager");
+        getClient=manager.getMethod("getClient");
+        getPttKeyHandler=manager.getMethod("getPttKeyHandler");
+        getConnection=clientClass.getMethod("getConnection");
+        getMicThread=clientClass.getMethod("getMicThread");
+        isConnected=connClass.getMethod("isConnected");
+        isDisabled=stateClass.getMethod("isDisabled");
+        isMuted=stateClass.getMethod("isMuted");
+        getGroup=stateClass.getMethod("getGroup");
+        isAnyDown=pttClass.getMethod("isAnyDown");
+        isClosed=micThreadClass.getMethod("isClosed");
+        clientConfigField=vcClient.getField("CLIENT_CONFIG");
+        Object cfg=clientConfigField.get(null);
+        if(cfg!=null){
+            micActivationField=cfg.getClass().getField("microphoneActivationType");
+            microphoneField=cfg.getClass().getField("microphone");
+        }
+        configGet=cfgEntry.getMethod("get");
+        reflectionAvailable=true;
     }
     static VoiceMusicState.Voice readVoice(){
         try{
-            if(!FabricLoader.getInstance().isModLoaded("voicechat"))throw new ClassNotFoundException();
-            Class<?> manager=Class.forName("de.maxhenkel.voicechat.voice.client.ClientManager");
-            Object state=manager.getMethod("getPlayerStateManager").invoke(null);
-            Object client=manager.getMethod("getClient").invoke(null);
-            Object cfg=Class.forName("de.maxhenkel.voicechat.VoicechatClient").getField("CLIENT_CONFIG").get(null);
-            Object connection=client==null?null:call(client,"getConnection");
-            Object mic=client==null?null:call(client,"getMicThread");
-            Object ptt=manager.getMethod("getPttKeyHandler").invoke(null);
-            return new VoiceMusicState.Voice(true,connection!=null&&(boolean)call(connection,"isConnected"),
-                    (boolean)call(state,"isDisabled"),(boolean)call(state,"isMuted"),
-                    config(cfg,"microphoneActivationType").toString().equals("PTT"),(boolean)call(ptt,"isAnyDown"),
-                    call(state,"getGroup")!=null,mic!=null&&!(boolean)call(mic,"isClosed"),(String)config(cfg,"microphone"));
+            initReflection();
+            if(!reflectionAvailable)return new VoiceMusicState.Voice(false,false,false,false,false,false,false,false,"");
+            Object state=getPlayerStateManager.invoke(null);
+            Object client=getClient.invoke(null);
+            Object cfg=clientConfigField.get(null);
+            Object connection=client==null?null:getConnection.invoke(client);
+            Object mic=client==null?null:getMicThread.invoke(client);
+            Object ptt=getPttKeyHandler.invoke(null);
+            if(micActivationField==null&&cfg!=null){
+                micActivationField=cfg.getClass().getField("microphoneActivationType");
+                microphoneField=cfg.getClass().getField("microphone");
+            }
+            Object activation=cfg!=null&&micActivationField!=null?configGet.invoke(micActivationField.get(cfg)):null;
+            Object micName=cfg!=null&&microphoneField!=null?configGet.invoke(microphoneField.get(cfg)):"";
+            return new VoiceMusicState.Voice(true,connection!=null&&(boolean)isConnected.invoke(connection),
+                    (boolean)isDisabled.invoke(state),(boolean)isMuted.invoke(state),
+                    activation!=null&&activation.toString().equals("PTT"),(boolean)isAnyDown.invoke(ptt),
+                    getGroup.invoke(state)!=null,mic!=null&&!(boolean)isClosed.invoke(mic),(String)micName);
         }catch(ReflectiveOperationException|LinkageError|RuntimeException e){
             return new VoiceMusicState.Voice(false,false,false,false,false,false,false,false,"");
         }

@@ -14,6 +14,12 @@ STATUS = PROJECT_DIR / "toolkit-installation-status.txt"
 LOCK_FILE = PROJECT_DIR / ".toolkit-install.lock"
 IDS = {"moneyboosterhud", "fishingpings", "chattextselect", "skyblocktoolkit"}
 
+def safe_print(message):
+    try:
+        print(message, flush=True)
+    except OSError:
+        pass
+
 def status(message):
     temp = STATUS.with_suffix(".tmp")
     temp.write_text(message + "\n")
@@ -141,7 +147,7 @@ def main():
         dest = MODS / SOURCE.name
         if originals == [dest] and digest(dest) == digest(SOURCE):
             status(f"Complexify {installed_version} is already installed. Open with Right Shift or Escape -> Complexify.")
-            print(f"Complexify {installed_version} is already up to date in mods folder.")
+            safe_print(f"Complexify {installed_version} is already up to date in mods folder.")
             return
 
         stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
@@ -175,7 +181,6 @@ def main():
             if digest(dest) != digest(SOURCE):
                 raise RuntimeError("Installed checksum mismatch")
             status(f"Installed Complexify {installed_version}. Start Minecraft, then press Right Shift or Escape -> Complexify. Original mods backed up; settings/history preserved.")
-            print(f"Installed Complexify {installed_version} successfully.")
         except Exception as error:
             if installed and dest.exists():
                 dest.unlink()
@@ -184,6 +189,7 @@ def main():
             temporary.unlink(missing_ok=True)
             status("Installation failed; original mods restored: " + str(error))
             raise
+        safe_print(f"Installed Complexify {installed_version} successfully.")
 
 if __name__ == "__main__":
     main()

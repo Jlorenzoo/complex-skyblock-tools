@@ -61,6 +61,20 @@ public final class ItemStatsHistoryTest {
             Files.writeString(file,"broken original data");
             var corrupt=new ItemStatsHistory(file);corrupt.tick(1000000);corrupt.save(1000000);
             check(!corrupt.error().isEmpty()&&Files.readString(file).equals("broken original data"),"preserve unreadable file");
+            Path blockedDirectory=Files.writeString(directory.resolve("blocked"),"blocks the history directory");
+            Path retryFile=blockedDirectory.resolve("stats.json");
+            var retry=new ItemStatsHistory(retryFile);
+            var retryProfile=retry.register("server/player","tier1-enchant1","Hoe","HAND",null);
+            retry.start(retryProfile,1000);
+            retry.crops(10,1000);
+            retry.tick(4000);
+            retry.save(4100);
+            check(!retry.error().isEmpty(),"failed background save remains pending");
+            Files.delete(blockedDirectory);
+            retry.crops(5,4000);
+            retry.save(4300);
+            check(retry.error().isEmpty()&&new ItemStatsHistory(retryFile).totals(retryProfile.id).crops()==15,
+                "retry persists the latest snapshot after a write failure");
             String base="{\"id\":\"minecraft:diamond_hoe\",\"count\":1,\"components\":{\"minecraft:damage\":1,\"minecraft:custom_name\":\"Tier 1\",\"minecraft:enchantments\":{\"a\":1,\"b\":2},\"minecraft:custom_data\":{\"uuid\":\"one\"}}}";
             String fingerprint=ItemStatsIdentity.fingerprint(JsonParser.parseString(base));
             check(fingerprint.equals(ItemStatsIdentity.fingerprint(JsonParser.parseString(base.replace("\"count\":1","\"count\":2").replace("\"damage\":1","\"damage\":5").replace("\"minecraft:damage\":1","\"minecraft:damage\":5").replace("\"a\":1,\"b\":2","\"b\":2,\"a\":1")))),"durability/count/order do not change configuration");

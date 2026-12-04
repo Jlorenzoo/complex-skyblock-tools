@@ -111,5 +111,12 @@ class InstallerTest(unittest.TestCase):
             installer.main()
         self.assertEqual((self.mods / self.source.name).read_bytes(), self.source.read_bytes())
 
+    def test_print_oserror_after_install_does_not_rollback(self):
+        with patch.object(installer, "active_clients", return_value=[]), \
+                patch("builtins.print", side_effect=OSError(5, "Input/output error")):
+            installer.main()
+        self.assertEqual((self.mods / self.source.name).read_bytes(), self.source.read_bytes())
+        self.assertIn("Installed Complexify 1.1.0", (self.root / "status.txt").read_text())
+
 if __name__ == "__main__":
     unittest.main()

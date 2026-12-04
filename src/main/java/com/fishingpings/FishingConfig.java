@@ -46,8 +46,10 @@ public final class FishingConfig {
             case VOTE_KEY -> toolkit.voteKeyIgm();
         };
     }
+    private static final Gson GSON=new GsonBuilder().setPrettyPrinting().create();
     private final Path path=FabricLoader.getInstance().getConfigDir().resolve("fishingpings.json");
     private JsonObject originalSettings = new JsonObject();
+    private String lastSavedJson;
     public FishingConfig(){
         if(Files.exists(path))try{
             var json=JsonParser.parseString(Files.readString(path)).getAsJsonObject();
@@ -74,14 +76,17 @@ public final class FishingConfig {
     public void save(){
         Path temporary=null;
         try{
-            Files.createDirectories(path.getParent());temporary=Files.createTempFile(path.getParent(),"fishingpings-",".tmp");
             // Keep old price keys available until the toolkit settings have been saved.
             var json=originalSettings.deepCopy();json.addProperty("depthEnabled",depthEnabled);json.addProperty("warningEnabled",warningEnabled);json.addProperty("snapEnabled",snapEnabled);json.addProperty("volume",volume);json.addProperty("target",target);json.addProperty("earningsWindow",earningsWindow);
             json.addProperty("biteSoundVolume",biteSoundVolume);
             json.addProperty("biteSound",biteSound.name());
             json.addProperty("oniEnergyAlert",oniEnergyAlert);
-            Files.writeString(temporary,new GsonBuilder().setPrettyPrinting().create().toJson(json)+"\n");
+            String out=GSON.toJson(json)+"\n";
+            if(out.equals(lastSavedJson)&&Files.exists(path))return;
+            Files.createDirectories(path.getParent());temporary=Files.createTempFile(path.getParent(),"fishingpings-",".tmp");
+            Files.writeString(temporary,out);
             try{Files.move(temporary,path,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}catch(AtomicMoveNotSupportedException e){Files.move(temporary,path,StandardCopyOption.REPLACE_EXISTING);}
+            lastSavedJson=out;
         }catch(Exception e){System.err.println("[FishingPings] Could not save settings: "+e.getMessage());}
         finally{if(temporary!=null)try{Files.deleteIfExists(temporary);}catch(Exception ignored){}}
     }

@@ -13,22 +13,22 @@ public final class ToolkitLayoutTest {
   if(roomy.width()!=600||roomy.height()!=400||roomy.bodyWidth()<420||roomy.compact())
    throw new AssertionError("Desktop hub reserves a generous content area");
   var desktopEdge=ToolkitLayout.hub(480+24,340+16);
-  if(desktopEdge.compact()||desktopEdge.bodyX()!=desktopEdge.x()+152||desktopEdge.bodyY()!=desktopEdge.y()+68)
+  if(desktopEdge.compact()||desktopEdge.bodyX()!=desktopEdge.x()+154||desktopEdge.bodyY()!=desktopEdge.y()+72)
    throw new AssertionError("Full desktop sidebar geometry mismatch");
   var narrowCompact=ToolkitLayout.hub(479+24,340+16);
-  var shortCompact=ToolkitLayout.hub(480+24,299+16);
-  if(!narrowCompact.compact()||!shortCompact.compact()||narrowCompact.bodyX()!=narrowCompact.x()+16||narrowCompact.bodyY()!=narrowCompact.y()+96)
+  var shortCompact=ToolkitLayout.hub(480+24,309+16);
+  if(!narrowCompact.compact()||!shortCompact.compact()||narrowCompact.bodyX()!=narrowCompact.x()+14||narrowCompact.bodyY()!=narrowCompact.y()+108)
    throw new AssertionError("Compact hub thresholds and inset mismatch");
   if(!ToolkitLayout.hub(426,240).compact()||ToolkitLayout.settingY(48)-ToolkitLayout.settingY(24)!=30)
    throw new AssertionError("Compact navigation and relaxed setting spacing");
 
-  // Verify the restructured 7-tab category map and moved/new search destinations.
+  // Verify the restructured 8-tab category map and moved/new search destinations.
   Map<Integer,String> expectedPages=Map.of(
-   1,"Boosters",2,"Farming",3,"Fishing",4,"HUD & Overlays",6,"Utilities",13,"Stats",14,"Prices"
+   1,"Boosters",2,"Farming",3,"Fishing",4,"HUD & Overlays",6,"Utilities",13,"Stats",14,"Prices",15,"Current Haul"
   );
   Set<Integer> searchPages=ToolkitSearch.ENTRIES.stream().map(ToolkitSearch.Entry::page).collect(Collectors.toSet());
   if(!searchPages.equals(expectedPages.keySet()))
-   throw new AssertionError("Expected 7 search pages "+expectedPages.keySet()+" but got "+searchPages);
+   throw new AssertionError("Expected 8 search pages "+expectedPages.keySet()+" but got "+searchPages);
   for(var entry:ToolkitSearch.ENTRIES){
    if(!expectedPages.get(entry.page()).equals(entry.category()))
     throw new AssertionError("Page/category mismatch for "+entry.title()+": "+entry.page()+" vs "+entry.category());
@@ -44,29 +44,30 @@ public final class ToolkitLayoutTest {
   }
   if(ToolkitSearch.find("booster timers").stream().noneMatch(e->e.setting().equals("Money timer")&&e.page()==1))
    throw new AssertionError("Search matches the visible topic name");
-  if(ToolkitSearch.find("booster history").stream().noneMatch(e->e.page()==1&&e.section().equals("Booster history")&&e.setting().equals("Filter")))
+  if(ToolkitSearch.find("booster history").stream().noneMatch(e->e.page()==1&&e.section().equals("History")&&e.setting().equals("Filter")))
    throw new AssertionError("Booster history entries must live on Boosters (page 1)");
   if(ToolkitSearch.find("rate tests").stream().noneMatch(e->e.page()==13&&e.section().equals("Rate tests")&&e.setting().equals("Start test")))
    throw new AssertionError("Rate tests entries must live on Stats (page 13)");
   if(ToolkitSearch.find("xp per hour hud").stream().noneMatch(e->e.page()==13&&e.section().equals("XP & Mining")))
    throw new AssertionError("XP & Mining moved to Stats (page 13)");
-  if(ToolkitSearch.find("open current haul").stream().noneMatch(e->e.page()==3&&e.section().equals("Current Haul")))
-   throw new AssertionError("Current Haul moved to Fishing (page 3)");
-  if(ToolkitSearch.find("1 gc in igm").stream().noneMatch(e->e.page()==14&&e.section().equals("Currency & farming"))
-     ||ToolkitSearch.find("fish estimate source").stream().noneMatch(e->e.page()==14&&e.section().equals("Player Warp fish (/pw)"))
-     ||ToolkitSearch.find("cooked cod /sell").stream().noneMatch(e->e.page()==14&&e.section().equals("Server Shop fish (/sell)")))
-   throw new AssertionError("Prices (page 14) must expose all three sections");
-  if(ToolkitSearch.find("voice & music status").stream().noneMatch(e->e.page()==4&&e.section().equals("All HUD elements"))
-     ||ToolkitSearch.find("voice & music status").stream().noneMatch(e->e.page()==4&&e.section().equals("Voice & music")))
+  if(ToolkitSearch.find("open current haul").stream().noneMatch(e->e.page()==15&&e.section().equals("Current Haul")))
+   throw new AssertionError("Current Haul moved to Economy / Current Haul (page 15)");
+  if(ToolkitSearch.find("1 gc in igm").stream().noneMatch(e->e.page()==14&&e.section().equals("Farming & GC"))
+     ||ToolkitSearch.find("fish estimate source").stream().noneMatch(e->e.page()==14&&e.section().equals("Fish (/pw)"))
+     ||ToolkitSearch.find("cooked cod /sell").stream().noneMatch(e->e.page()==14&&e.section().equals("Fish (/sell)")))
+   throw new AssertionError("Prices (page 14) must expose all three price sections");
+  if(ToolkitSearch.find("voice & music status").stream().noneMatch(e->e.page()==4&&e.section().equals("All HUDs"))
+     ||ToolkitSearch.find("voice & music status").stream().noneMatch(e->e.page()==4&&e.section().equals("Voice")))
    throw new AssertionError("Voice & music status must appear in HUD & Overlays (page 4)");
   if(ToolkitSearch.find("keybinds blackout toggle key").stream().noneMatch(e->e.page()==6&&e.section().equals("Keybinds"))
-     ||ToolkitSearch.find("keybinds chest scan & details key").stream().noneMatch(e->e.page()==6&&e.section().equals("Keybinds")))
+     ||ToolkitSearch.find("keybinds chest scan & details key").stream().noneMatch(e->e.page()==6&&e.section().equals("Keybinds"))
+     ||ToolkitSearch.find("earnings details key").stream().noneMatch(e->e.setting().equals("Chest scan & details key")))
    throw new AssertionError("Updated keybind labels must live in Utilities / Keybinds (page 6)");
-  if(ToolkitSearch.find("alert event").stream().noneMatch(e->e.page()==6&&e.section().equals("Auction & sounds")))
-   throw new AssertionError("Sound Library merged into Utilities / Auction & sounds (page 6)");
-  if(ToolkitSearch.find("fishing alert volume").stream().noneMatch(e->e.page()==3&&e.section().equals("Regular fishing")))
+  if(ToolkitSearch.find("alert event").stream().noneMatch(e->e.page()==6&&e.section().equals("Sounds")))
+   throw new AssertionError("Sound Library merged into Utilities / Sounds (page 6)");
+  if(ToolkitSearch.find("fishing alert volume").stream().noneMatch(e->e.page()==3&&e.section().equals("Regular")))
    throw new AssertionError("Fishing alert volume must be searchable in Fishing (page 3)");
-  if(ToolkitSearch.find("treasure chest timer").stream().noneMatch(e->e.page()==4&&e.section().equals("Treasure chests")))
+  if(ToolkitSearch.find("treasure chest timer").stream().noneMatch(e->e.page()==4&&e.section().equals("Treasure")))
    throw new AssertionError("Treasure chest timer must be searchable in HUD & Overlays (page 4)");
   if(ToolkitSearch.find("chat appearance").size()!=5)throw new AssertionError("Appearance group is discoverable by name");
   var minimum=ToolkitSearch.find("  MiNiMuM   boost ");
@@ -76,7 +77,7 @@ public final class ToolkitLayoutTest {
   if(fbResults.isEmpty() || fbResults.stream().noneMatch(e -> e.setting().equals("Fullbright") && e.page() == 6))
     throw new AssertionError("Expected fullbright setting in utilities");
   if(!ToolkitSearch.find("no-such-setting").isEmpty())throw new AssertionError("No matches");
-  System.out.println("PASS: 7-tab search structure, global setting search, canonical sell-all result, responsive bounds, fixed footer and scroll limits");
+  System.out.println("PASS: 8-tab search structure, global setting search, canonical sell-all result, responsive bounds, fixed footer and scroll limits");
  }
  static void check(ToolkitLayout l,int w,int h){
    if(l.x()<0||l.y()<0||l.x()+l.width()>w||l.y()+l.height()>h)throw new AssertionError("frame bounds");
