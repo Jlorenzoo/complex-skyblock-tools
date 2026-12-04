@@ -1873,7 +1873,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         {"3","Regular fishing"},{"3","Void Rod"},{"3","Oni Rod"},{"3","Current Haul"},
                         {"13","Item statistics"},{"13","Rate tests"},{"13","XP & Mining"},
                         {"14","Currency & farming"},{"14","Player Warp fish (/pw)"},{"14","Server Shop fish (/sell)"},
-                        {"4","All HUD elements"},{"4","Bone Leggings"},{"4","Treasure chests"},{"4","Voice & music"},
+                        {"4","All HUD elements"},{"4","Bone Leggings"},{"4","Seasonal cooldowns"},{"4","Treasure chests"},{"4","Voice & music"},
                         {"6","Keybinds"},{"6","Display & Blackout (AFK)"},{"6","Chat & tooltips"},{"6","Auction & sounds"},{"6","Startup & updates"}
                     };
                     int index=topicTestIndex;
@@ -2186,6 +2186,20 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                             screen.mouseClicked(new MouseButtonEvent(anchor.getRight()-16,anchor.getBottom()+10,new MouseButtonInfo(0,0)),false);
                             check(cfg.audioChoice(auction)==auction.choices.getFirst(),"Mouse selects the first auction option");
                             cfg.selectAudio(auction,originalAuction);
+                            cfg.save();
+                            press(mc,"HUD");pressTopic(mc,"Seasonal cooldowns");
+                            pressTopic(mc,"Soulmate");pressTopic(mc,"Shuffle Deck");pressTopic(mc,"Other seasonal abilities");
+                            var cooldownCue=ToolkitAudio.Cue.SEASONAL_COOLDOWN;
+                            var originalCooldownSample=cfg.audioChoice(cooldownCue);
+                            selectDropdown(mc,"Cooldown sound",1);
+                            pressTopic(mc,"Preview cooldown sound");
+                            var reloadedCooldowns=constructor.newInstance();
+                            check(reloadedCooldowns.soulmateCooldownSound&&reloadedCooldowns.shuffleDeckCooldownSound
+                                &&reloadedCooldowns.otherSeasonalCooldownSounds
+                                &&reloadedCooldowns.audioChoice(cooldownCue)==cooldownCue.choices.get(1),
+                                "Seasonal cooldown toggles and sound choice survive reload");
+                            pressTopic(mc,"Soulmate");pressTopic(mc,"Shuffle Deck");pressTopic(mc,"Other seasonal abilities");
+                            cfg.selectAudio(cooldownCue,originalCooldownSample);
                             cfg.save();
                         }
                     }

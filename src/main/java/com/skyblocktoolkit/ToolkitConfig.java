@@ -55,6 +55,7 @@ public final class ToolkitConfig {
     public int highlight=0;
     public double highlightOpacity=.39;
     public boolean boneLeggingsSpeedAlert=true;
+    public boolean soulmateCooldownSound,shuffleDeckCooldownSound,otherSeasonalCooldownSounds;
     public boolean boneLeggingsHud=true,boneLeggingsAlwaysVisible=false;
     public int boneLeggingsHudX=-1,boneLeggingsHudY=12;
     public int boneLeggingsHudStyle=0; // 0=Leggings & effect badge, 1=Icon & Mode, 2=Effect badge only, 3=Mode only
@@ -154,6 +155,9 @@ public final class ToolkitConfig {
             if(j.has("highlight"))highlight=Math.clamp(j.get("highlight").getAsInt(),0,3);
             if(j.has("highlightOpacity")){double v=j.get("highlightOpacity").getAsDouble();if(Double.isFinite(v))highlightOpacity=Math.clamp(v,.1,.8);}
             if(j.has("boneLeggingsSpeedAlert"))boneLeggingsSpeedAlert=j.get("boneLeggingsSpeedAlert").getAsBoolean();
+            if(j.has("soulmateCooldownSound"))soulmateCooldownSound=j.get("soulmateCooldownSound").getAsBoolean();
+            if(j.has("shuffleDeckCooldownSound"))shuffleDeckCooldownSound=j.get("shuffleDeckCooldownSound").getAsBoolean();
+            if(j.has("otherSeasonalCooldownSounds"))otherSeasonalCooldownSounds=j.get("otherSeasonalCooldownSounds").getAsBoolean();
             if(j.has("boneLeggingsHud"))boneLeggingsHud=j.get("boneLeggingsHud").getAsBoolean();
             if(j.has("boneLeggingsAlwaysVisible"))boneLeggingsAlwaysVisible=j.get("boneLeggingsAlwaysVisible").getAsBoolean();
             if(j.has("boneLeggingsHudX"))boneLeggingsHudX=Math.clamp(j.get("boneLeggingsHudX").getAsInt(),-1,10000);
@@ -335,6 +339,9 @@ public final class ToolkitConfig {
             j.addProperty("blackoutChatOverlay",blackoutChatOverlay);
             j.addProperty("highlight",highlight);j.addProperty("highlightOpacity",highlightOpacity);
             j.addProperty("boneLeggingsSpeedAlert",boneLeggingsSpeedAlert);
+            j.addProperty("soulmateCooldownSound",soulmateCooldownSound);
+            j.addProperty("shuffleDeckCooldownSound",shuffleDeckCooldownSound);
+            j.addProperty("otherSeasonalCooldownSounds",otherSeasonalCooldownSounds);
             j.addProperty("boneLeggingsHud",boneLeggingsHud);
             j.addProperty("boneLeggingsAlwaysVisible",boneLeggingsAlwaysVisible);
             j.addProperty("boneLeggingsHudX",boneLeggingsHudX);

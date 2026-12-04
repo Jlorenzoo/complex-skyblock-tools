@@ -81,6 +81,7 @@ public final class ToolkitMod implements ClientModInitializer {
                 }
                 AhSaleNotifier.onChatMessage(text);
                 BoneLeggingsTracker.chat(mc,text);
+                SeasonalCooldownAlerts.chat(mc,text);
                 TreasureChestTracker.connection(mc.getConnection());TreasureChestTracker.chat(text);
             }
         });
@@ -122,6 +123,7 @@ public final class ToolkitMod implements ClientModInitializer {
             optimizeOptions(mc);
             VoiceMusicHud.tick();
             TreasureChestTracker.tick(mc);
+            SeasonalCooldownAlerts.tick(mc);
             BoneLeggingsTracker.connection(mc.getConnection());
             UpdateManager.tick();
             ShopFishTracker.tick(mc);

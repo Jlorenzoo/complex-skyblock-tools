@@ -94,6 +94,7 @@ public final class ToolkitScreen extends Screen {
         case 4->List.of(
             new Topic("All HUD elements","Toggle displays, edit positions & reset layout"),
             new Topic("Bone Leggings",seasonalSubtitle("bone_pants","Seasonal Armor Piece · Burning Rush Rune (all tiers)")),
+            new Topic("Seasonal cooldowns","Sounds for Soulmate, Shuffle Deck & other runes"),
             new Topic("Treasure chests","Discovery details, estimates and appearance"),
             new Topic("Voice & music","See your microphone and music broadcast state"));
         case 6->List.of(
@@ -1466,6 +1467,15 @@ public final class ToolkitScreen extends Screen {
         }
         if(topic("Bone Leggings",0)){
             buildBoneLeggingsSettings(16);
+        }
+        if(topic("Seasonal cooldowns",0)){
+            toggle("Soulmate","Play a sound when the ability is ready again.",16,
+                ()->cfg.soulmateCooldownSound,()->cfg.soulmateCooldownSound=!cfg.soulmateCooldownSound);
+            toggle("Shuffle Deck",48,()->cfg.shuffleDeckCooldownSound,()->cfg.shuffleDeckCooldownSound=!cfg.shuffleDeckCooldownSound);
+            toggle("Other seasonal abilities",72,()->cfg.otherSeasonalCooldownSounds,()->cfg.otherSeasonalCooldownSounds=!cfg.otherSeasonalCooldownSounds);
+            var cue=ToolkitAudio.Cue.SEASONAL_COOLDOWN;
+            dropdown("Cooldown sound",104,()->cfg.audioChoice(cue).label,anchor->openAudioSamples(anchor,cue));
+            button("Preview cooldown sound",128,()->ToolkitAudio.preview(cue));
         }
         if(topic("Treasure chests",0)){
             toggle("Treasure chest timer","Open the treasure menu to sync the countdown.",16,()->cfg.treasureChestHud,()->cfg.treasureChestHud=!cfg.treasureChestHud);
