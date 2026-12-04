@@ -1158,6 +1158,10 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
     }
 
     @Override public void onInitializeClient(){
+        if (Boolean.getBoolean("toolkit.complexPackSmoke")) {
+            ComplexPackRuntimeSmoke.start();
+            return;
+        }
         ClientTickEvents.END_CLIENT_TICK.register(mc->{
             try{
                 if(mc.gui.overlay()!=null||++ticks<100)return;

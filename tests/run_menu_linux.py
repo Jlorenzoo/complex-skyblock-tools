@@ -25,6 +25,24 @@ def fetch(url, path, sha1=None):
         raise RuntimeError("Checksum mismatch: " + path.name)
     return path
 
+def pack_fixture(downloads, pack_id, description, log_entry):
+    archive = downloads / 'fixture.zip'
+    downloads.mkdir(exist_ok=True)
+    with zipfile.ZipFile(archive, 'w') as pack:
+        pack.writestr('pack.mcmeta', json.dumps({'pack': {
+            'min_format': 75, 'max_format': 75, 'description': description
+        }}))
+    digest = hashlib.sha1(archive.read_bytes()).hexdigest()
+    cached = downloads / pack_id / digest
+    cached.parent.mkdir()
+    archive.rename(cached)
+    if log_entry:
+        url = f'https://cdn.mc-complex.com/vanilla_complex_pack_prod_flex_{digest}.zip'
+        with (downloads / 'log.json').open('a', encoding='utf-8') as log:
+            log.write(json.dumps({'id': pack_id, 'url': url, 'hash': digest,
+                                  'file': {'name': f'{pack_id}/{digest}', 'size': cached.stat().st_size}}) + '\n')
+    return f'{pack_id},{digest}'
+
 def main():
     parser = argparse.ArgumentParser(description="Render and exercise the 1.21.11 menus in an isolated Linux client")
     parser.add_argument('--profile', type=Path, help='Copy the configured pack into the disposable offline client')
@@ -32,8 +50,12 @@ def main():
     preview.add_argument('--haul', action='store_true', help='Exercise Current Haul and capture its four layouts')
     preview.add_argument('--appearance', action='store_true', help='Exercise live menu and HUD appearance reloads')
     preview.add_argument('--prices', action='store_true', help='Exercise server shop and price sync in all four layouts')
+    preview.add_argument('--complex-pack', action='store_true', help='Exercise the offline Complex server pack lifecycle')
+    parser.add_argument('--complex-pack-downloads', type=Path, help='Use a copy of the given download cache in the Complex pack check')
     parser.add_argument('--output', type=Path, default=ROOT / 'artifacts/menu-preview-linux', help='Separate output directory for screenshots and runtime evidence')
     cli = parser.parse_args()
+    if cli.complex_pack_downloads and not cli.complex_pack:
+        parser.error('--complex-pack-downloads requires --complex-pack')
     PRISM = Path.home() / ".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher"
     install = PRISM
     version = json.loads((install / f"meta/net.minecraft/{VERSION}.json").read_text()) if (install / f"meta/net.minecraft/{VERSION}.json").exists() else json.loads(urllib.request.urlopen(f"https://meta.fabricmc.net/v2/versions/loader/{VERSION}/{LOADER}/profile/json").read())
@@ -110,10 +132,20 @@ def main():
         config.write_text(json.dumps(values), encoding='utf-8')
         (config.parent / 'complexify-appearance.json').unlink(missing_ok=True)
         (game / "options.txt").write_text("onboardAccessibility:false\nshowMusicToast:false\nmaxFps:30\nrenderDistance:2\npauseOnLostFocus:false\n")
+        replacement = ''
+        if cli.complex_pack:
+            downloads = game / 'downloads'
+            if cli.complex_pack_downloads:
+                shutil.copytree(cli.complex_pack_downloads, downloads)
+            else:
+                pack_fixture(downloads, '94d5e0e0-fd5c-4547-ad4c-d706e79bb261', 'Cached Complex pack', True)
+            replacement = pack_fixture(downloads, '190783e0-cfac-4272-9070-b002d047a860', 'Updated Complex pack', False)
         args = ["-Xmx1G", "-Dtoolkit.preview=" + str(output), "-Dfabric.log.disableAnsi=true",
                 "-Dtoolkit.haulPreviewOnly=" + str(cli.haul).lower(),
                 "-Dtoolkit.appearancePreviewOnly=" + str(cli.appearance).lower(),
                 "-Dtoolkit.pricesPreviewOnly=" + str(cli.prices).lower(),
+                "-Dtoolkit.complexPackSmoke=" + str(cli.complex_pack).lower(),
+                "-Dtoolkit.complexPackReplacement=" + replacement,
                 "-Dtoolkit.menuTickInterval=7",
                 "-Dtoolkit.testStartupConnect=true",
                 "-cp", os.pathsep.join(map(str, [*libraries, client])), profile["mainClass"],

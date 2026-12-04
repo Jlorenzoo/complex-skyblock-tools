@@ -66,6 +66,7 @@ Required: Fabric Loader {loader} or newer, Fabric API for {minecraft}, and Java 
 Right Shift opens Complexify. M opens Litematica. V sets up voice chat.
 Hold Caps Lock to talk; F8 mutes your microphone.
 The full pack joins skyblock.mc-complex.com at startup and accepts its resource pack.
+On later starts, it loads the cached Complex pack with the game's other textures.
 Use Complexify > Utilities > Startup to pick Off, Complex Hub, or Complex Skyblock.
 For a manual join, set Server Resource Packs to Enabled on the Multiplayer entry.
 

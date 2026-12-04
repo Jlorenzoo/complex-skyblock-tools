@@ -297,6 +297,18 @@ can finish the Skyblock transfer even if it reports a redirect timeout. The isol
 runtime smoke intercepts the vanilla connection to check the address and pack
 policy without network access.
 
+With Complex auto-join and server packs enabled, Minecraft's initial resource
+load includes the last verified official Complex pack from the instance's
+`downloads` cache. A server request for the same SHA-1 reuses the loaded pack,
+including on reconnects, and gets the normal pack acknowledgements. A fresh
+profile or a request for a new pack uses Minecraft's usual download and reload.
+Other servers and single-player use their own pack selections. The exported
+modpacks get the server assets through Minecraft's own download.
+
+Run `python3 tests/run_menu_linux.py --complex-pack` after building the smoke jar
+to exercise this flow offline. Add `--profile PATH --complex-pack-downloads
+PATH/downloads` to test against a copy of an installed pack and its server cache.
+
 Run `python tests/test_profile_migration.py`, `python tests/test_installer.py`,
 `python tests/test_voicechat.py` and `python tests/test_updater.py`. The Gradle build
 runs the Java suites; `python tests/run_java.py` remains a legacy 26.2 check. The Java runner excludes the private transaction replay dataset. It covers timer isolation, reminder boundaries, sidebar formats, ledger/history behavior and readable palette contrast.

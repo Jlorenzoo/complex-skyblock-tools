@@ -18,7 +18,10 @@
     "LevelRendererResizeMixin",
     "SectionOcclusionGraphAccessor",
     "LightTextureMixin",
-    "GuiEffectsMixin"
+    "GuiEffectsMixin",
+    "ComplexPackStartupMixin",
+    "ComplexPackSourceMixin",
+    "ComplexPackConnectMixin"
   ],
   "injectors": {
     "defaultRequire": 1
