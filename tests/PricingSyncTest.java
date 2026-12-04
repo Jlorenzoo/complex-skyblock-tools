@@ -55,6 +55,21 @@ public final class PricingSyncTest {
                 "The actual title identifies the fish even when the sell control is another item");
         check(ShopFishPrices.isSellOne("§aSell 1 §7[CLICK]") && !ShopFishPrices.isSellOne("Sell 16 [CLICK]"),
                 "Only the single-fish sell control is read");
+        var listedCod = ShopFishPrices.COOKED_COD.quote(List.of(
+                "Click to shop.", "UNBUYABLE", "SELL",
+                "§m$3,625.06/ea§r ➜ $4,350.07/ea",
+                "$232,003.76/stack ➜", "$278,404.51/stack", "(+20% Total Bonus)",
+                "+5% Pharaoh Discount", "+15% Island Mission Streak", "✦ Dynamic Sell Value: +13%"), now);
+        check(listedCod.equals(new ShopFishPrices.Quote(0, 3625.06, now)),
+                "The fish list stores the per-fish price before Pharaoh and mission bonuses");
+        check(ShopFishPrices.SALMON.quote(List.of("SELL", "$4,000/ea", "$256,000/stack"), now)
+                        .equals(new ShopFishPrices.Quote(0, 4000, now)),
+                "The fish list also accepts prices when no bonuses are active");
+        check(ShopFishPrices.SALMON.quote(List.of("BUY", "$4,000/ea"), now) == null,
+                "The buy section doesn't update sell prices");
+        check(ShopFishPrices.hasShopPrefix("Shop ➜ Farming & Food")
+                        && !ShopFishPrices.hasShopPrefix("Player Shop ➜ Farming & Food"),
+                "Recognize the server's category titles");
         var cod = ShopFishPrices.COD.quote(List.of("◇ Original Sell Price: $1,600", "Buy Price: $9,999", "Sell Price: $1,200.01 [−25%]"), now);
         check(cod.base() == 1600 && cod.current() == 1200.01, "Explicit base and current are kept separately");
         var cooked = ShopFishPrices.COOKED_COD.quote(List.of("Sell Price: $256K/stack", "Sell Multi: +25%"), now);

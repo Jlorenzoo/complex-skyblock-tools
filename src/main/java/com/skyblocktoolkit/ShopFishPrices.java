@@ -44,6 +44,10 @@ enum ShopFishPrices {
     private static final Pattern SALE_PRICE = Pattern.compile("^" + EACH_PRICE
             + "(?:\\s*" + ARROW + "\\s*" + EACH_PRICE + ")?$", Pattern.CASE_INSENSITIVE);
 
+    static boolean hasShopPrefix(String title) {
+        return SHOP_TITLE.matcher(shopText(title)).matches();
+    }
+
     static ShopFishPrices fromShopTitle(String title) {
         var match = SHOP_TITLE.matcher(shopText(title));
         if (!match.matches()) return null;
@@ -100,6 +104,13 @@ enum ShopFishPrices {
     }
 
     Quote quote(List<String> lore, long now) {
+        for (int i = 0; i + 1 < lore.size(); i++) {
+            if (!shopText(lore.get(i)).equalsIgnoreCase("sell")) continue;
+            // The list shows per-item pricing first, followed by stack totals and personal bonuses.
+            var sale = readSellOne(lore.subList(i + 1, i + 2));
+            if (sale != null) return sale.quote(now);
+        }
+
         double base = 0, current = 0, change = Double.NaN;
         for (String line : lore) {
             String text = DECORATION.matcher(line.replace('\u00a0',' ')).replaceAll("");

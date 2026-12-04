@@ -142,8 +142,8 @@ public final class ShopFishTracker {
     static boolean isServerShop(String title) {
         String name = title.toLowerCase(Locale.ROOT).strip();
         return name.equals("shop") || name.equals("server shop") || name.equals("farming and food")
-                || name.equals("farming & food") || name.startsWith("shop » ") || name.startsWith("shop > ")
-                || name.startsWith("shop: ") || name.startsWith("shop - ") || name.startsWith("server shop ");
+                || name.equals("farming & food") || ShopFishPrices.hasShopPrefix(title)
+                || name.startsWith("shop > ") || name.startsWith("server shop ");
     }
 
     private static ShopFishPrices fish(ItemStack stack) {
