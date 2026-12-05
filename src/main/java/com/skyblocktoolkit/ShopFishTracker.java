@@ -1,6 +1,8 @@
 package com.skyblocktoolkit;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.ChatFormatting;
@@ -29,6 +31,7 @@ public final class ShopFishTracker {
     static void openList(Minecraft mc) {
         if (!available(mc)) return;
         nextScan = 0;
+        BackgroundFishShop.beforeManualOpen(mc.getConnection());
         mc.setScreenAndShow(null);
         mc.getConnection().sendCommand(LIST_COMMAND);
     }
@@ -52,16 +55,28 @@ public final class ShopFishTracker {
     static void readListings(AbstractContainerScreen<?> screen, Inventory inventory, long now) {
         if (!isServerShop(screen.getTitle().getString())) return;
         var config = ToolkitConfig.get();
-        boolean changed = false;
+        var items = new ArrayList<ItemStack>();
         for (var slot : screen.getMenu().slots) {
-            if (slot.container == inventory) continue;
-            var stack = slot.getItem();
+            if (slot.container != inventory) items.add(slot.getItem());
+        }
+        if (saveQuotes(config, listingQuotes(items, now))) config.save();
+    }
+
+    static Map<ShopFishPrices, ShopFishPrices.Quote> listingQuotes(Iterable<ItemStack> items, long now) {
+        var quotes = new EnumMap<ShopFishPrices, ShopFishPrices.Quote>(ShopFishPrices.class);
+        for (var stack : items) {
             var fish = fish(stack);
             if (fish == null || stack.getCount() != 1) continue;
             var quote = fish.quote(lore(stack), now);
-            if (quote != null) changed |= config.observeShopFish(fish, quote);
+            if (quote != null) quotes.put(fish, quote);
         }
-        if (changed) config.save();
+        return quotes;
+    }
+
+    static boolean saveQuotes(ToolkitConfig config, Map<ShopFishPrices, ShopFishPrices.Quote> quotes) {
+        boolean changed = false;
+        for (var entry : quotes.entrySet()) changed |= config.observeShopFish(entry.getKey(), entry.getValue());
+        return changed;
     }
 
     static boolean readSellOne(AbstractContainerScreen<?> screen, Inventory inventory, long now) {

@@ -28,6 +28,8 @@ public final class ToolkitConfig {
     public double codPrice,salmonPrice,pufferPrice,tropicalPrice;
     boolean liveFishPrices=true;
     boolean useLiveShopPrices;
+    boolean dailyFishShopRefresh;
+    long lastDailyFishShopRefresh;
     enum FishSaleSource {
         PLAYER_WARP("Player warp"), SERVER_SHOP("Server shop (/sell)");
 
@@ -129,6 +131,8 @@ public final class ToolkitConfig {
                     if(quotes.get(fish.name()) instanceof JsonObject quote)
                         applyShopQuote(fish, ShopFishPrices.Quote.fromJson(quote));
             if(j.get("useLiveShopPrices") instanceof JsonPrimitive live&&live.isBoolean())useLiveShopPrices=live.getAsBoolean();
+            if(j.get("dailyFishShopRefresh") instanceof JsonPrimitive daily&&daily.isBoolean())dailyFishShopRefresh=daily.getAsBoolean();
+            if(j.get("lastDailyFishShopRefresh") instanceof JsonPrimitive last&&last.isNumber())lastDailyFishShopRefresh=Math.max(0,last.getAsLong());
             if(j.get("sharedPrices") instanceof JsonObject shared)sharedPriceBaseline=shared;
             if(j.get("haulSellBonuses") instanceof JsonObject bonuses){
                 for(var bonus:SellBonus.values()){
@@ -317,6 +321,8 @@ public final class ToolkitConfig {
             shopFishQuotes.forEach((fish,quote)->quotes.add(fish.name(),quote.toJson()));
             j.add("shopFishQuotes",quotes);
             j.addProperty("useLiveShopPrices",useLiveShopPrices);
+            j.addProperty("dailyFishShopRefresh",dailyFishShopRefresh);
+            j.addProperty("lastDailyFishShopRefresh",lastDailyFishShopRefresh);
             j.add("sharedPrices",sharedPriceBaseline);
             j.add("priceSettings",prices.toJson());
             var bonuses=new JsonObject();

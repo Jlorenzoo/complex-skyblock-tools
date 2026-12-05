@@ -12,6 +12,7 @@
     "ExtendedItemTooltipMixin",
     "ChestHaulMixin",
     "ExperienceSyncMixin",
+    "FishShopPacketMixin",
     "IncomeActionBarMixin",
     "SeasonalCooldownDisplayMixin",
     "ChatComponentAccessor",

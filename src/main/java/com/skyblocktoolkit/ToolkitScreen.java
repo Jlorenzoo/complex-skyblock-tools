@@ -1951,7 +1951,9 @@ public final class ToolkitScreen extends Screen {
                 config.useLiveShopPrices=!config.useLiveShopPrices;
                 clearBody();buildBody();
             });
-            int shopTop=settingTop("Open Fish Shop",42,20);
+            toggle("Daily fish price refresh","Updates while idle with the shop hidden.",42,
+                ()->config.dailyFishShopRefresh,()->config.dailyFishShopRefresh=!config.dailyFishShopRefresh);
+            int shopTop=settingTop("Open Fish Shop",74,20);
             if(shopTop>=0){
                 var shop=addAction(()->"Open Fish Shop",shopTop,0,layout.bodyWidth()/2,
                     ()->ShopFishTracker.openList(Minecraft.getInstance()));
@@ -1960,12 +1962,12 @@ public final class ToolkitScreen extends Screen {
                     ? "Open /shop 5 and read all fish prices"
                     : "Join Complex Skyblock to open /shop 5")));
             }
-            shopFishPriceRow("Raw cod /sell",ShopFishPrices.COD,70);
-            shopFishPriceRow("Raw salmon /sell",ShopFishPrices.SALMON,100);
-            shopFishPriceRow("Pufferfish /sell",ShopFishPrices.PUFFERFISH,130);
-            shopFishPriceRow("Tropical fish /sell",ShopFishPrices.TROPICAL_FISH,160);
-            shopFishPriceRow("Cooked cod /sell",ShopFishPrices.COOKED_COD,190);
-            shopFishPriceRow("Cooked salmon /sell",ShopFishPrices.COOKED_SALMON,220);
+            shopFishPriceRow("Raw cod /sell",ShopFishPrices.COD,102);
+            shopFishPriceRow("Raw salmon /sell",ShopFishPrices.SALMON,132);
+            shopFishPriceRow("Pufferfish /sell",ShopFishPrices.PUFFERFISH,162);
+            shopFishPriceRow("Tropical fish /sell",ShopFishPrices.TROPICAL_FISH,192);
+            shopFishPriceRow("Cooked cod /sell",ShopFishPrices.COOKED_COD,222);
+            shopFishPriceRow("Cooked salmon /sell",ShopFishPrices.COOKED_SALMON,252);
         }
         if(topic("Shared",0))sharedPriceControls();
     }

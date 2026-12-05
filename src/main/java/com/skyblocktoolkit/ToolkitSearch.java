@@ -115,6 +115,7 @@ public final class ToolkitSearch {
         new Entry(ToolkitScreen.PRICES_PAGE,"Prices","Fish (/sell)","Cooked salmon /sell","server shop fish cooked salmon payout haul"),
         new Entry(ToolkitScreen.PRICES_PAGE,"Prices","Fish (/sell)","Use current shop prices","dynamic live base server shop fish /sell"),
         new Entry(ToolkitScreen.PRICES_PAGE,"Prices","Fish (/sell)","Open Fish Shop","refresh fish prices /shop 5"),
+        new Entry(ToolkitScreen.PRICES_PAGE,"Prices","Fish (/sell)","Daily fish price refresh","automatic background idle shop 5"),
         new Entry(ToolkitScreen.PRICES_PAGE,"Prices","Shared","Refresh shared prices","sync global prices automatic community shared feed shared prices"),
 
         // Page 4: HUD & Overlays

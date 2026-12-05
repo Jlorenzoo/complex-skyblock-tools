@@ -2422,7 +2422,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         ||!Files.exists(output.resolve("screenshots/price-sync-"+i+".png")))return;
             }
             if(!Files.exists(output.resolve("screenshots/sell-one-tooltip.png")))return;
-            Files.writeString(output.resolve("PASS.txt"),"PASS: one bulk shop shortcut, no-hover list scan, manual overrides, Sell 1 tooltip before rank bonuses, last topic and scroll reopen, shared price controls, light and dark full and compact layouts\n");
+            Files.writeString(output.resolve("PASS.txt"),"PASS: daily hidden shop packets, one bulk shop shortcut, manual overrides, Sell 1 tooltip before rank bonuses, last topic and scroll reopen, shared price controls, light and dark full and compact layouts\n");
             System.exit(0);
         }
         switch(stage%4){
@@ -2446,7 +2446,15 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 check(config.shopFishPrice(PriceSettings.Item.COD)==1600,"Base shop price used in estimates");
                 var cod=priceInput(mc,"Raw cod /sell");cod.setValue("1666");
                 check(config.shopFishPrice(PriceSettings.Item.COD)==1666,"Manual shop estimate can be set");
-                if(sample==0)checkFishShopListings(config);
+                if(sample==0){
+                    checkFishShopListings(config);
+                    checkBackgroundFishShop(mc,config);
+                    press(mc,"Daily fish price refresh");
+                    check(config.dailyFishShopRefresh,"The daily refresh is opt-in");
+                    var ctor=ToolkitConfig.class.getDeclaredConstructor();ctor.setAccessible(true);
+                    check(ctor.newInstance().dailyFishShopRefresh,"The daily refresh preference persists");
+                    press(mc,"Daily fish price refresh");
+                }
                 check(config.shopFishPrice(PriceSettings.Item.COD)==1666,"Bulk reading keeps the manual estimate");
                 cod.setValue("");
                 check(config.shopFishPrice(PriceSettings.Item.COD)==1600,"Clearing the override restores the automatic estimate");
@@ -2493,6 +2501,71 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         check(config.shopQuote(ShopFishPrices.COD).current()==2020
                 &&config.shopQuote(ShopFishPrices.SALMON).current()==4010,
                 "One shop scan saves multiple pre-bonus prices without hovering");
+    }
+
+    private static void checkBackgroundFishShop(Minecraft mc,ToolkitConfig config) throws Exception {
+        var sent=new java.util.ArrayList<net.minecraft.network.protocol.Packet<?>>();
+        var connection=new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.CLIENTBOUND){
+            @Override public void send(net.minecraft.network.protocol.Packet<?> packet){sent.add(packet);}
+        };
+        var registries=net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY);
+        var cookie=new net.minecraft.client.multiplayer.CommonListenerCookie(
+            new net.minecraft.client.multiplayer.LevelLoadTracker(),mc.getGameProfile(),null,registries,
+            net.minecraft.world.flag.FeatureFlags.DEFAULT_FLAGS,null,null,null,
+            java.util.Map.of(),null,java.util.Map.of(),net.minecraft.server.ServerLinks.EMPTY,java.util.Map.of(),false);
+        var listener=new net.minecraft.client.multiplayer.ClientPacketListener(mc,connection,cookie);
+        var trackedConnection=BackgroundFishShop.class.getDeclaredField("connection");
+        trackedConnection.setAccessible(true);
+        var scan=BackgroundFishShop.class.getDeclaredField("scan");
+        scan.setAccessible(true);
+        var view=mc.gui.screen();
+        long now=System.nanoTime()/1_000_000;
+        var unrelated=new net.minecraft.network.protocol.game.ClientboundOpenScreenPacket(
+                18,net.minecraft.world.inventory.MenuType.GENERIC_9x3,Component.literal("Chest"));
+        var open=new net.minecraft.network.protocol.game.ClientboundOpenScreenPacket(
+                19,net.minecraft.world.inventory.MenuType.GENERIC_9x3,Component.literal("Shop ➜ Farming & Food"));
+        check(!new BackgroundFishShop.Scan(now).open(unrelated,now),"A chest can't satisfy a pending shop request");
+        check(!new BackgroundFishShop.Scan(now).open(open,now+6000),"An expired request can't hide a shop");
+        trackedConnection.set(null,listener);
+        scan.set(null,new BackgroundFishShop.Scan(now));
+        try{
+            listener.handleOpenScreen(open);
+            check(mc.gui.screen()==view&&scan.get(null)!=null,"Incoming shop-open packet leaves the screen unchanged");
+            var items=new java.util.ArrayList<>(java.util.Collections.nCopies(63,ItemStack.EMPTY));
+            var fish=java.util.List.of(Items.COD,Items.SALMON,Items.PUFFERFISH,Items.TROPICAL_FISH,Items.COOKED_COD,Items.COOKED_SALMON);
+            for(int i=0;i<fish.size();i++){
+                var stack=new ItemStack(fish.get(i));
+                stack.set(DataComponents.LORE,new ItemLore(java.util.List.of(Component.literal("SELL"),
+                    Component.literal("$2,000/ea").withStyle(ChatFormatting.STRIKETHROUGH)
+                        .append(Component.literal(" ➜ $2,400/ea")))));
+                items.set(i,stack);
+            }
+            items.set(27,items.getFirst().copy());
+            listener.handleContainerContent(new net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket(
+                    19,1,items,ItemStack.EMPTY));
+            var update=new ItemStack(Items.COD);
+            update.set(DataComponents.LORE,new ItemLore(java.util.List.of(
+                    Component.literal("SELL"),Component.literal("$2,421/ea"))));
+            listener.handleContainerSetSlot(new net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket(19,2,0,update));
+            listener.handleContainerSetSlot(new net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket(19,3,28,items.getFirst()));
+            BackgroundFishShop.beforeManualOpen(listener);
+            check(mc.gui.screen()==view&&scan.get(null)==null,"Collecting and closing a hidden shop leaves the screen unchanged");
+            check(sent.size()==1&&sent.getFirst() instanceof net.minecraft.network.protocol.game.ServerboundContainerClosePacket close
+                    &&close.getContainerId()==19,"The only outgoing packet closes the captured shop");
+            listener.handleContainerClose(new net.minecraft.network.protocol.game.ClientboundContainerClosePacket(19));
+            check(mc.gui.screen()==view,"A delayed shop close leaves the screen unchanged");
+            check(config.shopQuote(ShopFishPrices.COD).current()==2421
+                    &&config.shopQuote(ShopFishPrices.SALMON).current()==2000,
+                    "Hidden scan uses shop slots, applies slot updates and records prices before bonuses");
+            long last=config.lastDailyFishShopRefresh;
+            check(last>0&&!BackgroundFishShop.due(last+86_399_999,last)
+                    &&BackgroundFishShop.due(last+86_400_000,last),"A complete scan waits 24 hours before refreshing again");
+            var ctor=ToolkitConfig.class.getDeclaredConstructor();ctor.setAccessible(true);
+            check(ctor.newInstance().lastDailyFishShopRefresh==last,"The daily schedule survives a restart");
+        }finally{
+            trackedConnection.set(null,null);
+            scan.set(null,null);
+        }
     }
 
     private void checkShopFishPrices(Minecraft mc) throws Exception {

@@ -127,6 +127,7 @@ public final class ToolkitMod implements ClientModInitializer {
             BoneLeggingsTracker.connection(mc.getConnection());
             UpdateManager.tick();
             ShopFishTracker.tick(mc);
+            BackgroundFishShop.tick(mc);
             if(sharedPricesEnabled)
                 PricingSync.tick(config,mc.gui.screen() instanceof ToolkitScreen menu&&menu.editingSetting());
             if(ToolkitConfig.get().liveFishPrices&&(mc.player!=null||mc.gui.screen() instanceof ToolkitScreen)){
