@@ -93,7 +93,7 @@ public final class ToolkitScreen extends Screen {
         PRICES_PAGE,List.of(
             new SubTab("Farming & GC","Farming & GC","General","GC exchange rate, Realm crops, shards & Vote Keys"),
             new SubTab("Fish (/pw)","Fish (/pw)","/pw","Fish estimate source, Fish Market sync & /pw rates"),
-            new SubTab("Fish (/sell)","Fish (/sell)","/sell","Base prices, current prices & shop shortcuts"),
+            new SubTab("Fish (/sell)","Fish (/sell)","/sell","Base prices, current prices & fish shop"),
             new SubTab("Shared","Shared","Sync","Automatic updates for everyone using the mod")),
         4,List.of(
             new SubTab("All HUDs","All HUDs","All","Toggle displays, edit positions & reset layout"),
@@ -1951,12 +1951,21 @@ public final class ToolkitScreen extends Screen {
                 config.useLiveShopPrices=!config.useLiveShopPrices;
                 clearBody();buildBody();
             });
-            shopFishPriceRow("Raw cod /sell",ShopFishPrices.COD,42);
-            shopFishPriceRow("Raw salmon /sell",ShopFishPrices.SALMON,72);
-            shopFishPriceRow("Pufferfish /sell",ShopFishPrices.PUFFERFISH,102);
-            shopFishPriceRow("Tropical fish /sell",ShopFishPrices.TROPICAL_FISH,132);
-            shopFishPriceRow("Cooked cod /sell",ShopFishPrices.COOKED_COD,162);
-            shopFishPriceRow("Cooked salmon /sell",ShopFishPrices.COOKED_SALMON,192);
+            int shopTop=settingTop("Open Fish Shop",42,20);
+            if(shopTop>=0){
+                var shop=addAction(()->"Open Fish Shop",shopTop,0,layout.bodyWidth()/2,
+                    ()->ShopFishTracker.openList(Minecraft.getInstance()));
+                shop.active=ShopFishTracker.available(Minecraft.getInstance());
+                shop.setTooltip(Tooltip.create(Component.literal(shop.active
+                    ? "Open /shop 5 and read all fish prices"
+                    : "Join Complex Skyblock to open /shop 5")));
+            }
+            shopFishPriceRow("Raw cod /sell",ShopFishPrices.COD,70);
+            shopFishPriceRow("Raw salmon /sell",ShopFishPrices.SALMON,100);
+            shopFishPriceRow("Pufferfish /sell",ShopFishPrices.PUFFERFISH,130);
+            shopFishPriceRow("Tropical fish /sell",ShopFishPrices.TROPICAL_FISH,160);
+            shopFishPriceRow("Cooked cod /sell",ShopFishPrices.COOKED_COD,190);
+            shopFishPriceRow("Cooked salmon /sell",ShopFishPrices.COOKED_SALMON,220);
         }
         if(topic("Shared",0))sharedPriceControls();
     }
@@ -1965,11 +1974,9 @@ public final class ToolkitScreen extends Screen {
         top=settingTop(name,top,30);
         if(top<0)return;
         var config=ToolkitConfig.get();
-        var field=priceField(name,top,()->CompactMoney.plain(config.shopFishPrice(fish.item)),amount->config.setShopFishPrice(fish.item,amount),false);
-        field.setTooltip(Tooltip.create(Component.literal("IGM per fish. Edits are shared. Reading a fresh price with Open Shop clears the override.")));
-        var shop=addAction(()->"Open Shop",top,layout.bodyWidth()-145,63,()->ShopFishTracker.open(Minecraft.getInstance(),fish));
-        shop.active=ShopFishTracker.available(Minecraft.getInstance());
-        shop.setTooltip(Tooltip.create(Component.literal(shop.active?"/"+fish.command():"Join Complex Skyblock to open /"+fish.command())));
+        var field=priceField(name,top,()->CompactMoney.plain(config.shopFishPrice(fish.item)),
+            amount->config.setShopFishPrice(fish.item,amount),false,()->config.clearShopFishPrice(fish));
+        field.setTooltip(Tooltip.create(Component.literal("IGM per fish. Edits are shared. Clear the field to use the automatic price.")));
         labels.add(new Label(()->shopFishStatus(config,fish),top+21,ToolkitTheme.palette().muted(),.85f,6));
         contentHeight=Math.max(contentHeight,top+30);
     }
@@ -2067,13 +2074,17 @@ public final class ToolkitScreen extends Screen {
     }
 
     private EditBox priceField(String name,int top,Supplier<String> read,DoubleConsumer write,boolean gcRate){
+        return priceField(name,top,read,write,gcRate,null);
+    }
+
+    private EditBox priceField(String name,int top,Supplier<String> read,DoubleConsumer write,boolean gcRate,Runnable clear){
         labels.add(new Label(()->name,top+5,ToolkitTheme.palette().text(),1,6));
         int maxLength=32;
         EditBox field=addRenderableWidget(new EditBox(font,layout.bodyX()+layout.bodyWidth()-71,layout.bodyY(),65,14,Component.literal(name)){
             @Override public void setFocused(boolean focused){
                 boolean lostFocus=isFocused()&&!focused;
                 super.setFocused(focused);
-                if(lostFocus&&Double.isFinite(FishingEarnings.price(getValue()))){
+                if(lostFocus&&(Double.isFinite(FishingEarnings.price(getValue()))||clear!=null&&getValue().isBlank())){
                     String compact=read.get();
                     if(compact.length()<=maxLength&&!compact.equals(getValue()))setValue(compact);
                 }
@@ -2088,6 +2099,11 @@ public final class ToolkitScreen extends Screen {
                 ? "IGM for 1 GC · edits are shared · enter an amount such as 80M"
                 : name+" · edits are shared · accepts K, M and B")));
         field.setResponder(input->{
+            if(clear!=null&&input.isBlank()){
+                clear.run();
+                field.setTextColor(ToolkitTheme.palette().text());
+                return;
+            }
             // Switching units refreshes the field from the stored amount without rounding it again.
             boolean unchanged=input.equals(read.get());
             double value=FishingEarnings.price(input);

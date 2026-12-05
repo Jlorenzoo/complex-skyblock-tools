@@ -24,8 +24,6 @@ enum ShopFishPrices {
         return null;
     }
 
-    String command() { return "shop " + commandName; }
-
     private static final String AMOUNT = "([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]+)?)([kmb]?)";
     private static final String PRICE = "\\s*[:=]?\\s*\\$\\s*" + AMOUNT + "(?![\\d,.%])";
     private static final String SELL = "(?:sell(?:ing)? (?:price|value)|price to sell|sell(?: for)?)";

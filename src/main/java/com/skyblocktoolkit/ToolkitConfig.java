@@ -227,13 +227,11 @@ public final class ToolkitConfig {
         if(quote==null)shopFishQuotes.remove(fish);
         else shopFishQuotes.put(fish,quote);
     }
-    boolean observeShopFish(ShopFishPrices fish,ShopFishPrices.Quote quote,boolean refreshRequested){
-        boolean cleared=refreshRequested&&shopFishPrices.remove(fish.item)!=null;
+    boolean observeShopFish(ShopFishPrices fish,ShopFishPrices.Quote quote){
         var old=shopFishQuotes.get(fish);
         double base=quote.base()>0||old==null?quote.base():old.base();
         double current=quote.current()>0||old==null?quote.current():old.current();
-        if(old!=null&&old.base()==base&&old.current()==current
-                &&(!refreshRequested||quote.observedAt()-old.observedAt()<60_000))return cleared;
+        if(old!=null&&old.base()==base&&old.current()==current)return false;
         applyShopQuote(fish,new ShopFishPrices.Quote(base,current,
                 quote.current()>0||old==null?quote.observedAt():old.observedAt()));
         return true;

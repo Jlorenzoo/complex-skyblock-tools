@@ -2422,7 +2422,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         ||!Files.exists(output.resolve("screenshots/price-sync-"+i+".png")))return;
             }
             if(!Files.exists(output.resolve("screenshots/sell-one-tooltip.png")))return;
-            Files.writeString(output.resolve("PASS.txt"),"PASS: six safe shop shortcuts, Sell 1 tooltip before rank bonuses, last topic and scroll reopen, shared price controls, light and dark full and compact layouts\n");
+            Files.writeString(output.resolve("PASS.txt"),"PASS: one bulk shop shortcut, no-hover list scan, manual overrides, Sell 1 tooltip before rank bonuses, last topic and scroll reopen, shared price controls, light and dark full and compact layouts\n");
             System.exit(0);
         }
         switch(stage%4){
@@ -2433,20 +2433,26 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 mc.setScreenAndShow(new ToolkitScreen(null,14));
                 pressTopic(mc,"Fish (/sell)");
                 var shops=mc.gui.screen().children().stream()
-                    .filter(child->child instanceof Button b&&b.getMessage().getString().equals("Open Shop")).toList();
-                check(shops.size()==6&&shops.stream().noneMatch(child->((Button)child).active),
-                        "Each fish has one shop shortcut and commands are disabled offline");
+                    .filter(child->child instanceof Button b&&b.getMessage().getString().contains("Open")
+                        &&b.getMessage().getString().contains("Shop")).map(child->(Button)child).toList();
+                check(shops.size()==1&&shops.getFirst().getMessage().getString().equals("Open Fish Shop")
+                        &&!shops.getFirst().active&&ShopFishTracker.LIST_COMMAND.equals("shop 5"),
+                        "One bulk shop shortcut opens the fish list and is disabled offline");
                 config.clearShopFishPrice(ShopFishPrices.COD);
-                config.observeShopFish(ShopFishPrices.COD,new ShopFishPrices.Quote(1600,2000,System.currentTimeMillis()),true);
+                config.observeShopFish(ShopFishPrices.COD,new ShopFishPrices.Quote(1600,2000,System.currentTimeMillis()));
                 config.useLiveShopPrices=true;
                 check(config.shopFishPrice(PriceSettings.Item.COD)==2000,"Current shop price used in estimates");
                 config.useLiveShopPrices=false;
                 check(config.shopFishPrice(PriceSettings.Item.COD)==1600,"Base shop price used in estimates");
                 var cod=priceInput(mc,"Raw cod /sell");cod.setValue("1666");
                 check(config.shopFishPrice(PriceSettings.Item.COD)==1666,"Manual shop estimate can be set");
-                config.observeShopFish(ShopFishPrices.COD,new ShopFishPrices.Quote(1600,2020,System.currentTimeMillis()),true);
-                check(config.shopFishPrice(PriceSettings.Item.COD)==1600,"Reading the requested fish restores its automatic estimate");
-                cod.setValue("1600");
+                if(sample==0)checkFishShopListings(config);
+                check(config.shopFishPrice(PriceSettings.Item.COD)==1666,"Bulk reading keeps the manual estimate");
+                cod.setValue("");
+                check(config.shopFishPrice(PriceSettings.Item.COD)==1600,"Clearing the override restores the automatic estimate");
+                cod.setFocused(true);
+                cod.setFocused(false);
+                check(cod.getValue().equals("1600"),"Leaving the cleared field shows the automatic estimate");
             }
             case 1 -> {
                 capture(mc,"server-shop-"+sample);assertControls(mc);
@@ -2465,6 +2471,28 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             }
         }
         stage++;
+    }
+
+    private static void checkFishShopListings(ToolkitConfig config) {
+        var inventory=new Inventory(null,null){
+            @Override public Component getDisplayName(){return Component.translatable("container.inventory");}
+        };
+        var chest=ChestMenu.threeRows(1,inventory);
+        var list=new ContainerScreen(chest,inventory,Component.literal("Shop ➜ Farming & Food"));
+        var cod=new ItemStack(Items.COD);
+        cod.set(DataComponents.LORE,new ItemLore(java.util.List.of(Component.literal("SELL"),
+                Component.literal("$2,020/ea").withStyle(ChatFormatting.STRIKETHROUGH)
+                    .append(Component.literal(" ➜ $2,424/ea")),
+                Component.literal("+5% Pharaoh Discount"),Component.literal("+15% Island Mission Streak"))));
+        chest.getSlot(0).set(cod);
+        var salmon=new ItemStack(Items.SALMON);
+        salmon.set(DataComponents.LORE,new ItemLore(java.util.List.of(
+                Component.literal("SELL"),Component.literal("$4,010/ea"))));
+        chest.getSlot(1).set(salmon);
+        ShopFishTracker.readListings(list,inventory,System.currentTimeMillis());
+        check(config.shopQuote(ShopFishPrices.COD).current()==2020
+                &&config.shopQuote(ShopFishPrices.SALMON).current()==4010,
+                "One shop scan saves multiple pre-bonus prices without hovering");
     }
 
     private void checkShopFishPrices(Minecraft mc) throws Exception {

@@ -14,12 +14,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 public final class ShopFishTracker {
-    private static final long OPEN_TIMEOUT_MS = 5_000;
+    static final String LIST_COMMAND = "shop 5";
     private static Object connection;
-    private static ShopFishPrices requested;
-    private static long deadline;
-    private static AbstractContainerScreen<?> requestedScreen;
-    private static boolean requestSaved;
     private static long nextScan;
     private record SavedSale(AbstractContainerScreen<?> screen, Slot slot, ItemStack stack,
                              ShopFishPrices fish, ShopFishPrices.SellOne sale) {}
@@ -30,61 +26,40 @@ public final class ShopFishTracker {
                 && new StartupJoin(mc.getCurrentServer().ip).isComplexServer();
     }
 
-    static boolean open(Minecraft mc, ShopFishPrices fish) {
-        if (!available(mc)) return false;
-        connection = mc.getConnection();
-        requested = fish;
-        requestedScreen = null;
-        requestSaved = false;
-        deadline = System.currentTimeMillis() + OPEN_TIMEOUT_MS;
+    static void openList(Minecraft mc) {
+        if (!available(mc)) return;
         nextScan = 0;
         mc.setScreenAndShow(null);
-        mc.getConnection().sendCommand(fish.command());
-        return true;
+        mc.getConnection().sendCommand(LIST_COMMAND);
     }
 
     static void tick(Minecraft mc) {
         if (mc.getConnection() != connection) {
             connection = mc.getConnection();
-            requested = null;
-            requestedScreen = null;
             savedSale = null;
+            nextScan = 0;
         }
         long now = System.currentTimeMillis();
         if (!available(mc) || now < nextScan) return;
         nextScan = now + 250;
         var screen = mc.gui.screen();
         if (savedSale != null && savedSale.screen() != screen) savedSale = null;
-        if (requestedScreen != null && requestedScreen != screen) {
-            requested = null;
-            requestedScreen = null;
-        }
-        if (requestedScreen == null && now > deadline) requested = null;
         if (!(screen instanceof AbstractContainerScreen<?> container)) return;
-        String title = screen.getTitle().getString();
-        if (readSellOne(container, mc.player.getInventory(), now)) return;
-        boolean shop = isServerShop(title);
-        // Item commands may open a quantity menu whose title only names the transaction.
-        // Bind a requested menu only after its own slots provide the requested fish and price.
-        boolean matchingRequest = requested != null && (requestedScreen == null || requestedScreen == container);
-        if (!shop && !matchingRequest) return;
+        var inventory = mc.player.getInventory();
+        if (!readSellOne(container, inventory, now)) readListings(container, inventory, now);
+    }
+
+    static void readListings(AbstractContainerScreen<?> screen, Inventory inventory, long now) {
+        if (!isServerShop(screen.getTitle().getString())) return;
         var config = ToolkitConfig.get();
         boolean changed = false;
-        for (var slot : container.getMenu().slots) {
-            if (slot.container == mc.player.getInventory()) continue;
+        for (var slot : screen.getMenu().slots) {
+            if (slot.container == inventory) continue;
             var stack = slot.getItem();
             var fish = fish(stack);
-            if (fish == null || (!shop && fish != requested) || stack.getCount() != 1) continue;
+            if (fish == null || stack.getCount() != 1) continue;
             var quote = fish.quote(lore(stack), now);
-            if (quote == null) continue;
-            boolean refreshRequested = matchingRequest && fish == requested && !requestSaved;
-            boolean updated = config.observeShopFish(fish, quote, refreshRequested);
-            changed |= updated;
-            if (refreshRequested) {
-                requestedScreen = container;
-                requestSaved = true;
-                mc.player.sendOverlayMessage(Component.literal("Read " + fish.commandName + " shop price"));
-            }
+            if (quote != null) changed |= config.observeShopFish(fish, quote);
         }
         if (changed) config.save();
     }
@@ -99,12 +74,7 @@ public final class ShopFishTracker {
             var sale = ShopFishPrices.readSellOne(lore(stack));
             if (sale == null) continue;
             var config = ToolkitConfig.get();
-            boolean refreshRequested = requested == fish && !requestSaved;
-            if (config.observeShopFish(fish, sale.quote(now), refreshRequested)) config.save();
-            if (refreshRequested) {
-                requestedScreen = screen;
-                requestSaved = true;
-            }
+            if (config.observeShopFish(fish, sale.quote(now))) config.save();
             savedSale = new SavedSale(screen, slot, stack, fish, sale);
             return true;
         }

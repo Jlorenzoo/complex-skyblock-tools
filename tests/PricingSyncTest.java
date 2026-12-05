@@ -80,8 +80,6 @@ public final class PricingSyncTest {
                 "A personal rank bonus isn't used to infer base shop price");
         check(ShopFishPrices.SALMON.quote(List.of("Sell Price: $4,800", "Sell Price: $4,000"), now) == null,
                 "Conflicting price lines aren't stored");
-        check(ShopFishPrices.COOKED_SALMON.command().equals("shop cooked salmon")
-                && ShopFishPrices.TROPICAL_FISH.command().equals("shop tropical fish"), "Exact fish commands are preserved");
     }
 
     private static void check(boolean passed, String message) {
