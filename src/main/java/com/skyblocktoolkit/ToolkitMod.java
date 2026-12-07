@@ -255,13 +255,6 @@ public final class ToolkitMod implements ClientModInitializer {
             }
         });
         ScreenEvents.AFTER_INIT.register((mc,screen,width,height)->{
-            if(!(screen instanceof ToolkitScreen)){
-                ScreenEvents.afterRender(screen).register((s,graphics,mx,my,tick)->{
-                    if(!BlackoutManager.isActive()&&VisualAlertOverlay.isActive()){
-                        VisualAlertOverlay.render(graphics,s.width,s.height);
-                    }
-                });
-            }
             if(screen instanceof AbstractContainerScreen<?> container){
                 ((ChestHaul.ContainerAccess) container).toolkit$registerHaul(mc);
                 ItemTooltipSelection.register(mc,container);
