@@ -1820,6 +1820,7 @@ public final class ToolkitScreen extends Screen {
                 int half=(layout.bodyWidth()-gap)/2;
                 int rightW=layout.bodyWidth()-gap-half;
                 RuneCooldownHud.Style[] customStyles={
+                    RuneCooldownHud.Style.PANEL,RuneCooldownHud.Style.INLINE,
                     RuneCooldownHud.Style.COMPACT,RuneCooldownHud.Style.DETAILED,
                     RuneCooldownHud.Style.BADGES,RuneCooldownHud.Style.MINIMAL
                 };
@@ -1833,7 +1834,7 @@ public final class ToolkitScreen extends Screen {
                     controls.add(new Control(previewBtn,rel,64));
                     contentHeight=Math.max(contentHeight,rel+52);
                 }
-                int serverTop=nextTop+112;
+                int serverTop=nextTop+168;
                 var serverBtn=addRenderableWidget(new RuneStylePreviewButton(RuneCooldownHud.Style.SERVER,layout.bodyX(),layout.bodyY(),layout.bodyWidth(),50,true));
                 int serverRel=serverTop-topicOffset;
                 controls.add(new Control(serverBtn,serverRel,50));
@@ -2625,7 +2626,9 @@ public final class ToolkitScreen extends Screen {
         renderLayoutPill(g,confirmingReset?"Confirm":"Reset",resetX,pillY,hitBox(mx,my,resetX,pillY,LAYOUT_PILL_W,LAYOUT_PILL_H),confirmingReset);
         renderLayoutPill(g,"Done",doneX,pillY,hitBox(mx,my,doneX,pillY,LAYOUT_PILL_W,LAYOUT_PILL_H),!confirmingReset);
         String status=dragging!=0?"Moving: "+hudPartName(dragging)+" · Hold Shift to snap"
-            :activeId==RUNE_HUD_ID?cfg.runeCooldownHudSize+"% · Drag to move · Scroll to resize"
+            :activeId==RUNE_HUD_ID?(cfg.runeCooldownHudStyle.matchesEarningsSize()
+                ?"Matches earnings size ("+cfg.earningsHudSize+"%) · Drag to move"
+                :cfg.runeCooldownHudSize+"% · Drag to move · Scroll to resize")
             :activeId==2?"Earnings ("+cfg.earningsHudSize+"%) · Drag · Scroll to resize · Eye / ^v"
             :hoveredId!=0?hudPartName(hoveredId)+" · "+(isHudPartVisible(hoveredId)?"Visible":"Hidden")+" · Drag, arrows to nudge, click eye"
             :selectedHudId!=0?hudPartName(selectedHudId)+" · Arrows to nudge (Shift 5px) · Esc to return"

@@ -145,7 +145,7 @@ public final class ToolkitSearch {
         new Entry(4,"HUD & Overlays","Bone Leggings","Subtle background","bone pants leggings background glass translucent dark hud overlay"),
         new Entry(4,"HUD & Overlays","Cooldowns","Show rune cooldowns","seasonal ability timer rune hud display toggle visibility hide disable enable"),
         new Entry(4,"HUD & Overlays","Cooldowns","Show tool icons","seasonal rune cooldown hud item tool icon boots hoe toggle display"),
-        new Entry(4,"HUD & Overlays","Cooldowns","Rune cooldown display","seasonal cooldowns rune hud appearance style server custom compact bars detailed cards icon badges minimal text preview"),
+        new Entry(4,"HUD & Overlays","Cooldowns","Rune cooldown display","seasonal cooldowns rune hud appearance style server custom compact bars detailed cards unified block modal inline bar earnings icon badges minimal text preview"),
         new Entry(4,"HUD & Overlays","Cooldowns","Rune cooldown size","seasonal cooldowns rune hud appearance scale smaller larger resize"),
         new Entry(4,"HUD & Overlays","Cooldowns","Move rune cooldowns","seasonal cooldowns rune hud position drag placement reposition"),
         new Entry(4,"HUD & Overlays","Cooldowns","Soulmate","seasonal cooldowns ability timer rune cooldown ready alert audio sound chime"),

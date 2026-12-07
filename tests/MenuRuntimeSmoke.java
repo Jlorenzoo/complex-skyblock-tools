@@ -1215,6 +1215,12 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             }
             case 1 -> {
                 capture(mc, "rune-hud-settings-" + sample);
+                pressTopic(mc, "Unified block");
+                check(cfg.runeCooldownHudStyle == RuneCooldownHud.Style.PANEL,
+                    "Clicking Unified block selects the single-card panel style");
+                pressTopic(mc, "Inline bar");
+                check(cfg.runeCooldownHudStyle == RuneCooldownHud.Style.INLINE,
+                    "Clicking Inline bar selects the earnings-matching inline pill");
                 pressTopic(mc, "Detailed cards");
                 check(cfg.runeCooldownHudStyle == RuneCooldownHud.Style.DETAILED,
                     "Clicking a style preview card selects Detailed cards");
@@ -1222,15 +1228,16 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 check(!cfg.runeCooldownShowIcons, "Show tool icons toggle turns off");
                 pressTopic(mc, "Show tool icons");
                 check(cfg.runeCooldownShowIcons, "Show tool icons toggle turns back on");
-                pressTopic(mc, "Server cards");
+                selectDropdown(mc, "Rune cooldown display", RuneCooldownHud.Style.SERVER.ordinal());
                 check(cfg.runeCooldownHudStyle == RuneCooldownHud.Style.SERVER,
-                    "Clicking the Server cards preview restores server cards");
+                    "Selecting Server cards restores server cards");
                 search(mc, "rune cooldown size");
                 selectDropdown(mc, "Rune cooldown size", 0);
                 check(cfg.runeCooldownHudSize == 60 && cfg.runeCooldownHudStyle == RuneCooldownHud.Style.COMPACT,
                     "Selecting a size enables and resizes custom rune cards through search");
                 search(mc, "");
                 pressTopic(mc, "Detailed cards");
+                search(mc, "move rune cooldowns");
                 pressTopic(mc, "Move rune cooldowns");
                 var screen = mc.gui.screen();
                 int x = RuneCooldownHud.x(screen.width) + 10;

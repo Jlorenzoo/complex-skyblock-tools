@@ -2,6 +2,7 @@ package com.skyblocktoolkit;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.moneybooster.BoosterHudOverlay;
 import com.skyblocktoolkit.SeasonalCooldowns.HudCard;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -35,6 +36,8 @@ public final class RuneCooldownHud {
         SERVER("Server cards", "Original Complex pack"),
         COMPACT("Compact bars", "Slim rows with bar"),
         DETAILED("Detailed cards", "Two-line icon cards"),
+        PANEL("Unified block", "All runes in one card"),
+        INLINE("Inline bar", "Matches earnings pill"),
         BADGES("Icon badges", "Horizontal icon tiles"),
         MINIMAL("Minimal text", "Clean borderless list");
 
@@ -47,12 +50,15 @@ public final class RuneCooldownHud {
         }
 
         boolean isCustom() { return this != SERVER; }
+        boolean matchesEarningsSize() { return this == PANEL || this == INLINE; }
 
         static Style fromConfig(String value) {
             if (value == null) return SERVER;
             return switch (value) {
                 case "CUSTOM", "HIDDEN", "COMPACT" -> COMPACT;
                 case "DETAILED" -> DETAILED;
+                case "PANEL" -> PANEL;
+                case "INLINE" -> INLINE;
                 case "BADGES" -> BADGES;
                 case "MINIMAL" -> MINIMAL;
                 default -> SERVER;
@@ -65,6 +71,8 @@ public final class RuneCooldownHud {
 
     private static final int COMPACT_W = 136, COMPACT_ICON_W = 150, COMPACT_H = 20, COMPACT_GAP = 3;
     private static final int DETAILED_W = 134, DETAILED_ICON_W = 158, DETAILED_H = 30, DETAILED_GAP = 3;
+    private static final int PANEL_W = 136, PANEL_ICON_W = 148, PANEL_ROW_H = 14, PANEL_PAD_Y = 3;
+    private static final int INLINE_H = 13;
     private static final int BADGE_W = 38, BADGE_H = 35, BADGE_GAP = 4;
     private static final int MINIMAL_W = 122, MINIMAL_ICON_W = 134, MINIMAL_H = 14, MINIMAL_GAP = 2;
     private static final int SERVER_PREVIEW_W = 158, SERVER_PREVIEW_H = 30, SERVER_PREVIEW_GAP = 3;
@@ -379,13 +387,34 @@ public final class RuneCooldownHud {
         config.runeCooldownHudY = DEFAULT_Y;
     }
 
-    private static float scale() { return ToolkitConfig.get().runeCooldownHudSize / 100f; }
+    private static float scale(Style style) {
+        var cfg = ToolkitConfig.get();
+        return (style.matchesEarningsSize() ? cfg.earningsHudSize : cfg.runeCooldownHudSize) / 100f;
+    }
 
-    private static int baseWidth(Style style, int count, boolean showIcons) {
+    private static int inlineWidth(Minecraft mc, List<StyledCard> cards, boolean showIcons) {
+        int cur = 5;
+        for (int i = 0; i < cards.size(); i++) {
+            var entry = cards.get(i);
+            if (i > 0) cur += 9;
+            boolean hasIcon = showIcons && !entry.icon.isEmpty();
+            if (hasIcon) {
+                cur += 12;
+            } else {
+                cur += mc.font.width(initials(entry.card.title())) + 3;
+            }
+            cur += mc.font.width(entry.card.status());
+        }
+        return Math.max(44, cur + 5);
+    }
+
+    private static int baseWidth(Minecraft mc, Style style, List<StyledCard> cards, boolean showIcons) {
         return switch (style) {
             case COMPACT -> showIcons ? COMPACT_ICON_W : COMPACT_W;
             case DETAILED -> showIcons ? DETAILED_ICON_W : DETAILED_W;
-            case BADGES -> Math.max(1, count) * (BADGE_W + BADGE_GAP) - BADGE_GAP;
+            case PANEL -> showIcons ? PANEL_ICON_W : PANEL_W;
+            case INLINE -> inlineWidth(mc, cards, showIcons);
+            case BADGES -> Math.max(1, cards.size()) * (BADGE_W + BADGE_GAP) - BADGE_GAP;
             case MINIMAL -> showIcons ? MINIMAL_ICON_W : MINIMAL_W;
             case SERVER -> SERVER_PREVIEW_W;
         };
@@ -396,6 +425,8 @@ public final class RuneCooldownHud {
         return switch (style) {
             case COMPACT -> rows * (COMPACT_H + COMPACT_GAP) - COMPACT_GAP;
             case DETAILED -> rows * (DETAILED_H + DETAILED_GAP) - DETAILED_GAP;
+            case PANEL -> rows * PANEL_ROW_H + PANEL_PAD_Y * 2;
+            case INLINE -> INLINE_H;
             case BADGES -> BADGE_H;
             case MINIMAL -> rows * (MINIMAL_H + MINIMAL_GAP) - MINIMAL_GAP;
             case SERVER -> rows * (SERVER_PREVIEW_H + SERVER_PREVIEW_GAP) - SERVER_PREVIEW_GAP;
@@ -404,15 +435,16 @@ public final class RuneCooldownHud {
 
     static int width() {
         var cfg = ToolkitConfig.get();
-        return (int)Math.ceil(baseWidth(activeCustomStyle(cfg), previewCards().size(), cfg.runeCooldownShowIcons) * scale());
+        Style style = activeCustomStyle(cfg);
+        return (int)Math.ceil(baseWidth(Minecraft.getInstance(), style, previewCards(), cfg.runeCooldownShowIcons) * scale(style));
     }
 
-    private static int width(Style style, int count, boolean showIcons) {
-        return (int)Math.ceil(baseWidth(style, count, showIcons) * scale());
+    private static int width(Minecraft mc, Style style, List<StyledCard> cards, boolean showIcons) {
+        return (int)Math.ceil(baseWidth(mc, style, cards, showIcons) * scale(style));
     }
 
     private static int height(Style style, int count) {
-        return (int)Math.ceil(baseHeight(style, count) * scale());
+        return (int)Math.ceil(baseHeight(style, count) * scale(style));
     }
 
     static int previewHeight() {
@@ -423,8 +455,8 @@ public final class RuneCooldownHud {
         return Math.clamp(ToolkitConfig.get().runeCooldownHudX, 2, Math.max(2, viewportWidth - width() - 2));
     }
 
-    private static int x(int viewportWidth, Style style, int count, boolean showIcons) {
-        return Math.clamp(ToolkitConfig.get().runeCooldownHudX, 2, Math.max(2, viewportWidth - width(style, count, showIcons) - 2));
+    private static int x(int viewportWidth, Minecraft mc, Style style, List<StyledCard> cards, boolean showIcons) {
+        return Math.clamp(ToolkitConfig.get().runeCooldownHudX, 2, Math.max(2, viewportWidth - width(mc, style, cards, showIcons) - 2));
     }
 
     private static int y(int viewportHeight, Style style, int count) {
@@ -445,9 +477,9 @@ public final class RuneCooldownHud {
             .toList();
         Style style = config.runeCooldownHudStyle;
         boolean showIcons = config.runeCooldownShowIcons;
-        int drawX = x(graphics.guiWidth(), style, cards.size(), showIcons);
+        int drawX = x(graphics.guiWidth(), mc, style, cards, showIcons);
         int drawY = y(graphics.guiHeight(), style, cards.size());
-        renderCardsAt(graphics, mc, cards, style, showIcons, drawX, drawY, scale(), graphics.guiHeight() - 4);
+        renderCardsAt(graphics, mc, cards, style, showIcons, drawX, drawY, scale(style), graphics.guiHeight() - 4);
     }
 
     static void preview(GuiGraphicsExtractor graphics, Minecraft mc) {
@@ -456,14 +488,14 @@ public final class RuneCooldownHud {
         boolean showIcons = config.runeCooldownShowIcons;
         var cards = previewCards();
         renderCardsAt(graphics, mc, cards, style, showIcons,
-            x(graphics.guiWidth()), previewY(graphics.guiHeight()), scale(), graphics.guiHeight() - 4);
+            x(graphics.guiWidth()), previewY(graphics.guiHeight()), scale(style), graphics.guiHeight() - 4);
     }
 
     /** Renders a scaled live miniature of any style inside a Settings preview tile. */
     static void renderStylePreview(GuiGraphicsExtractor graphics, Minecraft mc, Style style,
                                    int boxX, int boxY, int boxW, int boxH, boolean showIcons) {
         var cards = previewCards();
-        int bw = baseWidth(style, cards.size(), showIcons);
+        int bw = baseWidth(mc, style, cards, showIcons);
         int bh = baseHeight(style, cards.size());
         float fitScale = Math.min(1.0f, Math.min((boxW - 8) / (float)bw, (boxH - 6) / (float)bh));
         fitScale = Math.max(0.45f, fitScale);
@@ -481,6 +513,8 @@ public final class RuneCooldownHud {
         switch (style) {
             case COMPACT -> renderCompact(graphics, mc, cards, showIcons, maxViewportHeight, renderScale);
             case DETAILED -> renderDetailed(graphics, mc, cards, showIcons, maxViewportHeight, renderScale);
+            case PANEL -> renderPanel(graphics, mc, cards, showIcons, maxViewportHeight, renderScale);
+            case INLINE -> renderInline(graphics, mc, cards, showIcons);
             case BADGES -> renderBadges(graphics, mc, cards, showIcons);
             case MINIMAL -> renderMinimal(graphics, mc, cards, showIcons, maxViewportHeight, renderScale);
             case SERVER -> renderServerPreview(graphics, mc, cards);
@@ -548,6 +582,64 @@ public final class RuneCooldownHud {
             ToolkitTheme.text(graphics, mc.font, clip(mc, sub, (int)(textW / 0.85f)), textX, top + 15,
                 card.ready() ? palette.moneyText() : palette.muted(), 0.85f);
             drawProgressBar(graphics, textX, top + DETAILED_H - 5, w - textX - 6, 2, progress(card), palette.recessed(), accent);
+        }
+    }
+
+    private static void renderPanel(GuiGraphicsExtractor graphics, Minecraft mc, List<StyledCard> cards,
+                                    boolean showIcons, int maxViewportHeight, float renderScale) {
+        var palette = ToolkitTheme.palette();
+        int w = showIcons ? PANEL_ICON_W : PANEL_W;
+        int availRows = maxViewportHeight == Integer.MAX_VALUE
+            ? cards.size()
+            : Math.min(cards.size(), Math.max(1, (int)((maxViewportHeight / renderScale) - PANEL_PAD_Y * 2) / PANEL_ROW_H));
+        int h = availRows * PANEL_ROW_H + PANEL_PAD_Y * 2;
+        BoosterHudOverlay.drawGlassCard(graphics, 0, 0, w, h, BoosterHudOverlay.HUD_GLASS_BG, BoosterHudOverlay.HUD_GLASS_BORDER);
+        int textColor = ToolkitAppearance.hud().readoutColorOr(0xFFFFFFFF);
+        for (int i = 0; i < availRows; i++) {
+            var entry = cards.get(i);
+            var card = entry.card;
+            int rowTop = PANEL_PAD_Y + i * PANEL_ROW_H;
+            if (i > 0) graphics.fill(5, rowTop - 1, w - 5, rowTop, 0x1AFFFFFF);
+            int accent = resolveAccent(entry, palette);
+            boolean hasIcon = showIcons && !entry.icon.isEmpty();
+            int textX = hasIcon ? 18 : 10;
+            int statusW = mc.font.width(card.status());
+            int titleW = w - textX - statusW - 10;
+            if (hasIcon) {
+                drawScaledItem(graphics, entry.icon, 5, rowTop + 2, 10);
+            } else {
+                graphics.fill(5, rowTop + 3, 7, rowTop + 11, accent);
+            }
+            graphics.text(mc.font, clip(mc, card.title(), titleW), textX, rowTop + 3, textColor, true);
+            graphics.text(mc.font, card.status(), w - statusW - 6, rowTop + 3,
+                card.ready() ? ToolkitTheme.MONEY_TIMER : 0xFFB8C0CC, true);
+        }
+    }
+
+    private static void renderInline(GuiGraphicsExtractor graphics, Minecraft mc, List<StyledCard> cards, boolean showIcons) {
+        int w = inlineWidth(mc, cards, showIcons);
+        BoosterHudOverlay.drawGlassPill(graphics, 0, 0, w, INLINE_H, BoosterHudOverlay.HUD_GLASS_BG, BoosterHudOverlay.HUD_GLASS_BORDER);
+        int textColor = ToolkitAppearance.hud().readoutColorOr(0xFFFFFFFF);
+        int curX = 5;
+        for (int i = 0; i < cards.size(); i++) {
+            var entry = cards.get(i);
+            var card = entry.card;
+            if (i > 0) {
+                graphics.fill(curX + 4, 3, curX + 5, INLINE_H - 3, 0x44FFFFFF);
+                curX += 9;
+            }
+            boolean hasIcon = showIcons && !entry.icon.isEmpty();
+            if (hasIcon) {
+                drawScaledItem(graphics, entry.icon, curX, 1, 10);
+                curX += 12;
+            } else {
+                String tag = initials(card.title());
+                graphics.text(mc.font, tag, curX, 3, 0xFFB8C0CC, true);
+                curX += mc.font.width(tag) + 3;
+            }
+            graphics.text(mc.font, card.status(), curX, 3,
+                card.ready() ? ToolkitTheme.MONEY_TIMER : textColor, true);
+            curX += mc.font.width(card.status());
         }
     }
 

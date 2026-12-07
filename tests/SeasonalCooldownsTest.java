@@ -186,8 +186,12 @@ public final class SeasonalCooldownsTest {
         check(RuneCooldownHud.Style.fromConfig("HIDDEN") == RuneCooldownHud.Style.COMPACT
                 && RuneCooldownHud.Style.fromConfig("CUSTOM") == RuneCooldownHud.Style.COMPACT
                 && RuneCooldownHud.Style.fromConfig("DETAILED") == RuneCooldownHud.Style.DETAILED
+                && RuneCooldownHud.Style.fromConfig("PANEL") == RuneCooldownHud.Style.PANEL
+                && RuneCooldownHud.Style.fromConfig("INLINE") == RuneCooldownHud.Style.INLINE
                 && RuneCooldownHud.Style.fromConfig("BADGES") == RuneCooldownHud.Style.BADGES
-                && RuneCooldownHud.Style.fromConfig("MINIMAL") == RuneCooldownHud.Style.MINIMAL,
+                && RuneCooldownHud.Style.fromConfig("MINIMAL") == RuneCooldownHud.Style.MINIMAL
+                && RuneCooldownHud.Style.PANEL.matchesEarningsSize()
+                && RuneCooldownHud.Style.INLINE.matchesEarningsSize(),
             "Legacy Hidden/Custom styles recover Compact and all new styles parse cleanly");
         check(ToolkitSearch.find("tool icons").stream().anyMatch(result -> "Show tool icons".equals(result.setting())),
                 "Search finds the tool icons toggle");
