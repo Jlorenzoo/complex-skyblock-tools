@@ -19,14 +19,15 @@ public final class TreasureChestStateTest {
         for(String rarity:new String[]{"Epic","Legendary","Mythic"})spawn(s,rarity,3000);
         reward(s,203,4000);
         check(rows(s,4000).contains("Epic · Tomb · 0–1/2")&&rows(s,4000).contains("Legendary · Tomb · 0–1/2")&&rows(s,4000).contains("Mythic · Tomb · 0–1/2"),"overlapping pools preserve ambiguity");
+        check(rows(s,4000).contains("Matches: Epic Tomb / Legendary Tomb / Mythic Tomb"),"ambiguity lists only matching chest names");
         check(rows(s,4000).contains("Rare · Tomb · 0/2"),"203 excludes rare");
-        reward(s,380,5000);check(rows(s,5000).contains("Mythic · Tomb · 0–2/2"),"unique rarity still may be unseen chest");
+        reward(s,380,5000);check(rows(s,5000).contains("Mythic · Tomb · ~1–2/2"),"single match and ambiguous reward remain distinct");
         reward(s,380,6000);check(!rows(s,6000).contains("3/2"),"two open cap");
         s.accept("Pilot opened the Rare Treasure Chest in PHARAOH'S TOMB and received: Gold Shard 64x",7000);
         check(rows(s,7000).contains("Rare · Tomb · 1/2"),"explicit source confirms open");
         s.accept("Pilot opened the Rare Treasure Chest in PHARAOH'S TOMB and received: Gold Shard 64x",8000);
         check(rows(s,8000).contains("Rare · Tomb · 2/2"),"identical rewards can be two real opens");
-        check(s.lines(9000,120,true,false).stream().noneMatch(l->l.contains("–")||l.contains("Pool:")),"disable inference");
+        check(s.lines(9000,120,true,false).stream().noneMatch(l->l.contains("–")||l.contains("~")||l.contains("Matches:")||l.contains("shards")),"disable inference");
         check(s.lines(9000,120,false,true).size()==1,"hide details independently");
         check(s.lines(123000,120,true,true).size()==1,"details expire from discovery, not latest reward");
         s.sync(3337,10000);check(s.timer(10000).contains("0:55:37"),"authoritative sync");
@@ -39,10 +40,27 @@ public final class TreasureChestStateTest {
         check(s.lines(31999,120,false,true,true).getFirst().contains("0:00:01"),"visible until spawn");
         check(s.lines(32000,120,false,true,true).isEmpty(),"hidden again at cycle rollover");
         check(s.lines(7202000,120,false,true,true).getFirst().contains("~0:00:30"),"estimated cycles also respect threshold");
-        s.reset();s.sync(300,1000);spawn(s,"Rare",1000);reward(s,64,1500);
+        s.reset();s.sync(300,1000);spawn(s,"Epic",1000);reward(s,150,1500);
         var details=s.lines(2000,120,true,true,true);
-        check(details.size()==3&&details.getFirst().startsWith("Rare")&&details.get(1).contains("unassigned"),"discovery and reward details remain independent of hidden timer");
+        check(details.equals(java.util.List.of("Epic · Tomb · ~1/2 observed", "150 shards · Epic Tomb")),"150 shards matches the only discovered chest with the timer hidden");
         check(s.lines(2000,120,true,true,false).getFirst().startsWith("Treasure"),"disabling preference restores countdown");
+        reward(s,256,2500);
+        check(rows(s,2500).contains("Epic · Tomb · ~2/2 observed"),"matched reward uses the second slot at the inclusive upper bound");
+        reward(s,150,2600);
+        check(rows(s,2600).contains("150 shards · no matching chest"),"a full chest is excluded");
+        s.accept("Pilot opened the Epic Treasure Chest in PHARAOH'S TOMB and received: Gold Shard 96x",2700);
+        check(rows(s,2700).contains("96 shards · Epic Tomb")&&s.lines(2700,120,true,false).contains("Epic · Tomb · 1/2 observed"),"direct evidence takes priority over an estimated slot at capacity");
+        s.accept("A Rare Treasure Chest was discovered in PHARAOH'S REALM",3000);
+        reward(s,150,3500);
+        check(rows(s,3500).contains("150 shards · Rare Realm"),"compatible chest in a different location still has space");
+        reward(s,300,4000);
+        check(rows(s,4000).contains("300 shards · no matching chest"),"an incompatible amount cannot fill an open slot");
+        s.reset();spawn(s,"Epic",1000);
+        s.accept("An Epic Treasure Chest was discovered in PHARAOH'S REALM",1100);
+        reward(s,150,1500);
+        check(rows(s,1500).contains("Matches: Epic Tomb / Epic Realm"),"same rarity in different locations stays ambiguous");
+        s.accept("Pilot opened the Treasure Chest in PHARAOH'S REALM and received: Gold Shard 150x",2000);
+        check(rows(s,2000).contains("150 shards · Epic Realm"),"the broadcast location narrows overlapping pools");
         System.out.println("PASS: treasure menu synchronization, observed broadcasts, spoof rejection, reward ambiguity, two-open cap, expiry and disconnect");
     }
 }

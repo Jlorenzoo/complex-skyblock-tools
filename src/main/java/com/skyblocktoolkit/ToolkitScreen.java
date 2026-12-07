@@ -747,7 +747,7 @@ public final class ToolkitScreen extends Screen {
                 if (searchTopic == null) {
                     addPanel(options + 100, 48);
                     cardText(() -> "Later two-hour cycles are marked as estimates.", options + 106, ToolkitTheme.palette().muted(), 1, 8);
-                    cardText(() -> "0–1 opens: zero confirmed, one possible · online only.", options + 120, ToolkitTheme.palette().muted(), 1, 8);
+                    cardText(() -> "~ marks opens matched to discovered chests.", options + 120, ToolkitTheme.palette().muted(), 1, 8);
                     cardText(() -> "Unassigned rewards may belong to unseen chests.", options + 134, ToolkitTheme.palette().muted(), 1, 8);
                 }
             }

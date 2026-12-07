@@ -13,8 +13,9 @@ public final class TreasureChestState {
     }
     public static final class Chest {
         public final Rarity rarity; public final String location; public final long at;
-        public int confirmed,possible;
+        public int confirmed,matched,possible;
         Chest(Rarity rarity,String location,long at){this.rarity=rarity;this.location=location;this.at=at;}
+        String label() { return rarity.label + " " + location; }
     }
     private static final Pattern SPAWN=Pattern.compile("^A[n]? (Rare|Epic|Legendary|Mythic) Treasure Chest was discovered in (.+)$",Pattern.CASE_INSENSITIVE);
     private static final Pattern OPEN=Pattern.compile("^([A-Za-z0-9_.]{1,32}) opened the (?:(Rare|Epic|Legendary|Mythic) )?Treasure Chest(?: in (PHARAOH'S (?:TOMB|REALM)))? and received: (.+)$",Pattern.CASE_INSENSITIVE);
@@ -23,9 +24,9 @@ public final class TreasureChestState {
     private final List<Chest> chests=new ArrayList<>();
     private long deadline;
     private boolean estimated;
-    private String reward="";
+    private List<String> reward=List.of();
     private long rewardAt;
-    public void reset(){chests.clear();deadline=0;reward="";rewardAt=0;estimated=false;}
+    public void reset(){chests.clear();deadline=0;reward=List.of();rewardAt=0;estimated=false;}
     public static String clean(String s){return s.replaceAll("§.","").replaceAll("[^\\p{L}\\p{N}_.:' /×-]","").strip().replaceAll("\\s+"," ");}
     public static long menuSeconds(String text){
         var m=TIME.matcher(clean(text));if(!m.find()||(m.group(1)==null&&m.group(2)==null&&m.group(3)==null))return -1;
@@ -59,14 +60,25 @@ public final class TreasureChestState {
         }
         if(open.group(2)!=null)pools.retainAll(EnumSet.of(Rarity.valueOf(open.group(2).toUpperCase(Locale.ROOT))));
         String location=open.group(3)==null?null:open.group(3).toUpperCase(Locale.ROOT).endsWith("REALM")?"Realm":"Tomb";
-        var candidates=chests.stream().filter(c->c.confirmed<2&&pools.contains(c.rarity)&&(location==null||c.location.equals(location))).toList();
-        // All observed chests are not necessarily all server chests. Require an explicit
-        // location AND an unambiguous rarity before asserting an individual open.
-        boolean certain=location!=null&&pools.size()==1&&candidates.size()==1;
-        if(certain){var c=candidates.getFirst();c.confirmed++;c.possible=Math.min(2,Math.max(c.confirmed,c.possible+1));}
-        else for(var c:candidates)c.possible=Math.min(2,c.possible+1);
-        String names=String.join(" / ",pools.stream().map(r->r.label).toList());
-        reward=detail+" · "+(names.isEmpty()?"unknown pool":names)+(certain?"":" · unassigned");rewardAt=now;
+        var candidates = chests.stream()
+                .filter(c -> c.confirmed < 2 && pools.contains(c.rarity) && (location == null || c.location.equals(location)))
+                .toList();
+        boolean certain = location != null && pools.size() == 1 && candidates.size() == 1;
+        // Direct evidence can take a slot previously filled by a tentative match.
+        if (!certain) candidates = candidates.stream().filter(c -> c.matched < 2).toList();
+        for (var chest : candidates) {
+            if (certain) chest.confirmed++;
+            if (candidates.size() == 1) chest.matched = Math.min(2, chest.matched + 1);
+            chest.possible = Math.min(2, chest.possible + 1);
+        }
+
+        reward = switch (candidates.size()) {
+            case 0 -> List.of(detail + " · no matching chest");
+            case 1 -> List.of(detail + " · " + candidates.getFirst().label());
+            default -> List.of(detail + " · unassigned",
+                    "Matches: " + String.join(" / ", candidates.stream().map(Chest::label).toList()));
+        };
+        rewardAt = now;
     }
     public List<String> lines(long now,int seconds,boolean showChests,boolean infer){
         return lines(now,seconds,showChests,infer,false);
@@ -79,13 +91,13 @@ public final class TreasureChestState {
         int timerRows=result.size();
         if(showChests){
             for(var c:chests)if(now-c.at<seconds*1000L){
-                String count=infer&&c.possible>c.confirmed?c.confirmed+"–"+Math.max(c.confirmed,c.possible):Integer.toString(c.confirmed);
+                int opens = infer ? c.matched : c.confirmed;
+                String count = Integer.toString(opens);
+                if (infer && c.possible > opens) count += "–" + c.possible;
+                if (opens > c.confirmed) count = "~" + count;
                 result.add(c.rarity.label+" · "+c.location+" · "+count+"/2 observed");
             }
-            if(infer&&!reward.isEmpty()&&now-rewardAt<seconds*1000L&&result.size()>timerRows){
-                String[] parts=reward.split(" · ",3);result.add(parts[0]+(reward.endsWith("unassigned")?" · unassigned":""));
-                if(parts.length>1)result.add("Pool: "+parts[1]);
-            }
+            if(infer&&now-rewardAt<seconds*1000L&&result.size()>timerRows)result.addAll(reward);
         }
         return result;
     }

@@ -1022,6 +1022,13 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         TreasureChestTracker.readMenu(java.util.List.of(stack),3000);
         check(TreasureChestTracker.STATE.timer(3000).contains("0:55:35"),"Frozen menu lore cannot extend timer");
         TreasureChestTracker.connection(null);check(TreasureChestTracker.STATE.timer(3000).contains("sync"),"Connection resets tracker");
+        long rewardTime = System.currentTimeMillis();
+        TreasureChestTracker.chat("An Epic Treasure Chest was discovered in PHARAOH'S TOMB");
+        TreasureChestTracker.chat("Pilot opened the Treasure Chest and received: Gold Shard 150x");
+        var rewardRows = TreasureChestTracker.STATE.lines(rewardTime, 120, true, true, true);
+        check(rewardRows.equals(java.util.List.of("Epic · Tomb · ~1/2 observed", "150 shards · Epic Tomb")),
+            "A chat reward matches the only compatible discovered chest");
+        TreasureChestTracker.STATE.reset();
         cfg.treasureHudX=180;cfg.treasureHudY=140;cfg.treasureScale=1;
         mc.setScreenAndShow(new ToolkitScreen(null,5));var layoutScreen=(ToolkitScreen)mc.gui.screen();
         layoutScreen.mouseClicked(new MouseButtonEvent(185,145,new MouseButtonInfo(0,0)),false);
@@ -1029,7 +1036,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         layoutScreen.mouseReleased(new MouseButtonEvent(205,165,new MouseButtonInfo(0,0)));
         check(cfg.treasureHudX==200&&cfg.treasureHudY==160,"Treasure HUD drags on isolated canvas");
         cfg.treasureHudX=-1;cfg.treasureHudY=48;cfg.treasureScale=1;cfg.treasureChestHud=enabled;cfg.save();
-        Files.writeString(outputPath().resolve("treasure-settings.txt"),"PASS: actual clock item lore, frozen lore, connection reset, settings widgets and saved preferences\n");
+        Files.writeString(outputPath().resolve("treasure-settings.txt"),"PASS: actual clock item lore, frozen lore, connection reset, chat reward matching, settings widgets and saved preferences\n");
     }
 
     private void checkShardSettings(net.minecraft.client.Minecraft mc) throws Exception {
