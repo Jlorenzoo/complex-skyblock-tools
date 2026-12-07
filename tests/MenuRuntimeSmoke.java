@@ -1333,7 +1333,9 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         var soulmate = runeTextDisplay(mc, "Soulmate III\nCooldown: 39s");
         var frame = runeTextDisplay(mc, Component.literal("\uE100")
             .append(Component.literal("width alignment").withStyle(style -> style.withColor(0x040609))));
-        var progress = runeTextDisplay(mc, "\uE101");
+        var progress = runeTextDisplay(mc, Component.literal("aaaaaa")
+            .withStyle(style -> style.withFont(new net.minecraft.network.chat.FontDescription.Resource(
+                net.minecraft.resources.Identifier.parse("complex:o/59d0653c46dfebc63424f1ca")))));
         var otherText = runeTextDisplay(mc, "Farming leaderboard");
         var item = new net.minecraft.client.renderer.entity.state.ItemDisplayEntityRenderState();
         var renderer = (net.minecraft.client.renderer.entity.DisplayRenderer.TextDisplayRenderer)

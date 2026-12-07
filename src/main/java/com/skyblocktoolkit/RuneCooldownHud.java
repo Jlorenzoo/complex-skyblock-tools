@@ -9,8 +9,10 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.entity.state.DisplayEntityRenderState;
 import net.minecraft.client.renderer.entity.state.ItemDisplayEntityRenderState;
 import net.minecraft.client.renderer.entity.state.TextDisplayEntityRenderState;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Display;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.joml.Vector3f;
@@ -74,7 +76,7 @@ public final class RuneCooldownHud {
     private static final float ADORN_Y = 600, ADORN_CLIP_W = 100;
     private static final float ADORN_HALF_WIDTH = 178, SIXTEEN_NINE = 9f / 16f;
     private static final float NATIVE_ROW_SPACING = 11;
-    private static final float ART_HORIZONTAL_REACH = 58, ART_VERTICAL_REACH = 9;
+    private static final float ART_HORIZONTAL_REACH = 58, ART_VERTICAL_ABOVE = 10, ART_VERTICAL_BELOW = 16;
 
     private record ColorSpan(int start, int end, int rgb) {}
     private record StyledCard(HudCard card, int accentRgb, ItemStack icon) {}
@@ -84,6 +86,7 @@ public final class RuneCooldownHud {
         final float viewY;
         final int accentRgb;
         ItemStack icon = ItemStack.EMPTY;
+        float iconX = Float.MAX_VALUE;
 
         VisibleCard(HudCard card, float viewX, float viewY, int accentRgb) {
             this.card = card;
@@ -97,19 +100,21 @@ public final class RuneCooldownHud {
     private record AdornLayer(float x, float y, ItemStack icon, Runnable submit) {
         boolean belongsTo(CardAnchor label) {
             if (Math.abs(x - label.x) > ART_HORIZONTAL_REACH) return false;
-            return y <= label.y + ART_VERTICAL_REACH
-                && y >= label.y - ART_VERTICAL_REACH - (label.rows - 1) * NATIVE_ROW_SPACING;
+            return y <= label.y + ART_VERTICAL_ABOVE
+                && y >= label.y - ART_VERTICAL_BELOW - (label.rows - 1) * NATIVE_ROW_SPACING;
         }
     }
 
     private static final Map<Component, DisplayContent> PARSED = new WeakHashMap<>();
     private static final Map<String, VisibleCard> VISIBLE = new HashMap<>();
     private static final Map<String, Integer> OBSERVED_MAX_SECONDS = new HashMap<>();
+    private static final Map<String, ItemStack> EQUIPPED_ICONS = new HashMap<>();
     private static final Map<ItemDisplayEntityRenderState, ItemStack> ITEM_STACKS = new IdentityHashMap<>();
     private static final List<AdornLayer> LAYERS = new ArrayList<>();
     private static final List<CardAnchor> LABELS = new ArrayList<>();
     private static final Vector3f VIEW_POSITION = new Vector3f();
     private static WeakReference<ClientLevel> frameLevel = new WeakReference<>(null);
+    private static long equippedScanAt;
     private static boolean replaceInFrame, collectingLayers;
     private static float viewAspect;
     private static List<StyledCard> previewCards;
@@ -136,6 +141,8 @@ public final class RuneCooldownHud {
         if (frameLevel.get() != mc.level) {
             PARSED.clear();
             OBSERVED_MAX_SECONDS.clear();
+            EQUIPPED_ICONS.clear();
+            equippedScanAt = 0;
             frameLevel = new WeakReference<>(mc.level);
         }
         var server = mc.getCurrentServer();
@@ -212,6 +219,8 @@ public final class RuneCooldownHud {
     private static DisplayContent readDisplay(Component text) {
         var visibleText = new StringBuilder();
         var spans = new ArrayList<ColorSpan>();
+        boolean[] hasDefaultFontWord = {false};
+        var defaultFont = net.minecraft.network.chat.Style.EMPTY.getFont();
         text.visit((style, contents) -> {
             var color = style.getColor();
             // Adorn uses this colour for glyphs that reserve space without drawing.
@@ -220,6 +229,10 @@ public final class RuneCooldownHud {
                 visibleText.append(contents);
                 if (color != null && !contents.isBlank()) {
                     spans.add(new ColorSpan(start, visibleText.length(), 0xFF000000 | (color.getValue() & 0xFFFFFF)));
+                }
+                // Custom bitmap fonts (such as Complex's progress-bar font) map ASCII letters to art glyphs.
+                if (style.getFont().equals(defaultFont) && contents.codePoints().anyMatch(Character::isLetterOrDigit)) {
+                    hasDefaultFontWord[0] = true;
                 }
             }
             return Optional.empty();
@@ -243,7 +256,7 @@ public final class RuneCooldownHud {
             if (rgb == 0 && !spans.isEmpty()) rgb = spans.getFirst().rgb;
             accents.add(rgb);
         }
-        boolean decorative = cards.isEmpty() && raw.codePoints().noneMatch(Character::isLetterOrDigit);
+        boolean decorative = cards.isEmpty() && !hasDefaultFontWord[0];
         return new DisplayContent(cards, accents, decorative);
     }
 
@@ -271,17 +284,65 @@ public final class RuneCooldownHud {
         float bestDx = Float.MAX_VALUE;
         for (var candidate : VISIBLE.values()) {
             float dx = Math.abs(layer.x - candidate.viewX);
+            if (dx > ART_HORIZONTAL_REACH) continue;
+            if (layer.y > candidate.viewY + ART_VERTICAL_ABOVE || layer.y < candidate.viewY - ART_VERTICAL_BELOW) continue;
             float dy = Math.abs(layer.y - candidate.viewY);
-            if (dx > ART_HORIZONTAL_REACH || dy > ART_VERTICAL_REACH) continue;
             if (dy < bestDy || (Math.abs(dy - bestDy) < 0.01f && dx < bestDx)) {
                 best = candidate;
                 bestDy = dy;
                 bestDx = dx;
             }
         }
-        if (best != null && best.icon.isEmpty()) {
+        // Prefer the leftmost ItemDisplay in the row (where Complex places the tool/armor slot).
+        if (best != null && (best.icon.isEmpty() || layer.x < best.iconX)) {
             best.icon = layer.icon;
+            best.iconX = layer.x;
         }
+    }
+
+    private static ItemStack resolveLiveIcon(Minecraft mc, VisibleCard visible) {
+        if (!visible.icon.isEmpty()) return visible.icon;
+        if (mc.player == null) return ItemStack.EMPTY;
+        String key = visible.card.title().toLowerCase(Locale.ROOT);
+        long now = System.currentTimeMillis();
+        if (now - equippedScanAt > 1000L) {
+            EQUIPPED_ICONS.clear();
+            equippedScanAt = now;
+        }
+        if (EQUIPPED_ICONS.containsKey(key)) return EQUIPPED_ICONS.get(key);
+        ItemStack matched = findEquippedRuneItem(mc, key);
+        EQUIPPED_ICONS.put(key, matched);
+        return matched;
+    }
+
+    private static ItemStack findEquippedRuneItem(Minecraft mc, String runeTitleLower) {
+        String baseName = runeTitleLower.replaceAll("\\s+[ivxlcdm]{1,8}$", "").strip();
+        if (baseName.isEmpty()) return ItemStack.EMPTY;
+        EquipmentSlot[] slots = {
+            EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND,
+            EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET
+        };
+        for (var slot : slots) {
+            ItemStack stack = mc.player.getItemBySlot(slot);
+            if (itemMentionsRune(stack, runeTitleLower, baseName)) return stack.copy();
+        }
+        var inv = mc.player.getInventory();
+        for (int i = 0; i < 9; i++) {
+            ItemStack stack = inv.getItem(i);
+            if (itemMentionsRune(stack, runeTitleLower, baseName)) return stack.copy();
+        }
+        return ItemStack.EMPTY;
+    }
+
+    private static boolean itemMentionsRune(ItemStack stack, String fullTitle, String baseName) {
+        if (stack == null || stack.isEmpty()) return false;
+        var lore = stack.get(DataComponents.LORE);
+        if (lore == null) return false;
+        for (var line : lore.lines()) {
+            String plain = line.getString().toLowerCase(Locale.ROOT);
+            if (plain.contains(fullTitle) || plain.contains(baseName)) return true;
+        }
+        return false;
     }
 
     static Style activeCustomStyle(ToolkitConfig config) {
@@ -365,7 +426,7 @@ public final class RuneCooldownHud {
         if (mc.gui.screen() != null || mc.gui.hud.isHidden() || BlackoutManager.isActive()) return;
         var cards = VISIBLE.values().stream()
             .sorted(Comparator.comparing((VisibleCard v) -> v.viewY).reversed())
-            .map(v -> new StyledCard(v.card, v.accentRgb, v.icon))
+            .map(v -> new StyledCard(v.card, v.accentRgb, config.runeCooldownShowIcons ? resolveLiveIcon(mc, v) : ItemStack.EMPTY))
             .toList();
         Style style = config.runeCooldownHudStyle;
         boolean showIcons = config.runeCooldownShowIcons;
@@ -580,7 +641,12 @@ public final class RuneCooldownHud {
 
     private static int resolveAccent(StyledCard entry, ToolkitPalette palette) {
         if (entry.card.ready()) return palette.moneyText();
-        return entry.accentRgb != 0 ? entry.accentRgb : palette.accentTrack();
+        int rgb = entry.accentRgb;
+        if (rgb != 0) {
+            int r = (rgb >>> 16) & 0xFF, g = (rgb >>> 8) & 0xFF, b = rgb & 0xFF;
+            if (r + g + b >= 120) return rgb;
+        }
+        return palette.accentTrack();
     }
 
     private static String clip(Minecraft mc, String text, int maxWidth) {
