@@ -237,7 +237,7 @@ public final class RuneCooldownHud {
 
     private static int baseWidth(Minecraft mc, Style s, List<StyledCard> cards, boolean icons) {
         return switch (s) {
-            case COMPACT -> icons ? 150 : 136; case DETAILED -> icons ? 158 : 134; case PANEL -> icons ? 136 : 124;
+            case COMPACT -> icons ? 150 : 136; case DETAILED -> icons ? 158 : 134; case PANEL -> icons ? 132 : 120;
             case INLINE -> inlineWidth(mc, cards, icons); case BADGES -> Math.max(1, cards.size()) * 42 - 4;
             case MINIMAL -> icons ? 134 : 122; case SERVER -> 158;
         };
@@ -324,16 +324,15 @@ public final class RuneCooldownHud {
                 }
             }
             case PANEL -> {
-                int w = icons ? 136 : 124;
+                int w = icons ? 132 : 120;
                 int rows = maxH == Integer.MAX_VALUE ? cards.size() : Math.min(cards.size(), Math.max(1, ((int) (maxH / sc) - 5) / 15));
                 int h = rows * 15 + 5;
                 ToolkitTheme.fillRound(g, 0, 0, w, h, 4, 0xB80C0F15);
                 int valDefault = ToolkitAppearance.hud().readoutColorOr(0xFFF5F7FB);
                 for (int i = 0; i < rows; i++) {
-                    var e = cards.get(i); var c = e.card; int rt = 4 + i * 15; int acc = accent(e, pal); boolean hi = icons && !e.icon.isEmpty();
+                    var e = cards.get(i); var c = e.card; int rt = 4 + i * 15; boolean hi = icons && !e.icon.isEmpty();
                     if (i > 0) g.fill(6, rt - 2, w - 6, rt - 1, 0x1EFFFFFF);
-                    g.fill(6, rt + 1, 8, rt + 11, acc);
-                    int tx = 11;
+                    int tx = 6;
                     if (hi) { drawScaledItem(g, e.icon, tx, rt + 1, 10); tx += 13; }
                     int sw = Math.round(mc.font.width(c.status()) * 0.86f);
                     int maxTitle = Math.max(16, (int) ((w - tx - sw - 12) / 0.80f));
