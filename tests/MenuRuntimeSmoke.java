@@ -1275,6 +1275,75 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         }
     }
 
+    private void earningsHudPreview(Minecraft mc, int step) throws Exception {
+        int sample = step / 4;
+        var cfg = ToolkitConfig.get();
+        var modCfg = ModConfig.getInstance();
+        switch (step % 4) {
+            case 0 -> {
+                cfg.lightMode = sample % 2 == 1;
+                cfg.earningsHudStyle = EarningsHud.Style.CLEAN;
+                cfg.earningsShowIcons = true;
+                cfg.earningsHudSize = EarningsHud.DEFAULT_SIZE;
+                cfg.cropEarningsHud = true;
+                cfg.xpEarningsHud = true;
+                cfg.cropHarvestHud = true;
+                cfg.setEarningsHudOrder(EarningsHudStack.DEFAULT_ORDER);
+                modCfg.setAveragePosition(12, 42);
+                mc.getWindow().setWindowed(sample >= 2 ? 1000 : 1280, 800);
+                mc.options.guiScale().set(sample >= 2 ? 3 : 2);
+                mc.resizeGui();
+                mc.setScreenAndShow(new ToolkitScreen(null, 4, "Earnings"));
+                assertControls(mc);
+            }
+            case 1 -> {
+                capture(mc, "earnings-hud-settings-" + sample);
+                pressTopic(mc, "Unified card");
+                check(cfg.earningsHudStyle == EarningsHud.Style.PANEL,
+                    "Clicking Unified card preview selects PANEL style");
+                pressTopic(mc, "Slim strips");
+                check(cfg.earningsHudStyle == EarningsHud.Style.COMPACT,
+                    "Clicking Slim strips preview selects COMPACT style");
+                pressTopic(mc, "Top bar");
+                check(cfg.earningsHudStyle == EarningsHud.Style.HORIZONTAL,
+                    "Clicking Top bar preview selects HORIZONTAL style");
+                pressTopic(mc, "Classic pills");
+                check(cfg.earningsHudStyle == EarningsHud.Style.CLASSIC,
+                    "Clicking Classic pills preview selects CLASSIC style");
+                pressTopic(mc, "Show stat icons");
+                check(!cfg.earningsShowIcons, "Show stat icons toggle turns off");
+                pressTopic(mc, "Show stat icons");
+                check(cfg.earningsShowIcons, "Show stat icons toggle turns back on");
+                search(mc, "earnings hud size");
+                selectDropdown(mc, "Earnings HUD size", 2);
+                check(cfg.earningsHudSize == 80, "Selecting Earnings HUD size through search updates size");
+                search(mc, "");
+                pressTopic(mc, sample == 0 ? "Clean text" : sample == 1 ? "Unified card" : sample == 2 ? "Slim strips" : "Top bar");
+                pressTopic(mc, "Move earnings HUD");
+                var screen = mc.gui.screen();
+                int x = EarningsHud.editorX(mc, screen.width) + 10;
+                int y = EarningsHud.editorY(screen.height) + 6;
+                check(screen.mouseScrolled(x, y, 0, 1) && cfg.earningsHudSize == 90,
+                    "Scroll over earnings HUD preview increases size");
+                var ctor = ToolkitConfig.class.getDeclaredConstructor();
+                ctor.setAccessible(true);
+                var reloaded = ctor.newInstance();
+                check(reloaded.earningsHudStyle == cfg.earningsHudStyle
+                    && reloaded.earningsHudSize == 90
+                    && reloaded.earningsShowIcons,
+                    "Earnings HUD style, size and icon setting survive reload");
+            }
+            case 2 -> capture(mc, "earnings-hud-editor-" + sample);
+            case 3 -> {
+                mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE, 0, 0));
+                cfg.earningsHudStyle = EarningsHud.Style.CLEAN;
+                cfg.earningsHudSize = EarningsHud.DEFAULT_SIZE;
+                cfg.earningsShowIcons = true;
+                cfg.save();
+            }
+        }
+    }
+
     private static void checkShuffleDeckChime(Minecraft mc) {
         var cfg = ToolkitConfig.get();
         boolean shuffle = cfg.shuffleDeckCooldownSound, soulmate = cfg.soulmateCooldownSound;
@@ -1436,6 +1505,15 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             try{
                 if(mc.gui.overlay()!=null||++ticks<100)return;
                 if(ticks%Integer.getInteger("toolkit.menuTickInterval",20)!=0)return;
+                if(Boolean.getBoolean("toolkit.earningsHudPreviewOnly")) {
+                    mc.setWindowActive(true);
+                    if (stage < 16) earningsHudPreview(mc, stage++);
+                    else if (Files.exists(output.resolve("screenshots/earnings-hud-editor-3.png"))) {
+                        Files.writeString(output.resolve("PASS.txt"), "PASS: earnings HUD styles, icon toggle, size scaling, scroll resize, persistence, search and four layouts\n");
+                        System.exit(0);
+                    }
+                    return;
+                }
                 if(Boolean.getBoolean("toolkit.runeHudPreviewOnly")) {
                     mc.setWindowActive(true);
                     if (stage < 16) runeHudPreview(mc, stage++);
@@ -1788,13 +1866,12 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     screen.mouseDragged(new MouseButtonEvent(45,134,new MouseButtonInfo(0,0)),20,20);
                     screen.mouseReleased(new MouseButtonEvent(45,134,new MouseButtonInfo(0,0)));
                     check(modCfg.averageX()==40&&modCfg.averageY()==130,"Earnings HUD group drags cleanly");
-                    int groupW=Math.max(BoosterHudOverlay.averageWidth(mc,BoosterStatsManager.averageLabel()),
-                            Math.max(mc.font.width(XpTracker.averageLabel()),mc.font.width(CropHarvestTracker.averageLabel())));
+                    int groupW=EarningsHud.editorWidth(mc);
                     int ctrlX=40+groupW+39<=screen.width?40+groupW+5:Math.max(1,40-39);
-                    int xpRowY=EarningsHudStack.rowY(130,1);
-                    screen.mouseClicked(new MouseButtonEvent(ctrlX+2,xpRowY,new MouseButtonInfo(0,0)),false);
+                    int xpRowY=EarningsHud.editorControlY(130,1);
+                    screen.mouseClicked(new MouseButtonEvent(ctrlX+2,xpRowY+2,new MouseButtonInfo(0,0)),false);
                     check(!cfg.xpEarningsHud,"Earnings XP row eye toggles independently");
-                    screen.mouseClicked(new MouseButtonEvent(ctrlX+14,xpRowY,new MouseButtonInfo(0,0)),false);
+                    screen.mouseClicked(new MouseButtonEvent(ctrlX+14,xpRowY+2,new MouseButtonInfo(0,0)),false);
                     check(cfg.earningsHudOrder().get(0)==EarningsHudStack.Row.XP,"Earnings up arrow reorders XP above Money");
                     var ctor=ToolkitConfig.class.getDeclaredConstructor();ctor.setAccessible(true);var saved=ctor.newInstance();
                     check(!saved.xpEarningsHud&&saved.earningsHudOrder().get(0)==EarningsHudStack.Row.XP,"Earnings row visibility and order persist");

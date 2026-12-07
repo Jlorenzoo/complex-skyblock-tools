@@ -331,64 +331,28 @@ public class BoosterHudOverlay implements HudElement {
         var active = EarningsHudStack.activeRows(toolkit.earningsHudOrder(), showMoney, showXp, showHarvest);
         if (active.isEmpty()) return;
 
-        int readoutColor = ToolkitAppearance.hud().readoutColorOr(0xFFFFFFFF);
-        int anchorX = ModConfig.getInstance().averageX();
-        int topY = EarningsHudStack.anchorY(ModConfig.getInstance().averageY(), g.guiHeight(), active.size());
-
         BoosterStatsManager.CropIncome cropIncome = null;
-        int cropX = 0, cropY = 0;
-        int stackLeft = Integer.MAX_VALUE, stackTop = Integer.MAX_VALUE;
-        int stackRight = Integer.MIN_VALUE, stackBottom = Integer.MIN_VALUE;
-
-        for (int i = 0; i < active.size(); i++) {
-            var row = active.get(i);
-            int y = EarningsHudStack.rowY(topY, i);
-            int x;
-            int pillW;
+        var rows = new ArrayList<com.skyblocktoolkit.EarningsHud.StatRow>(active.size());
+        for (var row : active) {
             switch (row) {
                 case MONEY -> {
                     if (showCropMoney) {
                         var income = BoosterStatsManager.cropIncome(now);
-                        String label = income.label();
                         boolean cropRegistered = income.cashReady() || income.realmCrops() > 0;
                         boolean keyVisible = income.keys() > 0;
-                        pillW = averageWidth(mc, label, cropRegistered, keyVisible);
-                        x = EarningsHudStack.rowX(anchorX, g.guiWidth(), pillW);
-                        renderAverage(g, mc, label, x, y, cropRegistered, keyVisible);
+                        rows.add(com.skyblocktoolkit.EarningsHud.cropMoneyRow(income.label(), cropRegistered, keyVisible));
                         cropIncome = income;
-                        cropX = x;
-                        cropY = y;
                     } else {
-                        pillW = mc.font.width(fishLabel);
-                        x = EarningsHudStack.rowX(anchorX, g.guiWidth(), pillW);
-                        renderReadout(g, mc.font, fishLabel, x, y, readoutColor);
+                        rows.add(com.skyblocktoolkit.EarningsHud.fishMoneyRow(fishLabel));
                     }
                 }
-                case XP -> {
-                    String label = XpTracker.averageLabel();
-                    pillW = mc.font.width(label);
-                    x = EarningsHudStack.rowX(anchorX, g.guiWidth(), pillW);
-                    renderReadout(g, mc.font, label, x, y, readoutColor);
-                }
-                case HARVEST -> {
-                    String label = CropHarvestTracker.averageLabel();
-                    pillW = mc.font.width(label);
-                    x = EarningsHudStack.rowX(anchorX, g.guiWidth(), pillW);
-                    renderReadout(g, mc.font, label, x, y, readoutColor);
-                }
-                default -> { continue; }
+                case XP -> rows.add(com.skyblocktoolkit.EarningsHud.xpRow(XpTracker.averageLabel()));
+                case HARVEST -> rows.add(com.skyblocktoolkit.EarningsHud.harvestRow(CropHarvestTracker.averageLabel()));
             }
-            stackLeft = Math.min(stackLeft, x - 3);
-            stackTop = Math.min(stackTop, y - 2);
-            stackRight = Math.max(stackRight, x + pillW + 3);
-            stackBottom = Math.max(stackBottom, y + 11);
         }
-
-        if (expanded && cropIncome != null) {
-            ScreenRectangle stackBounds = stackLeft < stackRight
-                    ? new ScreenRectangle(stackLeft, stackTop, stackRight - stackLeft, stackBottom - stackTop)
-                    : null;
-            renderIncomeDetails(g, mc.font, cropIncome, cropX, cropY, stackBounds);
+        ScreenRectangle stackBounds = com.skyblocktoolkit.EarningsHud.renderStack(g, mc, rows);
+        if (expanded && cropIncome != null && stackBounds != null) {
+            renderIncomeDetails(g, mc.font, cropIncome, stackBounds.left(), stackBounds.top(), stackBounds);
         }
     }
 

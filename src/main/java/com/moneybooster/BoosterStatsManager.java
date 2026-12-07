@@ -34,7 +34,7 @@ public class BoosterStatsManager {
         return rounded ? baseAverage.estimatedReady(now) : baseAverage.ready(now);
     }
 
-    static double voteKeyHourlyValue(long now) {
+    public static double voteKeyHourlyValue(long now) {
         return ToolkitConfig.get().includeVoteKeys ? VoteKeyTracker.hourlyValue(now) : 0;
     }
 

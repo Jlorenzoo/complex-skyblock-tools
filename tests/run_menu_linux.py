@@ -50,13 +50,17 @@ def main():
     preview.add_argument('--haul', action='store_true', help='Exercise Current Haul and capture its four layouts')
     preview.add_argument('--appearance', action='store_true', help='Exercise live menu and HUD appearance reloads')
     preview.add_argument('--rune-hud', action='store_true', help='Exercise rune cooldown cards in both themes and GUI sizes')
+    preview.add_argument('--earnings-hud', action='store_true', help='Exercise earnings HUD styles in both themes and GUI sizes')
     preview.add_argument('--prices', action='store_true', help='Exercise server shop and price sync in all four layouts')
     preview.add_argument('--complex-pack', action='store_true', help='Exercise the offline Complex server pack lifecycle')
+    parser.add_argument('--quick-play', action='store_true', help='Exercise Complex pack preload and auto-accept with vanilla Quick Play')
     parser.add_argument('--complex-pack-downloads', type=Path, help='Use a copy of the given download cache in the Complex pack check')
     parser.add_argument('--output', type=Path, default=ROOT / 'artifacts/menu-preview-linux', help='Separate output directory for screenshots and runtime evidence')
     cli = parser.parse_args()
     if cli.complex_pack_downloads and not cli.complex_pack:
         parser.error('--complex-pack-downloads requires --complex-pack')
+    if cli.quick_play and not cli.complex_pack:
+        parser.error('--quick-play requires --complex-pack')
     PRISM = Path.home() / ".var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher"
     install = PRISM
     version = json.loads((install / f"meta/net.minecraft/{VERSION}.json").read_text()) if (install / f"meta/net.minecraft/{VERSION}.json").exists() else json.loads(urllib.request.urlopen(f"https://meta.fabricmc.net/v2/versions/loader/{VERSION}/{LOADER}/profile/json").read())
@@ -156,7 +160,7 @@ def main():
         config = game / 'config/skyblocktoolkit.json'
         values = json.loads(config.read_text(encoding='utf-8')) if config.exists() else {}
         # The smoke-only connection mixin intercepts this before any network access.
-        values['startupServer'] = 'skyblock.mc-complex.com:25565'
+        values['startupServer'] = '' if cli.quick_play else 'skyblock.mc-complex.com:25565'
         values['startupServerPacks'] = True
         values.pop('priceSync', None)
         config.parent.mkdir(parents=True, exist_ok=True)
@@ -175,6 +179,7 @@ def main():
                 "-Dtoolkit.haulPreviewOnly=" + str(cli.haul).lower(),
                 "-Dtoolkit.appearancePreviewOnly=" + str(cli.appearance).lower(),
                 "-Dtoolkit.runeHudPreviewOnly=" + str(cli.rune_hud).lower(),
+                "-Dtoolkit.earningsHudPreviewOnly=" + str(cli.earnings_hud).lower(),
                 "-Dtoolkit.pricesPreviewOnly=" + str(cli.prices).lower(),
                 "-Dtoolkit.complexPackSmoke=" + str(cli.complex_pack).lower(),
                 "-Dtoolkit.complexPackReplacement=" + replacement,
@@ -186,6 +191,8 @@ def main():
                 "--accessToken", "0", "--username", "ToolkitPreview",
                 "--uuid", "00000000-0000-0000-0000-000000000001", "--userType", "legacy",
                 "--width", "1280", "--height", "800"]
+        if cli.quick_play:
+            args.extend(["--quickPlayMultiplayer", "skyblock.mc-complex.com"])
         argfile = game / "launch.args"
         argfile.write_text("\n".join('"' + arg.replace('\\', '/') + '"' for arg in args), encoding="utf-8")
         with (output / "runtime.log").open("w", encoding="utf-8") as log:

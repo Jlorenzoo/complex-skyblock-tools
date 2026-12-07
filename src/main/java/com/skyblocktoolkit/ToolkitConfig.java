@@ -51,6 +51,9 @@ public final class ToolkitConfig {
     public boolean clearHarvest=true;
     public int fishHudX=12,fishHudY=58;
     private List<EarningsHudStack.Row> earningsHudOrder=EarningsHudStack.DEFAULT_ORDER;
+    public EarningsHud.Style earningsHudStyle=EarningsHud.Style.CLEAN;
+    public boolean earningsShowIcons=true;
+    public int earningsHudSize=EarningsHud.DEFAULT_SIZE;
     public boolean ahSoundEnabled=true;
     private final EnumMap<Cue,Sample> alertSounds=new EnumMap<>(Cue.class);
     public double ahSoundVolume=1.0;
@@ -162,6 +165,9 @@ public final class ToolkitConfig {
                 for(var el:orderArr)if(el.isJsonPrimitive()&&el.getAsJsonPrimitive().isString())names.add(el.getAsString());
                 earningsHudOrder=EarningsHudStack.parseOrder(names);
             }
+            if(j.has("earningsHudStyle"))earningsHudStyle=EarningsHud.Style.fromConfig(j.get("earningsHudStyle").getAsString());
+            if(j.has("earningsShowIcons"))earningsShowIcons=j.get("earningsShowIcons").getAsBoolean();
+            if(j.has("earningsHudSize"))earningsHudSize=EarningsHud.clampSize(j.get("earningsHudSize").getAsInt());
             if(j.has("chatEnabled"))chatEnabled=j.get("chatEnabled").getAsBoolean();
             if(j.has("wordSelect"))wordSelect=j.get("wordSelect").getAsBoolean();
             if(j.has("ahSoundEnabled"))ahSoundEnabled=j.get("ahSoundEnabled").getAsBoolean();
@@ -363,6 +369,9 @@ public final class ToolkitConfig {
             var orderArr=new JsonArray();
             for(var row:earningsHudOrder)orderArr.add(row.name());
             j.add("earningsHudOrder",orderArr);
+            j.addProperty("earningsHudStyle",earningsHudStyle.name());
+            j.addProperty("earningsShowIcons",earningsShowIcons);
+            j.addProperty("earningsHudSize",earningsHudSize);
             j.addProperty("ahSoundEnabled",ahSoundEnabled);j.addProperty("ahSoundVolume",ahSoundVolume);
             var sounds=new JsonObject();
             alertSounds.forEach((cue,sample)->sounds.addProperty(cue.name(),sample.name()));
