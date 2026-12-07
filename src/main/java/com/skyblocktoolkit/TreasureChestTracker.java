@@ -34,24 +34,24 @@ public final class TreasureChestTracker {
     private static Object connection, menu;
     private static long lastSeconds = -1;
     private static int ticks;
-    private static final String POSSIBLE_REWARD = "Possible:";
+    private static final float REWARD_SUFFIX_SCALE = 0.72f;
+    private static final int REWARD_SUFFIX_GAP = 3;
     private static final List<HudRow> PREVIEW = List.of(
-        new HudRow("Treasure · 0:55:37", null, false),
-        new HudRow("Rare · Realm · 2 or 3 left", Rarity.RARE, false),
-        new HudRow("Epic · Tomb · 2 or 3 left", Rarity.EPIC, false),
-        new HudRow("Legendary · Tomb · 2 left", Rarity.LEGENDARY, false),
-        new HudRow("Mythical · Realm · 1 left", Rarity.MYTHIC, false),
-        new HudRow("110 shards", null, true),
-        new HudRow("Possible: Rare Realm / Epic Tomb", null, true));
+        new HudRow("Treasure · 0:55:37", null, null),
+        new HudRow("Rare · Realm · 1, 2 or 3 left", Rarity.RARE, null),
+        new HudRow("Epic · Tomb · 1, 2 or 3 left", Rarity.EPIC, null),
+        new HudRow("Legendary · Tomb · 1 or 2 left", Rarity.LEGENDARY, null),
+        new HudRow("Mythical · Realm · 1 or 2 left", Rarity.MYTHIC, null),
+        new HudRow("110 shards", null, "(rare/epic)"),
+        new HudRow("Pharaoh Sword", null, "(all)"));
     private static final int BG_CARD = 0xC20C0F15, BG_STRIP = 0xA80C0F15, BORDER_GLASS = 0x26FFFFFF, DIVIDER = 0x1EFFFFFF,
         COLOR_GOLD = 0xFFF2C14E, COLOR_MYTHIC = 0xFFC084FC, COLOR_LEGENDARY = 0xFFFFA34B, COLOR_EPIC = 0xFF9AB950, COLOR_RARE = 0xFF56CCF2,
         COLOR_COMMON = 0xFFD0D5DD, COLOR_MUTED = 0xFF9BA3B5, COLOR_VALUE = 0xFFF5F7FB;
     private static final Map<Rarity, ItemStack> SHULKER_ICONS = new EnumMap<>(Rarity.class);
-    private static ItemStack chestIcon, shardIcon, poolIcon;
+    private static ItemStack chestIcon, shardIcon;
 
     private static ItemStack chestIcon() { return chestIcon != null ? chestIcon : (chestIcon = new ItemStack(Items.CHEST)); }
     private static ItemStack shardIcon() { return shardIcon != null ? shardIcon : (shardIcon = new ItemStack(Items.GOLD_NUGGET)); }
-    private static ItemStack poolIcon() { return poolIcon != null ? poolIcon : (poolIcon = new ItemStack(Items.NETHER_STAR)); }
 
     public static void connection(Object current) {
         if (current != connection) { connection = current; STATE.reset(); menu = null; lastSeconds = -1; }
@@ -82,7 +82,7 @@ public final class TreasureChestTracker {
     }
 
     public static List<String> lines(boolean preview) {
-        return rows(preview).stream().map(HudRow::text).toList();
+        return rows(preview).stream().map(HudRow::displayText).toList();
     }
 
     private static List<HudRow> rows(boolean preview) {
@@ -91,13 +91,28 @@ public final class TreasureChestTracker {
                 : STATE.hudRows(System.currentTimeMillis(), c.treasureDetailsSeconds, c.treasureShowChests, c.treasureInferOpens, c.treasureLastThirtySeconds);
     }
 
+    private static List<HudRow> fittedRows(Minecraft mc, boolean preview) {
+        var rows = rows(preview);
+        var config = ToolkitConfig.get();
+        int available = (int) ((mc.getWindow().getGuiScaledHeight() - 4) / config.treasureScale);
+        int excess = baseHeight(rows, config.treasureHudStyle) - available;
+        if (excess <= 0 || rows.isEmpty() || !rows.getLast().reward()) return rows;
+
+        int firstReward = rows.size() - 1;
+        while (firstReward > 0 && rows.get(firstReward - 1).reward()) firstReward--;
+        int omitted = Math.min(rows.size() - firstReward, Math.ceilDiv(excess, rowHeight(config.treasureHudStyle)));
+        var fitted = new ArrayList<>(rows.subList(0, firstReward));
+        fitted.addAll(rows.subList(firstReward + omitted, rows.size()));
+        return fitted;
+    }
+
     public static int width(Minecraft mc, boolean preview) {
-        var rows = rows(preview); if (rows.isEmpty()) return 0;
+        var rows = fittedRows(mc, preview); if (rows.isEmpty()) return 0;
         var c = ToolkitConfig.get(); float s = (float) c.treasureScale;
         return (int) Math.ceil(Math.min((int) Math.min(300, (mc.getWindow().getGuiScaledWidth() - 4) / s), baseWidth(mc.font, rows, c.treasureHudStyle, c.treasureShowIcons)) * s);
     }
     public static int height(boolean preview) {
-        var rows = rows(preview); if (rows.isEmpty()) return 0;
+        var rows = fittedRows(Minecraft.getInstance(), preview); if (rows.isEmpty()) return 0;
         var c = ToolkitConfig.get();
         return (int) Math.ceil(baseHeight(rows, c.treasureHudStyle) * c.treasureScale);
     }
@@ -110,7 +125,7 @@ public final class TreasureChestTracker {
     }
 
     public static void render(GuiGraphicsExtractor g, Minecraft mc, boolean preview) {
-        var rows = rows(preview); if (rows.isEmpty()) return;
+        var rows = fittedRows(mc, preview); if (rows.isEmpty()) return;
         var c = ToolkitConfig.get(); float s = (float) c.treasureScale;
         int w = Math.min((int) Math.min(300, (mc.getWindow().getGuiScaledWidth() - 4) / s), baseWidth(mc.font, rows, c.treasureHudStyle, c.treasureShowIcons));
         g.pose().pushMatrix(); g.pose().translate(x(mc, preview), y(mc, preview)); g.pose().scale(s, s);
@@ -126,14 +141,28 @@ public final class TreasureChestTracker {
 
     private static int baseWidth(Font f, List<HudRow> rows, Style style, boolean icons) {
         if (rows.isEmpty()) return 0;
-        if (style == Style.CLASSIC) return rows.stream().mapToInt(row -> f.width(row.text())).max().orElse(160) + (icons ? 13 : 0);
+        if (style == Style.CLASSIC) return rows.stream().mapToInt(row -> textWidth(f, row, 1)).max().orElse(160) + (icons ? 13 : 0);
         int ip = icons ? 13 : 0, max = style == Style.CARD ? 96 : style == Style.COMPACT ? 92 : style == Style.MINIMAL ? 82 : 80;
         for (var row : rows) {
             float sc = style == Style.MINIMAL ? (row.timer() ? 0.80f : 0.74f) : (row.timer() ? 0.88f : 0.80f);
             int pad = switch (style) { case CARD -> (row.timer() ? 12 : 16) + ip; case CLEAN -> ip + 6; case COMPACT -> ip + 14; default -> (icons ? 11 : 0) + 12; };
-            max = Math.max(max, (int) Math.ceil(f.width(row.text()) * sc) + pad);
+            max = Math.max(max, textWidth(f, row, sc) + pad);
         }
         return max;
+    }
+
+    private static int textWidth(Font font, HudRow row, float scale) {
+        int text = (int) Math.ceil(font.width(row.text()) * scale);
+        if (!row.reward()) return text;
+        return text + REWARD_SUFFIX_GAP + (int) Math.ceil(font.width(row.suffix()) * scale * REWARD_SUFFIX_SCALE);
+    }
+
+    private static int rowHeight(Style style) {
+        return switch (style) {
+            case COMPACT -> 15;
+            case MINIMAL -> 10;
+            default -> 12;
+        };
     }
 
     private static int baseHeight(List<HudRow> rows, Style style) {
@@ -154,7 +183,7 @@ public final class TreasureChestTracker {
             for (int i = 0; i < rows.size(); i++) {
                 var row = rows.get(i);
                 if (icons) ToolkitTheme.drawItem(g, lineIcon(row), 0, i * 12 - 1, 10);
-                g.text(f, f.plainSubstrByWidth(row.text(), w - tx), tx, i * 12, row.timer() ? COLOR_VALUE : COLOR_COMMON, true);
+                drawRow(g, f, row, tx, i * 12, w - tx, row.timer() ? COLOR_VALUE : COLOR_COMMON, 1, true);
             }
             return;
         }
@@ -175,7 +204,7 @@ public final class TreasureChestTracker {
                 int span = accentSpan(rows, i, 12);
                 if (span >= 0) g.fill(6, cy + 1, 8, cy + 10 + span, lineAccent(row));
                 if (icons) { ToolkitTheme.drawItem(g, lineIcon(row), tx, cy, 10); tx += 13; }
-                drawClip(g, f, row.text(), tx, cy + 1.5f, w - tx - 5, lineTextColor(row), 0.80f, false);
+                drawRow(g, f, row, tx, cy + 1.5f, w - tx - 5, COLOR_VALUE, 0.80f, false);
             }
             return;
         }
@@ -189,7 +218,7 @@ public final class TreasureChestTracker {
                 if (span >= 0) g.fill(1, top, 3, top + 8 + span, lineAccent(row));
                 if (icons) { ToolkitTheme.drawItem(g, lineIcon(row), tx, top, 8); tx += 11; }
                 if (row.timer()) drawHeader(g, f, row.text(), tx, top + 0.5f, w - tx - 4, 0.80f, false);
-                else drawClip(g, f, row.text(), tx, top, w - tx - 4, lineTextColor(row), 0.74f, false);
+                else drawRow(g, f, row, tx, top, w - tx - 4, COLOR_VALUE, 0.74f, false);
             }
             return;
         }
@@ -207,11 +236,11 @@ public final class TreasureChestTracker {
             if (icons) { ToolkitTheme.drawItem(g, lineIcon(row), tx, top + 1, 10); tx += 13; }
             int maxW = w - tx - (clean ? 0 : 5);
             if (row.timer()) drawHeader(g, f, row.text(), tx, top + (clean ? 2f : 2.5f), maxW, 0.88f, clean);
-            else drawClip(g, f, row.text(), tx, top + (clean ? 2f : 3f), maxW, clean && row.rarity() != null ? lineAccent(row) : lineTextColor(row), 0.80f, clean);
+            else drawRow(g, f, row, tx, top + (clean ? 2f : 3f), maxW, clean && row.rarity() != null ? lineAccent(row) : COLOR_VALUE, 0.80f, clean);
         }
     }
 
-    // The reward item and its possible sources share one continuous border.
+    // All reward rows share one continuous border.
     private static int accentSpan(List<HudRow> rows, int index, int rowHeight) {
         if (!rows.get(index).reward()) return 0;
         if (index > 0 && rows.get(index - 1).reward()) return -1;
@@ -241,10 +270,6 @@ public final class TreasureChestTracker {
         };
     }
 
-    private static int lineTextColor(HudRow row) {
-        return row.reward() && row.text().startsWith(POSSIBLE_REWARD) ? COLOR_MUTED : COLOR_VALUE;
-    }
-
     private static ItemStack lineIcon(HudRow row) {
         if (row.rarity() != null) {
             return SHULKER_ICONS.computeIfAbsent(row.rarity(), rarity -> {
@@ -257,11 +282,27 @@ public final class TreasureChestTracker {
                 return new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace(itemId)));
             });
         }
-        if (row.reward()) {
-            if (row.text().startsWith(POSSIBLE_REWARD)) return poolIcon();
-            if (row.text().contains(" shards")) return shardIcon();
-        }
+        if (row.reward() && row.text().endsWith(" shards")) return shardIcon();
         return chestIcon();
+    }
+
+    private static void drawRow(GuiGraphicsExtractor g, Font f, HudRow row, int x, float y, int maxW, int color, float scale, boolean shadow) {
+        if (!row.reward()) {
+            drawClip(g, f, row.text(), x, y, maxW, color, scale, shadow);
+            return;
+        }
+        float suffixScale = scale * REWARD_SUFFIX_SCALE;
+        int suffixWidth = (int) Math.ceil(f.width(row.suffix()) * suffixScale);
+        int itemWidth = maxW - suffixWidth - REWARD_SUFFIX_GAP;
+        if (itemWidth < 16) {
+            drawClip(g, f, row.text(), x, y, maxW, color, scale, shadow);
+            return;
+        }
+        String item = f.plainSubstrByWidth(row.text(), (int) (itemWidth / scale));
+        ToolkitTheme.drawText(g, f, item, x, y, color, scale, shadow);
+        int suffixX = x + (int) Math.ceil(f.width(item) * scale) + REWARD_SUFFIX_GAP;
+        float suffixY = y + (f.lineHeight - 2) * (scale - suffixScale);
+        ToolkitTheme.drawText(g, f, row.suffix(), suffixX, suffixY, COLOR_MUTED, suffixScale, shadow);
     }
 
     private static void drawClip(GuiGraphicsExtractor g, Font f, String text, int x, float y, int maxW, int color, float s, boolean shadow) {

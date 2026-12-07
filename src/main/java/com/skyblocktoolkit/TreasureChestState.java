@@ -20,24 +20,26 @@ public final class TreasureChestState {
         public final Rarity rarity; public final String location; public final long at;
         public int confirmed,matched,possible;
         Chest(Rarity rarity,String location,long at){this.rarity=rarity;this.location=location;this.at=at;}
-        String label() { return rarity.label + " " + location; }
     }
-    record HudRow(String text, Rarity rarity, boolean reward) {
-        boolean timer() { return rarity == null && !reward; }
+    record HudRow(String text, Rarity rarity, String suffix) {
+        boolean reward() { return suffix != null; }
+        boolean timer() { return rarity == null && !reward(); }
+        String displayText() { return reward() ? text + " " + suffix : text; }
     }
+    private record Reward(HudRow row, long at) {}
 
     private static final Comparator<Chest> BY_RARITY = Comparator.comparing(chest -> chest.rarity);
+    private static final int MAX_RECENT_REWARDS = 36;
     private static final String RARITIES = "(Rare|Epic|Legendary|Mythic(?:al)?)";
     private static final Pattern SPAWN=Pattern.compile("^A[n]? " + RARITIES + " Treasure Chest was discovered in (.+)$",Pattern.CASE_INSENSITIVE);
     private static final Pattern OPEN=Pattern.compile("^([A-Za-z0-9_.]{1,32}) opened the (?:" + RARITIES + " )?Treasure Chest(?: in (PHARAOH'S (?:TOMB|REALM)))? and received: (.+)$",Pattern.CASE_INSENSITIVE);
     private static final Pattern SHARDS=Pattern.compile("Gold Shards?\\s+(\\d+)x",Pattern.CASE_INSENSITIVE);
     private static final Pattern TIME=Pattern.compile("Time:\\s*(?:(\\d+)h\\s*)?(?:(\\d+)m\\s*)?(?:(\\d+)s)?",Pattern.CASE_INSENSITIVE);
     private final List<Chest> chests=new ArrayList<>();
+    private final Deque<Reward> rewards = new ArrayDeque<>();
     private long deadline;
     private boolean estimated;
-    private List<String> reward=List.of();
-    private long rewardAt;
-    public void reset(){chests.clear();deadline=0;reward=List.of();rewardAt=0;estimated=false;}
+    public void reset(){chests.clear();rewards.clear();deadline=0;estimated=false;}
     public static String clean(String s){return s.replaceAll("§.","").replaceAll("[^\\p{L}\\p{N}_.:' /×-]","").strip().replaceAll("\\s+"," ");}
     public static long menuSeconds(String text){
         var m=TIME.matcher(clean(text));if(!m.find()||(m.group(1)==null&&m.group(2)==null&&m.group(3)==null))return -1;
@@ -77,35 +79,36 @@ public final class TreasureChestState {
         boolean certain = location != null && pools.size() == 1 && candidates.size() == 1;
         // Direct evidence can take a slot previously filled by a tentative match.
         if (!certain) candidates = candidates.stream().filter(c -> c.matched < c.rarity.capacity).toList();
+        EnumSet<Rarity> matching = EnumSet.noneOf(Rarity.class);
         for (var chest : candidates) {
+            matching.add(chest.rarity);
             if (certain) chest.confirmed++;
             if (candidates.size() == 1) chest.matched = Math.min(chest.rarity.capacity, chest.matched + 1);
             chest.possible = Math.min(chest.rarity.capacity, chest.possible + 1);
         }
 
-        reward = switch (candidates.size()) {
-            case 0 -> List.of(detail + " · no matching chest");
-            case 1 -> List.of(detail + " · " + candidates.getFirst().label());
-            default -> List.of(detail,
-                    "Possible: " + String.join(" / ", candidates.stream().sorted(BY_RARITY).map(Chest::label).distinct().toList()));
-        };
-        rewardAt = now;
+        String sources;
+        if (matching.isEmpty()) sources = "no match";
+        else if (matching.size() > 1 && pools.size() == Rarity.values().length && location == null) sources = "all";
+        else sources = String.join("/", matching.stream().map(r -> r.label.toLowerCase(Locale.ROOT)).toList());
+        if (rewards.size() == MAX_RECENT_REWARDS) rewards.removeFirst();
+        rewards.addLast(new Reward(new HudRow(detail, null, "(" + sources + ")"), now));
     }
     public List<String> lines(long now,int seconds,boolean showChests,boolean infer){
         return lines(now,seconds,showChests,infer,false);
     }
     public List<String> lines(long now,int seconds,boolean showChests,boolean infer,boolean lastThirtySeconds){
-        return hudRows(now, seconds, showChests, infer, lastThirtySeconds).stream().map(HudRow::text).toList();
+        return hudRows(now, seconds, showChests, infer, lastThirtySeconds).stream().map(HudRow::displayText).toList();
     }
 
     List<HudRow> hudRows(long now,int seconds,boolean showChests,boolean infer,boolean lastThirtySeconds){
         // Advance estimated cycles even while the countdown is hidden.
         String countdown=timer(now);
         List<HudRow> result=new ArrayList<>();
-        if(!lastThirtySeconds||(deadline!=0&&deadline-now<=30_000))result.add(new HudRow(countdown, null, false));
-        int timerRows=result.size();
+        if(!lastThirtySeconds||(deadline!=0&&deadline-now<=30_000))result.add(new HudRow(countdown, null, null));
         if(showChests){
-            var visible = chests.stream().filter(c -> now - c.at < seconds * 1000L).sorted(BY_RARITY).toList();
+            long detailsDuration = seconds * 1000L;
+            var visible = chests.stream().filter(c -> now - c.at < detailsDuration).sorted(BY_RARITY).toList();
             for (var c : visible) {
                 int mostLeft = c.rarity.capacity - (infer ? c.matched : c.confirmed);
                 int fewestLeft = c.rarity.capacity - (infer ? c.possible : c.confirmed);
@@ -113,10 +116,12 @@ public final class TreasureChestState {
                 for (int left = fewestLeft + 1; left <= mostLeft; left++) {
                     count.append(left == mostLeft ? " or " : ", ").append(left);
                 }
-                result.add(new HudRow(c.rarity.label + " · " + c.location + " · " + count + " left", c.rarity, false));
+                result.add(new HudRow(c.rarity.label + " · " + c.location + " · " + count + " left", c.rarity, null));
             }
-            if(infer&&now-rewardAt<seconds*1000L&&result.size()>timerRows){
-                for (String line : reward) result.add(new HudRow(line, null, true));
+            if (infer && !visible.isEmpty()) {
+                for (var reward : rewards) {
+                    if (now - reward.at() < detailsDuration) result.add(reward.row());
+                }
             }
         }
         return result;

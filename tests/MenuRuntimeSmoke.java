@@ -1026,8 +1026,14 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         TreasureChestTracker.chat("An Epic Treasure Chest was discovered in PHARAOH'S TOMB");
         TreasureChestTracker.chat("Pilot opened the Treasure Chest and received: Gold Shard 150x");
         var rewardRows = TreasureChestTracker.STATE.lines(rewardTime, 120, true, true, true);
-        check(rewardRows.equals(java.util.List.of("Epic · Tomb · 2 left", "150 shards · Epic Tomb")),
+        check(rewardRows.equals(java.util.List.of("Epic · Tomb · 2 left", "150 shards (epic)")),
             "A chat reward matches the only compatible discovered chest");
+        TreasureChestTracker.chat("A Rare Treasure Chest was discovered in PHARAOH'S REALM");
+        TreasureChestTracker.chat("Pilot opened the Treasure Chest and received: Gold Shard 110x");
+        TreasureChestTracker.chat("Pilot opened the Treasure Chest and received: Pharaoh Sword");
+        rewardRows = TreasureChestTracker.STATE.lines(System.currentTimeMillis(), 120, true, true, true);
+        check(rewardRows.subList(2, rewardRows.size()).equals(java.util.List.of("150 shards (epic)", "110 shards (rare/epic)", "Pharaoh Sword (all)")),
+            "The reward list keeps multiple chat finds with inline sources");
         TreasureChestTracker.STATE.reset();
         cfg.treasureHudX=180;cfg.treasureHudY=140;cfg.treasureScale=1;
         mc.setScreenAndShow(new ToolkitScreen(null,5));var layoutScreen=(ToolkitScreen)mc.gui.screen();
