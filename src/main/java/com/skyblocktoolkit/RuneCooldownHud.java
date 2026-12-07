@@ -109,6 +109,7 @@ public final class RuneCooldownHud {
     private static final Map<String, VisibleCard> VISIBLE = new HashMap<>();
     private static final Map<String, Integer> OBSERVED_MAX_SECONDS = new HashMap<>();
     private static final Map<String, ItemStack> EQUIPPED_ICONS = new HashMap<>();
+    private static final Map<String, ItemStack> DISPLAY_ICONS = new HashMap<>();
     private static final Map<ItemDisplayEntityRenderState, ItemStack> ITEM_STACKS = new IdentityHashMap<>();
     private static final List<AdornLayer> LAYERS = new ArrayList<>();
     private static final List<CardAnchor> LABELS = new ArrayList<>();
@@ -142,6 +143,7 @@ public final class RuneCooldownHud {
             PARSED.clear();
             OBSERVED_MAX_SECONDS.clear();
             EQUIPPED_ICONS.clear();
+            DISPLAY_ICONS.clear();
             equippedScanAt = 0;
             frameLevel = new WeakReference<>(mc.level);
         }
@@ -301,18 +303,24 @@ public final class RuneCooldownHud {
     }
 
     private static ItemStack resolveLiveIcon(Minecraft mc, VisibleCard visible) {
-        if (!visible.icon.isEmpty()) return visible.icon;
-        if (mc.player == null) return ItemStack.EMPTY;
         String key = visible.card.title().toLowerCase(Locale.ROOT);
-        long now = System.currentTimeMillis();
-        if (now - equippedScanAt > 1000L) {
-            EQUIPPED_ICONS.clear();
-            equippedScanAt = now;
+        // Prefer the player's real equipped/inventory item matching this rune:
+        // it always has a valid GUI model and never flickers as the camera moves.
+        if (mc.player != null) {
+            long now = System.currentTimeMillis();
+            if (now - equippedScanAt > 1000L) {
+                EQUIPPED_ICONS.clear();
+                equippedScanAt = now;
+            }
+            ItemStack equipped = EQUIPPED_ICONS.computeIfAbsent(key, k -> findEquippedRuneItem(mc, k));
+            if (!equipped.isEmpty()) return equipped;
         }
-        if (EQUIPPED_ICONS.containsKey(key)) return EQUIPPED_ICONS.get(key);
-        ItemStack matched = findEquippedRuneItem(mc, key);
-        EQUIPPED_ICONS.put(key, matched);
-        return matched;
+        // Fallback to the native Adorn ItemDisplay icon (cached per rune to prevent camera-angle flicker).
+        if (!visible.icon.isEmpty()) {
+            DISPLAY_ICONS.put(key, visible.icon);
+            return visible.icon;
+        }
+        return DISPLAY_ICONS.getOrDefault(key, ItemStack.EMPTY);
     }
 
     private static ItemStack findEquippedRuneItem(Minecraft mc, String runeTitleLower) {
@@ -327,7 +335,8 @@ public final class RuneCooldownHud {
             if (itemMentionsRune(stack, runeTitleLower, baseName)) return stack.copy();
         }
         var inv = mc.player.getInventory();
-        for (int i = 0; i < 9; i++) {
+        int size = Math.min(36, inv.getContainerSize());
+        for (int i = 0; i < size; i++) {
             ItemStack stack = inv.getItem(i);
             if (itemMentionsRune(stack, runeTitleLower, baseName)) return stack.copy();
         }
@@ -336,13 +345,19 @@ public final class RuneCooldownHud {
 
     private static boolean itemMentionsRune(ItemStack stack, String fullTitle, String baseName) {
         if (stack == null || stack.isEmpty()) return false;
+        String name = stripFormatting(stack.getHoverName().getString());
+        if (name.contains(fullTitle) || name.contains(baseName)) return true;
         var lore = stack.get(DataComponents.LORE);
         if (lore == null) return false;
         for (var line : lore.lines()) {
-            String plain = line.getString().toLowerCase(Locale.ROOT);
+            String plain = stripFormatting(line.getString());
             if (plain.contains(fullTitle) || plain.contains(baseName)) return true;
         }
         return false;
+    }
+
+    private static String stripFormatting(String text) {
+        return text.replaceAll("(?i)§[0-9a-fk-orx]", "").toLowerCase(Locale.ROOT);
     }
 
     static Style activeCustomStyle(ToolkitConfig config) {
