@@ -394,94 +394,43 @@ public class BoosterHudOverlay implements HudElement {
         if (config.realmCropIncome) renderEarningsIcon(g, HOE_ICON, iconX, y);
     }
 
-    private static final float INCOME_LABEL_SCALE = .85f;
-    private static final float INCOME_FORMULA_SCALE = 2f / 3f;
-
-    private record IncomeLine(Identifier icon, String label, String value, String formula) {
-        private IncomeLine(Identifier icon, String label, double rate, String formula) {
-            this(icon, label, BoosterStatsManager.formatMoney(rate) + "/h", formula);
-        }
-        private int height() { return formula.isEmpty() ? 19 : 27; }
-    }
-
     private static void renderIncomeDetails(GuiGraphicsExtractor g, Font font, BoosterStatsManager.CropIncome income,
                                             int x, int y, ScreenRectangle harvestBounds) {
         var config = ToolkitConfig.get();
-        var lines = new ArrayList<IncomeLine>(5);
+        var lines = new ArrayList<com.skyblocktoolkit.EarningsHud.IncomeDetail>(5);
         if (income.cashReady()) {
-            lines.add(new IncomeLine(CASH_ICON, "Base cash", income.baseCash(), ""));
+            lines.add(new com.skyblocktoolkit.EarningsHud.IncomeDetail(
+                    com.skyblocktoolkit.EarningsHud.emerald(), com.skyblocktoolkit.EarningsHud.moneyAccent(),
+                    "Base cash", BoosterStatsManager.formatMoney(income.baseCash()) + "/h", "", income.baseCash()));
             double bonus = income.cash() - income.baseCash();
-            if (bonus > 0) lines.add(new IncomeLine(BOOSTER_ICON, "Booster estimate", bonus, ""));
+            if (bonus > 0) {
+                lines.add(new com.skyblocktoolkit.EarningsHud.IncomeDetail(
+                        com.skyblocktoolkit.EarningsHud.blaze(), com.skyblocktoolkit.EarningsHud.boosterAccent(),
+                        "Booster estimate", BoosterStatsManager.formatMoney(bonus) + "/h", "", bonus));
+            }
         }
         if (income.shards() > 0 && config.goldShardIgm() > 0) {
-            lines.add(itemIncomeLine(SHARD_ICON, "Gold shards", income.shards(),
-                    config.goldShardIgm(), config.prices.batchSize(Item.GOLD_SHARD)));
+            lines.add(itemIncomeDetail(com.skyblocktoolkit.EarningsHud.shard(), com.skyblocktoolkit.EarningsHud.shardAccent(),
+                    "Gold shards", income.shards(), config.goldShardIgm(), config.prices.batchSize(Item.GOLD_SHARD)));
         }
         if (income.keys() > 0) {
-            lines.add(itemIncomeLine(KEY_ICON, "Vote Keys", income.keys(),
-                    config.voteKeyIgm(), config.prices.batchSize(Item.VOTE_KEY)));
+            lines.add(itemIncomeDetail(com.skyblocktoolkit.EarningsHud.key(), com.skyblocktoolkit.EarningsHud.keyAccent(),
+                    "Vote Keys", income.keys(), config.voteKeyIgm(), config.prices.batchSize(Item.VOTE_KEY)));
         }
         if (income.realmCrops() > 0) {
-            lines.add(itemIncomeLine(HOE_ICON, "Realm payment", income.realmCrops(),
-                    config.realmIgmPerMillion() / 1_000_000, config.prices.realmBatch()));
+            lines.add(itemIncomeDetail(com.skyblocktoolkit.EarningsHud.hoe(), com.skyblocktoolkit.EarningsHud.realmAccent(),
+                    "Realm payment", income.realmCrops(), config.realmIgmPerMillion() / 1_000_000, config.prices.realmBatch()));
         }
-
-        int preferredWidth = 164;
-        int height = lines.isEmpty() ? 22 : 10;
-        for (var line : lines) {
-            int labelWidth = (int) Math.ceil(font.width(line.label()) * INCOME_LABEL_SCALE);
-            int formulaWidth = (int) Math.ceil(font.width(line.formula()) * INCOME_FORMULA_SCALE);
-            preferredWidth = Math.max(preferredWidth, labelWidth + font.width(line.value()) + 43);
-            preferredWidth = Math.max(preferredWidth, formulaWidth + 32);
-            height += line.height();
-        }
-        int width = Math.min(preferredWidth, g.guiWidth() - 4);
-        int left = Math.clamp(x, 2, Math.max(2, g.guiWidth() - width - 2));
-        int below = y + 13;
-        int above = y - height - 4;
-        if (harvestBounds != null) {
-            if (new ScreenRectangle(left, below, width, height).overlaps(harvestBounds)) {
-                below = harvestBounds.bottom() + 4;
-            }
-            if (new ScreenRectangle(left, above, width, height).overlaps(harvestBounds)) {
-                above = harvestBounds.top() - height - 4;
-            }
-        }
-        int lastTop = Math.max(2, g.guiHeight() - height - 2);
-        int top = below <= lastTop ? below : above >= 2 ? above : lastTop;
-        drawGlassCard(g, left, top, width, height, 0xCC0B0D12, HUD_CARD_BORDER);
-        if (lines.isEmpty()) {
-            g.text(font, "Waiting for income data", left + 8, top + 7, ToolkitTheme.ALERT_MUTED, true);
-            return;
-        }
-        int row = top + 8;
-        for (var line : lines) {
-            renderEarningsIcon(g, line.icon(), left + 8, row);
-            int valueX = left + width - 8 - font.width(line.value());
-            drawIncomeCaption(g, font, line.label(), left + 20, row + 1, valueX - left - 28, INCOME_LABEL_SCALE);
-            g.text(font, line.value(), valueX, row, ToolkitTheme.ALERT_TEXT, true);
-            if (!line.formula().isEmpty()) {
-                drawIncomeCaption(g, font, line.formula(), left + 24, row + 12, width - 32, INCOME_FORMULA_SCALE);
-            }
-            row += line.height();
-        }
+        com.skyblocktoolkit.EarningsHud.renderDetails(g, font, lines, x, y, harvestBounds);
     }
 
-    private static void drawIncomeCaption(GuiGraphicsExtractor g, Font font, String text,
-                                          int x, int y, int width, float scale) {
-        String clipped = font.substrByWidth(Component.literal(text), Math.max(0, (int) (width / scale))).getString();
-        g.pose().pushMatrix();
-        g.pose().translate(x, y);
-        g.pose().scale(scale, scale);
-        g.text(font, clipped, 0, 0, ToolkitTheme.ALERT_MUTED, true);
-        g.pose().popMatrix();
-    }
-
-    private static IncomeLine itemIncomeLine(Identifier icon, String label, double rate, double unitPrice, int per) {
+    private static com.skyblocktoolkit.EarningsHud.IncomeDetail itemIncomeDetail(
+            net.minecraft.world.item.ItemStack icon, int accent, String label, double rate, double unitPrice, int per) {
         double quantity = rate / unitPrice;
         String formula = CropHarvestTracker.format(quantity) + "/h × " + BoosterStatsManager.formatMoney(unitPrice * per)
                 + (per == 1 ? "" : " / " + CompactMoney.price(per));
-        return new IncomeLine(icon, label, rate, formula);
+        return new com.skyblocktoolkit.EarningsHud.IncomeDetail(
+                icon, accent, label, BoosterStatsManager.formatMoney(rate) + "/h", formula, rate);
     }
 
     private static void renderUnregisteredCropIcon(GuiGraphicsExtractor g, int x, int y) {

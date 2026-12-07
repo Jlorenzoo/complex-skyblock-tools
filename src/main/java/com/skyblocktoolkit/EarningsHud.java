@@ -9,6 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -55,12 +56,22 @@ public final class EarningsHud {
             boolean cropUnregistered,
             List<ItemStack> badges) {}
 
+    public record IncomeDetail(
+            ItemStack icon,
+            int accentColor,
+            String label,
+            String value,
+            String formula,
+            double rate) {}
+
     public static final int DEFAULT_SIZE = 100;
     public static final List<Integer> SIZES = List.of(60, 70, 80, 90, 100, 110, 120, 130, 140, 150);
 
     private static final int COLOR_MONEY = ToolkitTheme.MONEY_TIMER;
     private static final int COLOR_XP = ToolkitTheme.XP_TIMER;
     private static final int COLOR_HARVEST = 0xFFF2C14E;
+    private static final int COLOR_BOOSTER = 0xFFFF8C42;
+    private static final int COLOR_KEY = 0xFF56CCF2;
     private static final int COLOR_LABEL = 0xFFB8C0CE;
     private static final int COLOR_MUTED = 0xFF8B93A3;
     private static final int COLOR_VALUE = 0xFFF5F7FB;
@@ -68,6 +79,8 @@ public final class EarningsHud {
     private static final int BG_PANEL = 0xB80C0F15;
     private static final int BG_STRIP = 0xA40C0F15;
     private static final int BG_BAR = 0xAC0C0F15;
+    private static final int BG_DETAIL_CLEAN = 0x8C0C0F15;
+    private static final int BG_DETAIL_CARD = 0xC20C0F15;
     private static final int DIVIDER = 0x1EFFFFFF;
 
     private static final float CLEAN_LABEL_SCALE = 0.80f;
@@ -89,18 +102,25 @@ public final class EarningsHud {
     private static final int BADGE_SIZE = 9;
     private static final int BADGE_STEP = 10;
 
-    private static ItemStack emeraldIcon, rodIcon, xpIcon, wheatIcon, shardIcon, keyIcon, hoeIcon;
+    private static ItemStack emeraldIcon, rodIcon, xpIcon, wheatIcon, shardIcon, keyIcon, hoeIcon, blazeIcon;
     private static List<StatRow> sampleRows;
 
     private EarningsHud() {}
 
-    private static ItemStack emerald() { return emeraldIcon != null ? emeraldIcon : (emeraldIcon = new ItemStack(Items.EMERALD)); }
-    private static ItemStack rod() { return rodIcon != null ? rodIcon : (rodIcon = new ItemStack(Items.FISHING_ROD)); }
-    private static ItemStack xpBottle() { return xpIcon != null ? xpIcon : (xpIcon = new ItemStack(Items.EXPERIENCE_BOTTLE)); }
-    private static ItemStack wheat() { return wheatIcon != null ? wheatIcon : (wheatIcon = new ItemStack(Items.WHEAT)); }
-    private static ItemStack shard() { return shardIcon != null ? shardIcon : (shardIcon = new ItemStack(Items.GOLD_NUGGET)); }
-    private static ItemStack key() { return keyIcon != null ? keyIcon : (keyIcon = new ItemStack(Items.TRIPWIRE_HOOK)); }
-    private static ItemStack hoe() { return hoeIcon != null ? hoeIcon : (hoeIcon = new ItemStack(Items.GOLDEN_HOE)); }
+    public static ItemStack emerald() { return emeraldIcon != null ? emeraldIcon : (emeraldIcon = new ItemStack(Items.EMERALD)); }
+    public static ItemStack rod() { return rodIcon != null ? rodIcon : (rodIcon = new ItemStack(Items.FISHING_ROD)); }
+    public static ItemStack xpBottle() { return xpIcon != null ? xpIcon : (xpIcon = new ItemStack(Items.EXPERIENCE_BOTTLE)); }
+    public static ItemStack wheat() { return wheatIcon != null ? wheatIcon : (wheatIcon = new ItemStack(Items.WHEAT)); }
+    public static ItemStack shard() { return shardIcon != null ? shardIcon : (shardIcon = new ItemStack(Items.GOLD_NUGGET)); }
+    public static ItemStack key() { return keyIcon != null ? keyIcon : (keyIcon = new ItemStack(Items.TRIPWIRE_HOOK)); }
+    public static ItemStack hoe() { return hoeIcon != null ? hoeIcon : (hoeIcon = new ItemStack(Items.GOLDEN_HOE)); }
+    public static ItemStack blaze() { return blazeIcon != null ? blazeIcon : (blazeIcon = new ItemStack(Items.BLAZE_POWDER)); }
+
+    public static int moneyAccent() { return COLOR_MONEY; }
+    public static int boosterAccent() { return COLOR_BOOSTER; }
+    public static int shardAccent() { return COLOR_HARVEST; }
+    public static int keyAccent() { return COLOR_KEY; }
+    public static int realmAccent() { return COLOR_HARVEST; }
 
     public static int clampSize(int size) {
         return Math.round(Math.clamp(size, SIZES.getFirst(), SIZES.getLast()) / 10f) * 10;
@@ -531,6 +551,116 @@ public final class EarningsHud {
         g.pose().translate(x, y);
         g.pose().scale(scale, scale);
         g.text(font, text, 0, 0, color, shadow);
+        g.pose().popMatrix();
+    }
+
+    // --- Extended income breakdown (` key) ---
+
+    private static final float DETAIL_LABEL_SCALE = 0.80f;
+    private static final float DETAIL_VALUE_SCALE = 0.86f;
+    private static final float DETAIL_FORMULA_SCALE = 0.68f;
+    private static final int DETAIL_PAD_X = 7;
+    private static final int DETAIL_PAD_Y = 6;
+    private static final int DETAIL_ROW_GAP = 5;
+
+    private static int detailRowHeight(IncomeDetail line) {
+        return line.formula().isEmpty() ? 12 : 20;
+    }
+
+    /** Renders the extended income breakdown styled to match the active Earnings HUD preset and scale. */
+    public static void renderDetails(GuiGraphicsExtractor g, Font font, List<IncomeDetail> lines,
+                                     int anchorX, int anchorY, ScreenRectangle stackBounds) {
+        var cfg = ToolkitConfig.get();
+        Style style = cfg.earningsHudStyle;
+        boolean showIcons = cfg.earningsShowIcons;
+        float s = scale();
+        boolean shadow = style == Style.CLEAN || style == Style.CLASSIC;
+
+        double totalRate = 0;
+        for (var line : lines) totalRate += Math.max(0, line.rate());
+        boolean showShare = lines.size() > 1 && totalRate > 0;
+
+        int prefixW = DETAIL_PAD_X + 5 + (showIcons ? 13 : 0);
+        int baseW = 148;
+        int baseH = lines.isEmpty() ? 20 : DETAIL_PAD_Y * 2;
+        for (int i = 0; i < lines.size(); i++) {
+            var line = lines.get(i);
+            int labelW = (int) Math.ceil(font.width(line.label()) * DETAIL_LABEL_SCALE);
+            int valueW = (int) Math.ceil(font.width(line.value()) * DETAIL_VALUE_SCALE);
+            baseW = Math.max(baseW, prefixW + labelW + 12 + valueW + DETAIL_PAD_X);
+            if (!line.formula().isEmpty()) {
+                int formulaW = (int) Math.ceil(font.width(line.formula()) * DETAIL_FORMULA_SCALE);
+                int shareW = showShare ? 22 : 0;
+                baseW = Math.max(baseW, prefixW + formulaW + shareW + DETAIL_PAD_X);
+            }
+            baseH += detailRowHeight(line);
+            if (i > 0) baseH += DETAIL_ROW_GAP;
+        }
+
+        int maxBaseW = Math.max(90, (int) ((g.guiWidth() - 4) / s));
+        baseW = Math.min(baseW, maxBaseW);
+        int scaledW = (int) Math.ceil(baseW * s);
+        int scaledH = (int) Math.ceil(baseH * s);
+
+        int left = Math.clamp(anchorX, 2, Math.max(2, g.guiWidth() - scaledW - 2));
+        int below = (stackBounds != null ? stackBounds.bottom() + 3 : anchorY + 14);
+        int above = (stackBounds != null ? stackBounds.top() : anchorY) - scaledH - 3;
+        int lastTop = Math.max(2, g.guiHeight() - scaledH - 2);
+        int top = below <= lastTop ? below : (above >= 2 ? above : lastTop);
+
+        g.pose().pushMatrix();
+        g.pose().translate(left, top);
+        g.pose().scale(s, s);
+
+        if (style == Style.CLASSIC) {
+            BoosterHudOverlay.drawGlassCard(g, 0, 0, baseW, baseH, 0xCC0B0D12, BoosterHudOverlay.HUD_CARD_BORDER);
+        } else {
+            ToolkitTheme.fillRound(g, 0, 0, baseW, baseH, 4, style == Style.CLEAN ? BG_DETAIL_CLEAN : BG_DETAIL_CARD);
+        }
+
+        if (lines.isEmpty()) {
+            drawScaledText(g, font, "Waiting for income data", DETAIL_PAD_X, DETAIL_PAD_Y, COLOR_MUTED, DETAIL_LABEL_SCALE, shadow);
+            g.pose().popMatrix();
+            return;
+        }
+
+        int curY = DETAIL_PAD_Y;
+        for (int i = 0; i < lines.size(); i++) {
+            var line = lines.get(i);
+            int rowH = detailRowHeight(line);
+            if (i > 0) {
+                g.fill(DETAIL_PAD_X, curY - 3, baseW - DETAIL_PAD_X, curY - 2, DIVIDER);
+            }
+            // Left color-coded accent bar
+            g.fill(DETAIL_PAD_X, curY + 1, DETAIL_PAD_X + 2, curY + rowH - 1, line.accentColor());
+
+            int textX = DETAIL_PAD_X + 5;
+            if (showIcons && !line.icon().isEmpty()) {
+                drawScaledItem(g, line.icon(), textX, curY + (line.formula().isEmpty() ? 1 : 2), ICON_SIZE);
+                textX += 13;
+            }
+
+            int valueW = Math.round(font.width(line.value()) * DETAIL_VALUE_SCALE);
+            int valueX = baseW - DETAIL_PAD_X - valueW;
+            int maxLabelW = Math.max(20, valueX - textX - 6);
+            String clippedLabel = font.substrByWidth(Component.literal(line.label()), (int) (maxLabelW / DETAIL_LABEL_SCALE)).getString();
+            drawScaledText(g, font, clippedLabel, textX, curY + 2f, COLOR_LABEL, DETAIL_LABEL_SCALE, shadow);
+            drawScaledText(g, font, line.value(), valueX, curY + 1.5f, COLOR_VALUE, DETAIL_VALUE_SCALE, shadow);
+
+            if (!line.formula().isEmpty()) {
+                String shareText = showShare ? Math.round((line.rate() / totalRate) * 100.0) + "%" : "";
+                int shareW = shareText.isEmpty() ? 0 : Math.round(font.width(shareText) * DETAIL_FORMULA_SCALE) + 6;
+                int maxFormulaW = Math.max(20, baseW - DETAIL_PAD_X - textX - shareW);
+                String clippedFormula = font.substrByWidth(Component.literal(line.formula()), (int) (maxFormulaW / DETAIL_FORMULA_SCALE)).getString();
+                drawScaledText(g, font, clippedFormula, textX, curY + 12.5f, COLOR_MUTED, DETAIL_FORMULA_SCALE, shadow);
+                if (!shareText.isEmpty()) {
+                    int shareX = baseW - DETAIL_PAD_X - Math.round(font.width(shareText) * DETAIL_FORMULA_SCALE);
+                    drawScaledText(g, font, shareText, shareX, curY + 12.5f, line.accentColor(), DETAIL_FORMULA_SCALE, shadow);
+                }
+            }
+            curY += rowH + DETAIL_ROW_GAP;
+        }
+
         g.pose().popMatrix();
     }
 }

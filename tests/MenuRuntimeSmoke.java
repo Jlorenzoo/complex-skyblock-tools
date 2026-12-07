@@ -1333,8 +1333,36 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     && reloaded.earningsShowIcons,
                     "Earnings HUD style, size and icon setting survive reload");
             }
-            case 2 -> capture(mc, "earnings-hud-editor-" + sample);
+            case 2 -> {
+                capture(mc, "earnings-hud-editor-" + sample);
+                if (sample == 0) {
+                    // Render a live extended breakdown screen matching Top bar + Gold shards + Realm payment.
+                    cfg.earningsHudStyle = EarningsHud.Style.HORIZONTAL;
+                    cfg.earningsHudSize = 100;
+                    cfg.earningsShowIcons = true;
+                    mc.setScreenAndShow(new Screen(Component.literal("Earnings Breakdown Preview")) {
+                        @Override
+                        public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float dt) {
+                            g.fill(0, 0, width, height, 0xFF10141B);
+                            var rows = java.util.List.of(
+                                new EarningsHud.StatRow(EarningsHudStack.Row.MONEY, "Money", "~$268.52M/h", "Earning: ~$268.52M/h",
+                                    EarningsHud.emerald(), EarningsHud.moneyAccent(), true, false,
+                                    java.util.List.of(EarningsHud.shard(), EarningsHud.hoe())),
+                                new EarningsHud.StatRow(EarningsHudStack.Row.HARVEST, "Harvest", "169.2K/h", "Harvest (60s): 169.2K/h",
+                                    EarningsHud.wheat(), EarningsHud.realmAccent(), true, false, java.util.List.of()));
+                            var bounds = EarningsHud.renderStack(g, mc, rows);
+                            var details = java.util.List.of(
+                                new EarningsHud.IncomeDetail(EarningsHud.shard(), EarningsHud.shardAccent(),
+                                    "Gold shards", "$95.92M/h", "780/h × $212.5M / 1.728K", 95_920_000),
+                                new EarningsHud.IncomeDetail(EarningsHud.hoe(), EarningsHud.realmAccent(),
+                                    "Realm payment", "$172.59M/h", "169.2K/h × $1.02B / 1M", 172_590_000));
+                            EarningsHud.renderDetails(g, mc.font, details, bounds.left(), bounds.top(), bounds);
+                        }
+                    });
+                }
+            }
             case 3 -> {
+                if (sample == 0) capture(mc, "earnings-hud-breakdown");
                 mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE, 0, 0));
                 cfg.earningsHudStyle = EarningsHud.Style.CLEAN;
                 cfg.earningsHudSize = EarningsHud.DEFAULT_SIZE;
