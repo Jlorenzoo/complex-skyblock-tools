@@ -2,9 +2,29 @@ package com.skyblocktoolkit;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ItemLike;
+import java.util.IdentityHashMap;
+import java.util.Map;
 /** Restrained shared colors and small native-pixel corner radii. */
 public final class ToolkitTheme {
+    private static final Map<Item,ItemStack> ICON_CACHE=new IdentityHashMap<>();
+    /** Returns a cached display stack, or ItemStack.EMPTY before MC 26.2 binds item components. */
+    public static ItemStack iconStack(ItemLike item){
+        if(item==null)return ItemStack.EMPTY;
+        Item asItem=item.asItem();
+        if(asItem==null)return ItemStack.EMPTY;
+        ItemStack cached=ICON_CACHE.get(asItem);
+        if(cached!=null)return cached;
+        try{
+            ItemStack stack=new ItemStack(asItem);
+            if(!stack.isEmpty())ICON_CACHE.put(asItem,stack);
+            return stack;
+        }catch(NullPointerException|IllegalStateException ignored){
+            return ItemStack.EMPTY;
+        }
+    }
     public static ToolkitPalette palette(){
         var menu=ToolkitAppearance.menu();
         return ToolkitConfig.get().lightMode?menu.light():menu.dark();

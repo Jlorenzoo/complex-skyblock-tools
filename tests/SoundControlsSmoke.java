@@ -124,7 +124,32 @@ public final class SoundControlsSmoke implements PreLaunchEntrypoint {
             volumeMethod.invoke(channelInstance,.4f);
             check(AL10.alGetSourcef(source,AL10.AL_MAX_GAIN)==1 && AL10.alGetError()==AL10.AL_NO_ERROR,"pooled channel gain reset");
             AL10.alDeleteSources(source);ALC10.alcMakeContextCurrent(0);ALC10.alcDestroyContext(context);ALC10.alcCloseDevice(device);
-            System.out.println("PASS: real Fabric audio mixins, native gain, mute, game sound isolation, channel reuse, independent settings and persistence");
+
+            // Verify every non-mixin mod class initializes cleanly on 26.2 before world/item components are bound.
+            net.minecraft.SharedConstants.tryDetectVersion();
+            net.minecraft.server.Bootstrap.bootStrap();
+            var container = FabricLoader.getInstance().getModContainer("skyblocktoolkit").orElseThrow();
+            var modClasses = new java.util.ArrayList<String>();
+            for (var root : container.getRootPaths()) {
+                try (var stream = Files.walk(root)) {
+                    stream.filter(p -> p.toString().endsWith(".class")).forEach(p -> {
+                        String rel = root.relativize(p).toString().replace('\\', '/');
+                        if (!rel.contains("/mixin/")) {
+                            modClasses.add(rel.substring(0, rel.length() - 6).replace('/', '.'));
+                        }
+                    });
+                }
+            }
+            check(modClasses.size() > 50, "discovered mod classes for startup init check");
+            for (String modClass : modClasses) {
+                Class.forName(modClass, true, getClass().getClassLoader());
+            }
+            check(ToolkitTheme.iconStack(net.minecraft.world.item.Items.CAMPFIRE).isEmpty(),
+                "unbound 26.2 campfire icon returns empty instead of crashing");
+            check(EarningsHud.emerald().isEmpty(),
+                "unbound 26.2 earnings icon returns empty instead of crashing");
+
+            System.out.println("PASS: real Fabric audio mixins, native gain, mute, game sound isolation, channel reuse, independent settings, persistence and 26.2 startup class init");
             System.exit(0);
         } catch (Throwable e) {
             e.printStackTrace();

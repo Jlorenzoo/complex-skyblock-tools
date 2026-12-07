@@ -2,6 +2,7 @@ package com.moneybooster;
 
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
+import com.skyblocktoolkit.ToolkitTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.item.*;
 import java.util.Locale;
@@ -34,8 +35,8 @@ public final class BoosterSources {
     public static ItemStack icon(BoosterHistory.Entry entry) {
         if (entry.iconJson != null) try {
             var mc = Minecraft.getInstance();
-            if (mc.level != null) return ItemStack.CODEC.parse(mc.level.registryAccess().createSerializationContext(JsonOps.INSTANCE), JsonParser.parseString(entry.iconJson)).result().orElse(new ItemStack(Items.CLOCK));
+            if (mc.level != null) return ItemStack.CODEC.parse(mc.level.registryAccess().createSerializationContext(JsonOps.INSTANCE), JsonParser.parseString(entry.iconJson)).result().orElse(ToolkitTheme.iconStack(Items.CLOCK));
         } catch (Exception ignored) {}
-        return new ItemStack(entry.source.equals("Money booster item") ? Items.POTION : Items.CLOCK);
+        return ToolkitTheme.iconStack(entry.source.equals("Money booster item") ? Items.POTION : Items.CLOCK);
     }
 }

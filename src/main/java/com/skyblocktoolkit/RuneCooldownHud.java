@@ -70,9 +70,13 @@ public final class RuneCooldownHud {
     private RuneCooldownHud() {}
 
     private static List<StyledCard> previewCards() {
-        return previewCards != null ? previewCards : (previewCards = List.of(
-            new StyledCard(new HudCard("Shuffle Deck V", "2m 29s", false, 149, 300), 0xFFE5485A, new ItemStack(Items.GOLDEN_BOOTS)),
-            new StyledCard(new HudCard("Soulmate III", "Ready", true, 0, 300), 0xFFD06CE5, new ItemStack(Items.DIAMOND_HOE))));
+        if (previewCards != null) return previewCards;
+        ItemStack boots = ToolkitTheme.iconStack(Items.GOLDEN_BOOTS), hoe = ToolkitTheme.iconStack(Items.DIAMOND_HOE);
+        var cards = List.of(
+            new StyledCard(new HudCard("Shuffle Deck V", "2m 29s", false, 149, 300), 0xFFE5485A, boots),
+            new StyledCard(new HudCard("Soulmate III", "Ready", true, 0, 300), 0xFFD06CE5, hoe));
+        if (!boots.isEmpty()) previewCards = cards;
+        return cards;
     }
 
     public static void beginWorldFrame(Minecraft mc) {

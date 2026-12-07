@@ -1367,7 +1367,7 @@ public final class ToolkitScreen extends Screen {
     }
     private int statsCard(String title, String val, String detail, Item item, int top, boolean summary) {
         int rel = relativeTop(top);
-        var card = addRenderableWidget(ToolkitButton.statCard(title, val, detail, new ItemStack(item), summary, layout.bodyX(), layout.bodyY(), layout.bodyWidth()));
+        var card = addRenderableWidget(ToolkitButton.statCard(title, val, detail, ToolkitTheme.iconStack(item), summary, layout.bodyX(), layout.bodyY(), layout.bodyWidth()));
         controls.add(new Control(card, rel, card.getHeight())); contentHeight = Math.max(contentHeight, rel + card.getHeight());
         return top + card.getHeight() + 4;
     }
@@ -1445,7 +1445,7 @@ public final class ToolkitScreen extends Screen {
         int cols = two ? 2 : 1, cw = two ? half : w;
         for (int i = 0; i < rows.size(); i++) {
             var r = rows.get(i);
-            haulAmounts.add(new HaulAmount(ToolkitLayout.settingY(relativeTop(top) + (i / cols) * 9), haulName(r), haulAmt(r), new ItemStack(r.fish().icon), r.color() == 0 ? colors.text() : r.color(), colors.muted(), i % cols * (cw + 8), cw, 11));
+            haulAmounts.add(new HaulAmount(ToolkitLayout.settingY(relativeTop(top) + (i / cols) * 9), haulName(r), haulAmt(r), ToolkitTheme.iconStack(r.fish().icon), r.color() == 0 ? colors.text() : r.color(), colors.muted(), i % cols * (cw + 8), cw, 11));
         }
         return top + ((rows.size() + cols - 1) / cols) * 9;
     }

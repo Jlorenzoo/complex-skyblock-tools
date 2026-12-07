@@ -55,10 +55,8 @@ public final class TreasureChestTracker {
     private static final LinkedHashMap<String, ItemStack> TREASURE_MENU_ITEMS = new LinkedHashMap<>();
     private static final Pattern REWARD_QUANTITY = Pattern.compile("^\\d+ shards$");
     private static final Pattern ITEM_QUANTITY = Pattern.compile("\\s+\\d+[x×]$");
-    private static ItemStack chestIcon, shardIcon;
-
-    private static ItemStack chestIcon() { return chestIcon != null ? chestIcon : (chestIcon = new ItemStack(Items.CHEST)); }
-    private static ItemStack shardIcon() { return shardIcon != null ? shardIcon : (shardIcon = new ItemStack(Items.GOLD_NUGGET)); }
+    private static ItemStack chestIcon() { return ToolkitTheme.iconStack(Items.CHEST); }
+    private static ItemStack shardIcon() { return ToolkitTheme.iconStack(Items.GOLD_NUGGET); }
 
     public static void connection(Object current) {
         if (current != connection) {
@@ -348,15 +346,17 @@ public final class TreasureChestTracker {
 
     static ItemStack lineIcon(HudRow row) {
         if (row.rarity() != null) {
-            return SHULKER_ICONS.computeIfAbsent(row.rarity(), rarity -> {
-                String itemId = switch (rarity) {
-                    case RARE -> "cyan_shulker_box";
-                    case EPIC -> "green_shulker_box";
-                    case LEGENDARY -> "orange_shulker_box";
-                    case MYTHIC -> "purple_shulker_box";
-                };
-                return new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace(itemId)));
-            });
+            ItemStack cached = SHULKER_ICONS.get(row.rarity());
+            if (cached != null && !cached.isEmpty()) return cached;
+            String itemId = switch (row.rarity()) {
+                case RARE -> "cyan_shulker_box";
+                case EPIC -> "green_shulker_box";
+                case LEGENDARY -> "orange_shulker_box";
+                case MYTHIC -> "purple_shulker_box";
+            };
+            ItemStack stack = ToolkitTheme.iconStack(BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace(itemId)));
+            if (!stack.isEmpty()) SHULKER_ICONS.put(row.rarity(), stack);
+            return stack;
         }
         if (row.reward()) {
             var icon = REWARD_ICONS.get(row);

@@ -201,35 +201,35 @@ public final class CatchPopupHud {
     private static ItemStack fallbackIcon(String itemId, String name) {
         if (itemId != null) {
             switch (itemId) {
-                case "minecraft:cod" -> { return new ItemStack(Items.COD); }
-                case "minecraft:cooked_cod" -> { return new ItemStack(Items.COOKED_COD); }
-                case "minecraft:salmon" -> { return new ItemStack(Items.SALMON); }
-                case "minecraft:cooked_salmon" -> { return new ItemStack(Items.COOKED_SALMON); }
-                case "minecraft:pufferfish" -> { return new ItemStack(Items.PUFFERFISH); }
-                case "minecraft:tropical_fish" -> { return new ItemStack(Items.TROPICAL_FISH); }
-                case "minecraft:gold_nugget" -> { return new ItemStack(Items.GOLD_NUGGET); }
-                case "minecraft:tripwire_hook" -> { return new ItemStack(Items.TRIPWIRE_HOOK); }
-                case "minecraft:fishing_rod" -> { return new ItemStack(Items.FISHING_ROD); }
-                case "minecraft:enchanted_book" -> { return new ItemStack(Items.ENCHANTED_BOOK); }
-                case "minecraft:name_tag" -> { return new ItemStack(Items.NAME_TAG); }
-                case "minecraft:nautilus_shell" -> { return new ItemStack(Items.NAUTILUS_SHELL); }
-                case "minecraft:saddle" -> { return new ItemStack(Items.SADDLE); }
-                case "minecraft:bow" -> { return new ItemStack(Items.BOW); }
+                case "minecraft:cod" -> { return ToolkitTheme.iconStack(Items.COD); }
+                case "minecraft:cooked_cod" -> { return ToolkitTheme.iconStack(Items.COOKED_COD); }
+                case "minecraft:salmon" -> { return ToolkitTheme.iconStack(Items.SALMON); }
+                case "minecraft:cooked_salmon" -> { return ToolkitTheme.iconStack(Items.COOKED_SALMON); }
+                case "minecraft:pufferfish" -> { return ToolkitTheme.iconStack(Items.PUFFERFISH); }
+                case "minecraft:tropical_fish" -> { return ToolkitTheme.iconStack(Items.TROPICAL_FISH); }
+                case "minecraft:gold_nugget" -> { return ToolkitTheme.iconStack(Items.GOLD_NUGGET); }
+                case "minecraft:tripwire_hook" -> { return ToolkitTheme.iconStack(Items.TRIPWIRE_HOOK); }
+                case "minecraft:fishing_rod" -> { return ToolkitTheme.iconStack(Items.FISHING_ROD); }
+                case "minecraft:enchanted_book" -> { return ToolkitTheme.iconStack(Items.ENCHANTED_BOOK); }
+                case "minecraft:name_tag" -> { return ToolkitTheme.iconStack(Items.NAME_TAG); }
+                case "minecraft:nautilus_shell" -> { return ToolkitTheme.iconStack(Items.NAUTILUS_SHELL); }
+                case "minecraft:saddle" -> { return ToolkitTheme.iconStack(Items.SADDLE); }
+                case "minecraft:bow" -> { return ToolkitTheme.iconStack(Items.BOW); }
                 default -> {}
             }
         }
         String lower = name == null ? "" : name.toLowerCase(Locale.ROOT);
-        if (lower.contains("gold shard")) return new ItemStack(Items.GOLD_NUGGET);
-        if (lower.contains("vote key")) return new ItemStack(Items.TRIPWIRE_HOOK);
-        if (lower.contains("present")) return new ItemStack(Items.CHEST);
-        if (lower.contains("puffer")) return new ItemStack(Items.PUFFERFISH);
-        if (lower.contains("tropical")) return new ItemStack(Items.TROPICAL_FISH);
-        if (lower.contains("cooked salmon")) return new ItemStack(Items.COOKED_SALMON);
-        if (lower.contains("cooked cod")) return new ItemStack(Items.COOKED_COD);
-        if (lower.contains("salmon")) return new ItemStack(Items.SALMON);
-        if (lower.contains("cod")) return new ItemStack(Items.COD);
-        if (lower.startsWith("$")) return new ItemStack(Items.EMERALD);
-        return new ItemStack(Items.FISHING_ROD);
+        if (lower.contains("gold shard")) return ToolkitTheme.iconStack(Items.GOLD_NUGGET);
+        if (lower.contains("vote key")) return ToolkitTheme.iconStack(Items.TRIPWIRE_HOOK);
+        if (lower.contains("present")) return ToolkitTheme.iconStack(Items.CHEST);
+        if (lower.contains("puffer")) return ToolkitTheme.iconStack(Items.PUFFERFISH);
+        if (lower.contains("tropical")) return ToolkitTheme.iconStack(Items.TROPICAL_FISH);
+        if (lower.contains("cooked salmon")) return ToolkitTheme.iconStack(Items.COOKED_SALMON);
+        if (lower.contains("cooked cod")) return ToolkitTheme.iconStack(Items.COOKED_COD);
+        if (lower.contains("salmon")) return ToolkitTheme.iconStack(Items.SALMON);
+        if (lower.contains("cod")) return ToolkitTheme.iconStack(Items.COD);
+        if (lower.startsWith("$")) return ToolkitTheme.iconStack(Items.EMERALD);
+        return ToolkitTheme.iconStack(Items.FISHING_ROD);
     }
 
     public static int width(Minecraft mc) {
@@ -308,10 +308,10 @@ public final class CatchPopupHud {
         boolean upward = stackUpward(mc, boxY, boxH);
 
         if (editorPreview) {
-            renderPreviewPill(g, mc.font, new ItemStack(Items.COD), "Raw Cod", "x3",
+            renderPreviewPill(g, mc.font, ToolkitTheme.iconStack(Items.COD), "Raw Cod", "x3",
                 CatchPopupState.FISH_ACCENT, CatchPopupState.DEFAULT_TEXT,
                 boxX, boxY, boxW, align, sw, sh, 1.0f, false);
-            renderPreviewPill(g, mc.font, new ItemStack(Items.GOLD_NUGGET), "Gold Shard", "x13",
+            renderPreviewPill(g, mc.font, ToolkitTheme.iconStack(Items.GOLD_NUGGET), "Gold Shard", "x13",
                 CatchPopupState.SPECIAL_ACCENT, CatchPopupState.SPECIAL_TEXT,
                 boxX, boxY + ROW_HEIGHT + ROW_GAP, boxW, align, sw, sh, 1.0f, false);
             return;

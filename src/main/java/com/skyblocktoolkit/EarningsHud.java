@@ -37,18 +37,17 @@ public final class EarningsHud {
         COLOR_VALUE = 0xFFF5F7FB, COLOR_WARN = 0xFFE5254A, BG_PANEL = 0xB80C0F15, BG_STRIP = 0xA40C0F15,
         BG_BAR = 0xAC0C0F15, BG_DETAIL_CLEAN = 0xE60B0E14, BG_DETAIL_CARD = 0xF20B0E14, DETAIL_SHADOW = 0x55000000, DIVIDER = 0x24FFFFFF;
 
-    private static ItemStack emeraldIcon, rodIcon, xpIcon, wheatIcon, shardIcon, keyIcon, hoeIcon, blazeIcon;
     private static List<StatRow> sampleRows;
     private EarningsHud() {}
 
-    public static ItemStack emerald() { return emeraldIcon != null ? emeraldIcon : (emeraldIcon = new ItemStack(Items.EMERALD)); }
-    public static ItemStack rod() { return rodIcon != null ? rodIcon : (rodIcon = new ItemStack(Items.FISHING_ROD)); }
-    public static ItemStack xpBottle() { return xpIcon != null ? xpIcon : (xpIcon = new ItemStack(Items.EXPERIENCE_BOTTLE)); }
-    public static ItemStack wheat() { return wheatIcon != null ? wheatIcon : (wheatIcon = new ItemStack(Items.WHEAT)); }
-    public static ItemStack shard() { return shardIcon != null ? shardIcon : (shardIcon = new ItemStack(Items.GOLD_NUGGET)); }
-    public static ItemStack key() { return keyIcon != null ? keyIcon : (keyIcon = new ItemStack(Items.TRIPWIRE_HOOK)); }
-    public static ItemStack hoe() { return hoeIcon != null ? hoeIcon : (hoeIcon = new ItemStack(Items.GOLDEN_HOE)); }
-    public static ItemStack blaze() { return blazeIcon != null ? blazeIcon : (blazeIcon = new ItemStack(Items.BLAZE_POWDER)); }
+    public static ItemStack emerald() { return ToolkitTheme.iconStack(Items.EMERALD); }
+    public static ItemStack rod() { return ToolkitTheme.iconStack(Items.FISHING_ROD); }
+    public static ItemStack xpBottle() { return ToolkitTheme.iconStack(Items.EXPERIENCE_BOTTLE); }
+    public static ItemStack wheat() { return ToolkitTheme.iconStack(Items.WHEAT); }
+    public static ItemStack shard() { return ToolkitTheme.iconStack(Items.GOLD_NUGGET); }
+    public static ItemStack key() { return ToolkitTheme.iconStack(Items.TRIPWIRE_HOOK); }
+    public static ItemStack hoe() { return ToolkitTheme.iconStack(Items.GOLDEN_HOE); }
+    public static ItemStack blaze() { return ToolkitTheme.iconStack(Items.BLAZE_POWDER); }
 
     public static int moneyAccent() { return COLOR_MONEY; }
     public static int boosterAccent() { return COLOR_BOOSTER; }
@@ -92,10 +91,14 @@ public final class EarningsHud {
     }
 
     private static List<StatRow> sampleRows() {
-        return sampleRows != null ? sampleRows : (sampleRows = List.of(
-            new StatRow(EarningsHudStack.Row.MONEY, "Money", "~$12.4M/h", "Earning: ~$12.4M/h", emerald(), COLOR_MONEY, true, false, List.of(shard())),
-            new StatRow(EarningsHudStack.Row.XP, "XP", "1.25M/h", "XP (60s): 1.25M XP/h", xpBottle(), COLOR_XP, true, false, List.of()),
-            new StatRow(EarningsHudStack.Row.HARVEST, "Harvest", "480K/h", "Harvest (60s): 480K/h", wheat(), COLOR_HARVEST, true, false, List.of())));
+        if (sampleRows != null) return sampleRows;
+        ItemStack em = emerald(), xp = xpBottle(), wh = wheat(), sh = shard();
+        var rows = List.of(
+            new StatRow(EarningsHudStack.Row.MONEY, "Money", "~$12.4M/h", "Earning: ~$12.4M/h", em, COLOR_MONEY, true, false, List.of(sh)),
+            new StatRow(EarningsHudStack.Row.XP, "XP", "1.25M/h", "XP (60s): 1.25M XP/h", xp, COLOR_XP, true, false, List.of()),
+            new StatRow(EarningsHudStack.Row.HARVEST, "Harvest", "480K/h", "Harvest (60s): 480K/h", wh, COLOR_HARVEST, true, false, List.of()));
+        if (!em.isEmpty()) sampleRows = rows;
+        return rows;
     }
 
     public static List<StatRow> previewRowsForEditor() {

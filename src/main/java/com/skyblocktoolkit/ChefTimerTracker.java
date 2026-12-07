@@ -13,7 +13,6 @@ import net.minecraft.world.item.Items;
  */
 public final class ChefTimerTracker {
     public static final ChefTimerState STATE = new ChefTimerState();
-    private static final ItemStack CAMPFIRE_ICON = new ItemStack(Items.CAMPFIRE);
     private static final int HUD_HEIGHT = 24;
     private static final int MIN_WIDTH = 112;
     private static Object connection;
@@ -101,7 +100,8 @@ public final class ChefTimerTracker {
         int border = ready ? 0xAAE5254A : BoosterHudOverlay.HUD_CARD_BORDER;
 
         BoosterHudOverlay.drawGlassCard(g, x, y, w, HUD_HEIGHT, BoosterHudOverlay.HUD_GLASS_CARD, border);
-        g.item(CAMPFIRE_ICON, x + 4, y + 4);
+        ItemStack campfire = ToolkitTheme.iconStack(Items.CAMPFIRE);
+        if (!campfire.isEmpty()) g.item(campfire, x + 4, y + 4);
 
         int textColor = ready ? 0xFFFFD166 : 0xFFF4F5F7;
         g.text(mc.font, label, x + 24, y + 5, textColor, true);

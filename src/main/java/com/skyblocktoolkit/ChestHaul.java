@@ -37,14 +37,12 @@ public final class ChestHaul {
     private static final int COLOR_BASE = 0xFFF2C14E, COLOR_BOOSTED = ToolkitTheme.MONEY_TIMER, COLOR_SHOPS = 0xFF56CCF2,
         COLOR_CRIMSON = 0xFFE5254A, COLOR_LABEL = 0xFFB8C0CE, COLOR_MUTED = 0xFF8B93A3, COLOR_VALUE = 0xFFF5F7FB,
         BG_CARD = 0xC60C0F15, BG_STRIP = 0xB20C0F15, BORDER_GLASS = 0x28FFFFFF, DIVIDER_GLASS = 0x1EFFFFFF;
-    private static ItemStack chestIcon, shulkerIcon, haulIcon, baseIcon, boostedIcon, shopIcon;
-
-    private static ItemStack chestIcon() { return chestIcon != null ? chestIcon : (chestIcon = new ItemStack(Items.CHEST)); }
-    private static ItemStack shulkerIcon() { return shulkerIcon != null ? shulkerIcon : (shulkerIcon = new ItemStack(Items.SHULKER_BOX)); }
-    private static ItemStack haulIcon() { return haulIcon != null ? haulIcon : (haulIcon = new ItemStack(Items.ENDER_CHEST)); }
-    private static ItemStack baseIcon() { return baseIcon != null ? baseIcon : (baseIcon = new ItemStack(Items.GOLD_INGOT)); }
-    private static ItemStack boostedIcon() { return boostedIcon != null ? boostedIcon : (boostedIcon = new ItemStack(Items.EMERALD)); }
-    private static ItemStack shopIcon() { return shopIcon != null ? shopIcon : (shopIcon = new ItemStack(Items.DIAMOND)); }
+    private static ItemStack chestIcon() { return ToolkitTheme.iconStack(Items.CHEST); }
+    private static ItemStack shulkerIcon() { return ToolkitTheme.iconStack(Items.SHULKER_BOX); }
+    private static ItemStack haulIcon() { return ToolkitTheme.iconStack(Items.ENDER_CHEST); }
+    private static ItemStack baseIcon() { return ToolkitTheme.iconStack(Items.GOLD_INGOT); }
+    private static ItemStack boostedIcon() { return ToolkitTheme.iconStack(Items.EMERALD); }
+    private static ItemStack shopIcon() { return ToolkitTheme.iconStack(Items.DIAMOND); }
 
     private record Metric(String label, String value, int accent, ItemStack icon, boolean partial, boolean best) {}
 

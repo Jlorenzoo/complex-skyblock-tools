@@ -25,12 +25,8 @@ public final class BoosterTimerHud {
     }
 
     private static final int BG_CARD = 0xC20C0F15, BG_STRIP = 0xA80C0F15, BORDER_GLASS = 0x26FFFFFF, COLOR_VALUE = 0xFFF5F7FB, COLOR_MUTED = 0xFF9BA3B5;
-    private static ItemStack moneyIcon, xpIcon;
-
     private static ItemStack iconFor(BoosterTimers.Type type) {
-        return type == BoosterTimers.Type.MONEY
-            ? (moneyIcon != null ? moneyIcon : (moneyIcon = new ItemStack(Items.EMERALD)))
-            : (xpIcon != null ? xpIcon : (xpIcon = new ItemStack(Items.EXPERIENCE_BOTTLE)));
+        return ToolkitTheme.iconStack(type == BoosterTimers.Type.MONEY ? Items.EMERALD : Items.EXPERIENCE_BOTTLE);
     }
 
     private record Parsed(String prefix, String mult, String duration, boolean ending) {}
