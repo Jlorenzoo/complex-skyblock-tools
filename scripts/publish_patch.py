@@ -10,6 +10,7 @@ from pathlib import Path
 import subprocess
 import zipfile
 from build_version import build_version
+from package_pack import write_lunar_pack
 
 
 def publish(minecraft):
@@ -34,9 +35,16 @@ def publish(minecraft):
     asset_complexify.write_bytes(source.read_bytes())
     asset_legacy = output / f'skyblock-toolkit-{version}+mc{minecraft}.jar'
     asset_legacy.write_bytes(source.read_bytes())
+    assets = [asset_complexify, asset_legacy]
+    lunar_notes = ''
+    if minecraft == '1.21.11':
+        lunar_pack = output / 'Complexify-Lunar-1.21.11.mrpack'
+        write_lunar_pack(lunar_pack, asset_legacy, version)
+        assets.append(lunar_pack)
+        lunar_notes = '\n\nFor a new Lunar Client profile, import Complexify-Lunar-1.21.11.mrpack from the launcher.'
     checksum = output / f'SHA256SUMS-mc{minecraft}.txt'
-    checksum.write_text(hashlib.sha256(asset_complexify.read_bytes()).hexdigest() + '  ' + asset_complexify.name + '\n' +
-                        hashlib.sha256(asset_legacy.read_bytes()).hexdigest() + '  ' + asset_legacy.name + '\n')
+    checksum.write_text(''.join(f'{hashlib.sha256(asset.read_bytes()).hexdigest()}  {asset.name}\n' for asset in assets),
+                        encoding='utf-8')
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
     tag = f'v{version}-mc{minecraft}'
     existing = subprocess.run(['gh', 'release', 'view', tag, '--json', 'isDraft'], cwd=root, capture_output=True, text=True)
@@ -48,8 +56,8 @@ def publish(minecraft):
                         '--title', f'Complexify {version} (Minecraft {minecraft})',
                         '--notes', f'Automatic patch for Minecraft {minecraft}.\n\nSource commit: {commit}\n\n'
                         'Includes all Complexify changes in this commit. Use the in-game update button, then restart Minecraft. '
-                        'Player settings and history are preserved.'], cwd=root, check=True)
-    subprocess.run(['gh', 'release', 'upload', tag, str(asset_complexify), str(asset_legacy), str(checksum), '--clobber'], cwd=root, check=True)
+                        'Player settings and history are preserved.' + lunar_notes], cwd=root, check=True)
+    subprocess.run(['gh', 'release', 'upload', tag, *map(str, assets), str(checksum), '--clobber'], cwd=root, check=True)
     # Clients ignore drafts, so the jar and checksum are present before advertising.
     subprocess.run(['gh', 'release', 'edit', tag, '--draft=false', '--latest=' + ('true' if minecraft == '26.2' else 'false')], cwd=root, check=True)
 

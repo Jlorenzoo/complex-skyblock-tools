@@ -1,4 +1,5 @@
 """Exercise actual version generation and release publication without public writes."""
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -64,10 +65,21 @@ class PatchDeliveryTest(unittest.TestCase):
             self.assertEqual(uploaded_legacy.name, jar.name)
             self.assertEqual(uploaded_complexify.read_bytes(), jar.read_bytes())
             self.assertEqual(uploaded_legacy.read_bytes(), jar.read_bytes())
-            checksum = Path(calls[2][6]).read_text()
-            import hashlib
-            h = hashlib.sha256(jar.read_bytes()).hexdigest()
-            self.assertEqual(checksum, f"{h}  {uploaded_complexify.name}\n{h}  {uploaded_legacy.name}\n")
+            lunar_pack = Path(calls[2][6])
+            self.assertEqual(lunar_pack.name, 'Complexify-Lunar-1.21.11.mrpack')
+            with zipfile.ZipFile(lunar_pack) as archive:
+                jar_path = 'overrides/mods/' + jar.name
+                self.assertEqual(set(archive.namelist()), {'modrinth.index.json', jar_path})
+                self.assertEqual(archive.read(jar_path), jar.read_bytes())
+                index = json.loads(archive.read('modrinth.index.json'))
+            self.assertEqual(index['versionId'], '1.1.44+mc1.21.11')
+            self.assertEqual(index['dependencies'], {'minecraft': '1.21.11', 'fabric-loader': '0.18.4'})
+            self.assertEqual([entry['path'] for entry in index['files']], ['mods/fabric-api-0.141.6+1.21.11.jar'])
+            checksum = Path(calls[2][7]).read_text()
+            self.assertEqual(checksum, ''.join(
+                f'{hashlib.sha256(asset.read_bytes()).hexdigest()}  {asset.name}\n'
+                for asset in (uploaded_complexify, uploaded_legacy, lunar_pack)
+            ))
 
 
 if __name__ == '__main__':

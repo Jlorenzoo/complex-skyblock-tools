@@ -103,6 +103,30 @@ def write_archive(path, files):
     temp.replace(path)
 
 
+def write_lunar_pack(path, toolkit_jar, version):
+    """Write the minimal 1.21.11 pack for Lunar's Modrinth import."""
+    spec = manifest('1.21.11')
+    api = next(mod for mod in spec['mods'] if mod['project'] == 'fabric-api')
+    index = {
+        'formatVersion': 1,
+        'game': 'minecraft',
+        'versionId': f"{version}+mc{spec['minecraft']}",
+        'name': 'Complexify for Lunar Client',
+        'dependencies': {'minecraft': spec['minecraft'], 'fabric-loader': spec['loader']},
+        'files': [{
+            'path': 'mods/' + api['filename'],
+            'hashes': {'sha1': api['sha1'], 'sha512': api['sha512']},
+            'env': {'client': 'required', 'server': 'unsupported'},
+            'downloads': [api['url']],
+            'fileSize': api['size'],
+        }],
+    }
+    write_archive(path, {
+        'modrinth.index.json': json.dumps(index, indent=2).encode('utf-8'),
+        'overrides/mods/' + toolkit_jar.name: toolkit_jar.read_bytes(),
+    })
+
+
 def package(minecraft, toolkit_jar=None, output_dir=None):
     spec = manifest(minecraft)
     out = (output_dir or (ROOT / 'dist' / f'fabric-{minecraft}')).resolve()
