@@ -39,8 +39,11 @@ public final class SeasonalCooldownAlerts {
     }
 
     static void tick(Minecraft mc) {
-        if (inComplex(mc) && COOLDOWNS.takeAlert(Util.getMillis(), name -> enabled(ToolkitConfig.get(), name))) {
-            ToolkitAudio.playSeasonalCooldown(mc);
-        }
+        if (inComplex(mc)) playIfReady(mc, COOLDOWNS, Util.getMillis());
+    }
+
+    static void playIfReady(Minecraft mc, SeasonalCooldowns cooldowns, long now) {
+        var config = ToolkitConfig.get();
+        if (cooldowns.takeAlert(now, name -> enabled(config, name))) ToolkitAudio.playSeasonalCooldown(mc);
     }
 }

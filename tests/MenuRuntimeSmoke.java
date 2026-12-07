@@ -1207,7 +1207,10 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 mc.resizeGui();
                 mc.setScreenAndShow(new ToolkitScreen(null, 4, "Cooldowns"));
                 assertControls(mc);
-                if (sample == 0) checkRuneDisplayRenderer(mc);
+                if (sample == 0) {
+                    checkRuneDisplayRenderer(mc);
+                    checkShuffleDeckChime(mc);
+                }
             }
             case 1 -> {
                 capture(mc, "rune-hud-settings-" + sample);
@@ -1245,6 +1248,59 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 selectDropdown(mc, "Rune cooldown display", RuneCooldownHud.Style.SERVER.ordinal());
                 check(cfg.runeCooldownHudStyle == RuneCooldownHud.Style.SERVER, "Restore the original server cards");
             }
+        }
+    }
+
+    private static void checkShuffleDeckChime(Minecraft mc) {
+        var cfg = ToolkitConfig.get();
+        boolean shuffle = cfg.shuffleDeckCooldownSound, soulmate = cfg.soulmateCooldownSound;
+        boolean other = cfg.otherSeasonalCooldownSounds;
+        var cue = ToolkitAudio.Cue.SEASONAL_COOLDOWN;
+        var sample = cfg.audioChoice(cue);
+        var manager = mc.getSoundManager();
+        var master = mc.options.getSoundSourceOptionInstance(net.minecraft.sounds.SoundSource.MASTER);
+        var ui = mc.options.getSoundSourceOptionInstance(net.minecraft.sounds.SoundSource.UI);
+        double originalMaster = master.get(), originalUi = ui.get();
+        var played = new java.util.ArrayList<net.minecraft.client.resources.sounds.SoundInstance>();
+        net.minecraft.client.sounds.SoundEventListener listener = (sound, events, range) -> {
+            if (sound instanceof AlertSound) played.add(sound);
+        };
+        manager.addListener(listener);
+        try {
+            cfg.shuffleDeckCooldownSound = true;
+            cfg.soulmateCooldownSound = false;
+            cfg.otherSeasonalCooldownSounds = false;
+            cfg.selectAudio(cue, ToolkitAudio.Sample.AMETHYST);
+            master.set(.52);
+            ui.set(.17);
+            var cooldowns = new SeasonalCooldowns();
+            cooldowns.chat("🂡 Shuffle Deck V ┃ ✔ You removed the cooldowns from your equipped runes!", 1_000L);
+            cooldowns.hud("♠ Shuffle Deck V\nReady!", 1_050L);
+            cooldowns.hud("ʚ♡ɞ Soulmate V\nCooldown: 5m", 1_000L);
+            SeasonalCooldownAlerts.playIfReady(mc, cooldowns, 1_050L);
+            SeasonalCooldownAlerts.playIfReady(mc, cooldowns, 300_999L);
+            check(played.isEmpty(), "Stale Ready and a disabled second rune cannot chime early");
+            SeasonalCooldownAlerts.playIfReady(mc, cooldowns, 301_000L);
+            check(played.size() == 1, "Shuffle Deck alone sends exactly one chime to Minecraft when both runes expire");
+            var sound = played.getFirst();
+            check(sound.getIdentifier().equals(net.minecraft.sounds.SoundEvents.AMETHYST_BLOCK_CHIME.location())
+                && sound.getSource() == net.minecraft.sounds.SoundSource.UI && manager.isActive(sound),
+                "The selected Amethyst chime starts at low UI and master volume");
+            SeasonalCooldownAlerts.playIfReady(mc, cooldowns, 301_050L);
+            check(played.size() == 1, "A subsequent tick does not replay the chime");
+            ToolkitAudio.preview(cue);
+            check(played.size() == 2 && played.getLast().getIdentifier().equals(sound.getIdentifier())
+                && ((AlertSound)played.getLast()).gain == ((AlertSound)sound).gain,
+                "Preview plays the same sample and gain as the readiness alert");
+        } finally {
+            manager.removeListener(listener);
+            played.forEach(manager::stop);
+            master.set(originalMaster);
+            ui.set(originalUi);
+            cfg.shuffleDeckCooldownSound = shuffle;
+            cfg.soulmateCooldownSound = soulmate;
+            cfg.otherSeasonalCooldownSounds = other;
+            cfg.selectAudio(cue, sample);
         }
     }
 
@@ -1313,7 +1369,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     mc.setWindowActive(true);
                     if (stage < 16) runeHudPreview(mc, stage++);
                     else if (Files.exists(output.resolve("screenshots/rune-hud-editor-3.png"))) {
-                        Files.writeString(output.resolve("PASS.txt"), "PASS: renderer interception, non-rune and world text, display modes, resizing, drag, persistence, search and four rune HUD layouts\n");
+                        Files.writeString(output.resolve("PASS.txt"), "PASS: single Shuffle Deck chime and matching preview, renderer interception, display modes, resizing, drag, persistence, search and four rune HUD layouts\n");
                         System.exit(0);
                     }
                     return;

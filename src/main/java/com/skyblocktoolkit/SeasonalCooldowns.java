@@ -27,6 +27,8 @@ final class SeasonalCooldowns {
             + DURATION + "|" + READY + ")|(" + READY + "))(?![a-z0-9])", TEXT_FLAGS);
     private static final Pattern TIME = Pattern.compile(TIME_PART, TEXT_FLAGS);
     private static final Pattern DECORATION = Pattern.compile("(?i)§[0-9a-fk-orx]|[\\p{Co}\\p{Cf}]");
+    private static final long ACTIVATION_GRACE_MS = 2_000L;
+    private static final int COUNTDOWN_DRIFT_SECONDS = 2;
     private static final Map<String, Integer> SHUFFLE_SECONDS = Map.of(
             "i", 540, "ii", 480, "iii", 420, "iv", 360, "v", 300);
 
@@ -37,7 +39,7 @@ final class SeasonalCooldowns {
         }
     }
 
-    private record Timer(long deadline, int seconds, boolean fromHud) {}
+    private record Timer(long deadline, int seconds, boolean fromHud, long freshUntil) {}
 
     private final Map<Ability, Timer> timers = new HashMap<>();
     private final Set<Ability> ready = new HashSet<>();
@@ -76,7 +78,7 @@ final class SeasonalCooldowns {
     void hud(String text, long now) {
         forEachHudMatch(text, (name, tier, value) -> {
             var ability = new Ability(name, tier);
-            if (value == null || value.regionMatches(true, 0, "ready", 0, 5)) complete(ability);
+            if (value == null || value.regionMatches(true, 0, "ready", 0, 5)) completeFromDisplay(ability, now);
             else observe(ability, seconds(value), now, true);
         });
     }
@@ -91,28 +93,46 @@ final class SeasonalCooldowns {
         if (cooldown.matches()) {
             observe(ability, seconds(cooldown.group(1)), now, false);
         } else if (ability.name.equals(SOULMATE) && message.equals("you have activated your ability!")) {
-            timers.put(ability, new Timer(300_000 + now, 300, false));
+            activate(ability, 300, now);
         } else if (ability.name.equals(SHUFFLE_DECK) && message.equals("you removed the cooldowns from your equipped runes!")) {
             Integer seconds = SHUFFLE_SECONDS.get(ability.tier);
-            if (seconds != null) timers.put(ability, new Timer(now + seconds * 1000L, seconds, false));
+            if (seconds != null) activate(ability, seconds, now);
         }
+    }
+
+    private void activate(Ability ability, int duration, long now) {
+        Timer previous = timers.get(ability);
+        if (previous != null && previous.deadline <= now) ready.add(ability);
+        timers.put(ability, new Timer(now + duration * 1000L, duration, false, now + ACTIVATION_GRACE_MS));
     }
 
     private void observe(Ability ability, int seconds, long now, boolean fromHud) {
         if (seconds < 0) return;
         if (seconds == 0) {
-            complete(ability);
+            completeFromDisplay(ability, now);
             return;
         }
         Timer previous = timers.get(ability);
         long deadline = now + seconds * 1000L;
-        if (previous != null && previous.fromHud && !fromHud && previous.deadline > now && deadline <= previous.deadline + 2000L) return;
-        if (previous != null && previous.seconds == seconds && previous.fromHud == fromHud) return;
-        timers.put(ability, new Timer(deadline, seconds, fromHud));
+        long freshUntil = Long.MIN_VALUE;
+        if (previous != null) {
+            long drift = COUNTDOWN_DRIFT_SECONDS * 1000L;
+            // Activation chat can arrive ahead of the card update for the new cycle.
+            if (now < previous.freshUntil && deadline + drift < previous.deadline) return;
+            if (previous.fromHud && !fromHud && previous.deadline > now && deadline <= previous.deadline + drift) return;
+            if (previous.seconds == seconds && previous.fromHud == fromHud) return;
+            if (previous.deadline <= now && seconds > previous.seconds + COUNTDOWN_DRIFT_SECONDS) ready.add(ability);
+            freshUntil = previous.freshUntil;
+        }
+        timers.put(ability, new Timer(deadline, seconds, fromHud, freshUntil));
     }
 
-    private void complete(Ability ability) {
-        if (timers.remove(ability) != null) ready.add(ability);
+    private void completeFromDisplay(Ability ability, long now) {
+        Timer timer = timers.get(ability);
+        if (timer != null && now >= timer.freshUntil) {
+            timers.remove(ability);
+            ready.add(ability);
+        }
     }
 
     boolean takeAlert(long now, Predicate<String> enabled) {

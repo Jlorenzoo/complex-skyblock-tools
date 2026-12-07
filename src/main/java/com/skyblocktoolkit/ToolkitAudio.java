@@ -103,7 +103,7 @@ public final class ToolkitAudio {
     }
 
     public static void playSeasonalCooldown(Minecraft mc) {
-        playSelected(Cue.SEASONAL_COOLDOWN, mc, 0.75f, 1);
+        playSelected(Cue.SEASONAL_COOLDOWN, mc, 0.9f, 1.9);
     }
 
     public static void preview(Cue cue) {

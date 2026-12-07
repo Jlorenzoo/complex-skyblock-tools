@@ -3,11 +3,14 @@ package com.skyblocktoolkit;
 import java.util.function.Predicate;
 
 public final class SeasonalCooldownsTest {
+    static final String SHUFFLE_DECK_V_ACTIVATION = "🂡 Shuffle Deck V ┃ ✔ You removed the cooldowns from your equipped runes!";
+
     public static void main(String[] args) {
         testHudCardsAndSingleChime();
         testCustomHudCardReadings();
         testHudCompletionAndExpiry();
         testChatMessagesAndPreferences();
+        testShuffleDeckActivationOverlapsHudUpdates();
         testConfigDefaultsAndSearch();
         System.out.println("PASS: Seasonal cooldown parsing, multi-ability tracking, same-tick deduplication, chat fallback, and search");
     }
@@ -130,6 +133,39 @@ public final class SeasonalCooldownsTest {
             cfg.shuffleDeckCooldownSound = oldShuffle;
             cfg.otherSeasonalCooldownSounds = oldOther;
         }
+    }
+
+    private static void testShuffleDeckActivationOverlapsHudUpdates() {
+        final long activation = 1_000L;
+        final long deadline = activation + 300_000L;
+        Predicate<String> onlyShuffleDeck = SeasonalCooldowns.SHUFFLE_DECK::equals;
+        var cooldowns = new SeasonalCooldowns();
+        cooldowns.chat(SHUFFLE_DECK_V_ACTIVATION, activation);
+        cooldowns.hud("♠ Shuffle Deck V\nReady!", activation + 50L);
+        check(!cooldowns.takeAlert(activation + 50L, onlyShuffleDeck), "A stale Ready card cannot complete a newly activated Shuffle Deck");
+        cooldowns.hud("♠ Shuffle Deck V\nCooldown: 1s", activation + 100L);
+        check(!cooldowns.takeAlert(activation + 1_101L, onlyShuffleDeck), "A trailing countdown from the previous use cannot shorten the new cycle");
+        cooldowns.hud("ʚ♡ɞ Soulmate V\nCooldown: 1m 44s", deadline - 104_000L);
+        check(!cooldowns.takeAlert(deadline - 1L, onlyShuffleDeck), "Shuffle Deck V keeps the five-minute chat fallback");
+        cooldowns.chat(SHUFFLE_DECK_V_ACTIVATION, deadline);
+        check(cooldowns.takeAlert(deadline, onlyShuffleDeck), "Reactivating Shuffle Deck before the next tick preserves the previous completion");
+        check(!cooldowns.takeAlert(deadline + 50L, onlyShuffleDeck), "One chime with Shuffle Deck alone enabled");
+
+        cooldowns.reset();
+        long sampledAt = deadline - 103_000L;
+        cooldowns.hud("♠ Shuffle Deck V\nCooldown: 1m 43s", sampledAt);
+        cooldowns.hud("ʚ♡ɞ Soulmate V\nCooldown: 1m 44s", sampledAt);
+        check(cooldowns.takeAlert(deadline, onlyShuffleDeck), "The screenshot's Shuffle Deck countdown chimes independently");
+        check(!cooldowns.takeAlert(deadline + 1_000L, onlyShuffleDeck), "Soulmate's expiry stays silent");
+
+        cooldowns.reset();
+        cooldowns.chat(SHUFFLE_DECK_V_ACTIVATION, activation);
+        cooldowns.hud("♠ Shuffle Deck V\nCooldown: 5m", activation + 500L);
+        cooldowns.hud("♠ Shuffle Deck V\nCooldown: 1s", deadline - 1_000L);
+        cooldowns.hud("♠ Shuffle Deck V\nReady!", deadline);
+        check(cooldowns.takeAlert(deadline, onlyShuffleDeck), "A genuine Ready transition chimes after the countdown was observed");
+        cooldowns.hud("♠ Shuffle Deck V\nReady!", deadline + 50L);
+        check(!cooldowns.takeAlert(deadline + 50L, onlyShuffleDeck), "Repeated Ready text never repeats the chime");
     }
 
     private static void testConfigDefaultsAndSearch() {

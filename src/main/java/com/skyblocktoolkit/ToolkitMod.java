@@ -85,6 +85,10 @@ public final class ToolkitMod implements ClientModInitializer {
                 TreasureChestTracker.connection(mc.getConnection());TreasureChestTracker.chat(text);
             }
         });
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.CHAT.register((message,signed,sender,type,time)->{
+            // Fabric also reports server messages delivered as profileless chat here.
+            if(signed==null&&sender==null)SeasonalCooldownAlerts.chat(Minecraft.getInstance(),message.getString());
+        });
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.attachElementBefore(
             net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.CHAT,
             net.minecraft.resources.Identifier.fromNamespaceAndPath("skyblocktoolkit","blackout_chat"),
