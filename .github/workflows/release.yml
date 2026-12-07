@@ -112,13 +112,20 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: packages-1.21.11
-          path: release-assets/
+          path: staging/1.21.11/
 
       - name: Download 26.2 assets
         uses: actions/download-artifact@v4
         with:
           name: packages-26.2
-          path: release-assets/
+          path: staging/26.2/
+
+      - name: Combine release assets and checksums
+        run: |
+          mkdir -p release-assets
+          cp staging/1.21.11/* release-assets/
+          cp staging/26.2/* release-assets/
+          cat staging/1.21.11/SHA256SUMS.txt staging/26.2/SHA256SUMS.txt > release-assets/SHA256SUMS.txt
 
       - name: Publish to GitHub Release
         uses: softprops/action-gh-release@v2
@@ -127,3 +134,4 @@ jobs:
           files: |
             release-assets/*
           generate_release_notes: true
+          make_latest: false

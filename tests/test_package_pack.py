@@ -68,6 +68,18 @@ class PackagePackTest(unittest.TestCase):
                 index = json.loads(z.read('modrinth.index.json'))
                 self.assertEqual(index['dependencies']['minecraft'], mc)
 
+            lunar_pack = out / 'Complexify-Lunar-1.21.11.mrpack'
+            if mc == '1.21.11':
+                self.assertTrue(lunar_pack.is_file())
+                with zipfile.ZipFile(lunar_pack) as z:
+                    self.assertIsNone(z.testzip())
+                    index = json.loads(z.read('modrinth.index.json'))
+                    self.assertEqual(index['dependencies']['minecraft'], '1.21.11')
+                    self.assertIn('overrides/mods/skyblock-toolkit-1.1.0+mc1.21.11.jar', z.namelist())
+                self.assertIn('Complexify-Lunar-1.21.11.mrpack', (out / 'SHA256SUMS.txt').read_text(encoding='utf-8'))
+            else:
+                self.assertFalse(lunar_pack.exists())
+
 
 if __name__ == '__main__':
     unittest.main()

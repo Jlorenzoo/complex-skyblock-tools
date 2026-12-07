@@ -231,7 +231,15 @@ def package(minecraft, toolkit_jar=None, output_dir=None):
     }
     write_archive(mrpack_file, mrpack_files)
 
-    checksum_targets = [prism_zip, mrpack_file, out / f'INSTALL-{minecraft}.txt', out / f'fabric-{minecraft}.json']
+    lunar_pack = None
+    if minecraft == '1.21.11' and public_jar.is_file():
+        lunar_pack = out / 'Complexify-Lunar-1.21.11.mrpack'
+        write_lunar_pack(lunar_pack, public_jar, version)
+
+    checksum_targets = [prism_zip, mrpack_file]
+    if lunar_pack is not None:
+        checksum_targets.append(lunar_pack)
+    checksum_targets.extend([out / f'INSTALL-{minecraft}.txt', out / f'fabric-{minecraft}.json'])
     if public_jar.is_file():
         checksum_targets.insert(0, public_jar)
     (out / 'SHA256SUMS.txt').write_text(
