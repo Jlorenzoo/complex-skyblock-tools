@@ -59,6 +59,8 @@ public final class ToolkitSearch {
         new Entry(1,"Boosters","Timers & alerts","Money timer","money booster visibility hud timer booster timers alerts"),
         new Entry(1,"Boosters","Timers & alerts","XP timer","experience booster visibility hud timer xp booster timers alerts"),
         new Entry(1,"Boosters","Timers & alerts","5-second reminder","five ending highlight soft reminder booster timers alerts"),
+        new Entry(1,"Boosters","Timers & alerts","Show timer icons","money xp booster timer hud icons emerald bottle toggle"),
+        new Entry(1,"Boosters","Timers & alerts","Booster timer style","money xp booster timer hud style unified card clean text slim strips badge pill classic bar preview"),
         new Entry(1,"Boosters","Timers & alerts","Money alert","money booster activation title banner visual alert booster timers"),
         new Entry(1,"Boosters","Timers & alerts","XP alert","xp experience booster activation title banner visual alert expire flash booster timers"),
         new Entry(1,"Boosters","Timers & alerts","Ending banner","ending warning title banner booster expiring alert booster timers"),
@@ -80,6 +82,8 @@ public final class ToolkitSearch {
         // Page 15: Current Haul
         new Entry(ToolkitScreen.HAUL_PAGE,"Current Haul","Current Haul","Open Current Haul","chest shulker fish contents saved total estimate valuation server shop"),
         new Entry(ToolkitScreen.HAUL_PAGE,"Current Haul","Current Haul","Sell bonuses","booster mission pharaoh pond outpost pvp event haul multiplier"),
+        new Entry(ToolkitScreen.HAUL_PAGE,"Current Haul","Current Haul","Show overlay icons","chest haul side panel icons chest emerald diamond toggle"),
+        new Entry(ToolkitScreen.HAUL_PAGE,"Current Haul","Current Haul","Chest overlay style","chest haul side panel style unified card clean text slim strips complexify card classic panel preview"),
 
         // Page 13: Stats
         new Entry(13,"Stats","Item stats","Current item","automatic tracking individual seasonal tool tier enchant session money cash shard history average item statistics"),
@@ -157,6 +161,8 @@ public final class ToolkitSearch {
         new Entry(4,"HUD & Overlays","Treasure","Only show last 30 seconds","treasure chests timer spawn countdown thirty seconds hide"),
         new Entry(4,"HUD & Overlays","Treasure","Show discovered chests","treasure chests rarity spawn list details"),
         new Entry(4,"HUD & Overlays","Treasure","Reward pool estimates","treasure chests gold shards opens ambiguous uncertain remaining"),
+        new Entry(4,"HUD & Overlays","Treasure","Show treasure icons","treasure chests hud icons chest shard star toggle"),
+        new Entry(4,"HUD & Overlays","Treasure","Treasure HUD style","treasure chests hud style unified card clean text slim strips compact badge classic card preview"),
         new Entry(4,"HUD & Overlays","Treasure","Treasure background","treasure chests hud background panel"),
         new Entry(4,"HUD & Overlays","Treasure","Chest details duration","treasure chests hide timeout seconds two minutes"),
         new Entry(4,"HUD & Overlays","Treasure","Treasure HUD scale","treasure chests size scale"),

@@ -441,6 +441,85 @@ public final class ToolkitScreen extends Screen {
         }
     }
 
+    @FunctionalInterface
+    private interface PreviewStageRenderer{
+        void render(GuiGraphicsExtractor g,Minecraft mc,int x,int y,int w,int h);
+    }
+
+    private final class StylePreviewButton extends Button{
+        private final String label,description;
+        private final BooleanSupplier selectedSupplier;
+        private final PreviewStageRenderer stageRenderer;
+        private final boolean wide;
+        StylePreviewButton(String label,String description,BooleanSupplier selectedSupplier,Runnable onSelect,
+                           PreviewStageRenderer stageRenderer,int x,int y,int w,int h,boolean wide){
+            super(x,y,w,h,Component.literal(label),b->onSelect.run(),DEFAULT_NARRATION);
+            this.label=label;
+            this.description=description;
+            this.selectedSupplier=selectedSupplier;
+            this.stageRenderer=stageRenderer;
+            this.wide=wide;
+        }
+        @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float tick){
+            var palette=ToolkitTheme.palette();
+            boolean selected=selectedSupplier.getAsBoolean();
+            boolean hover=isHoveredOrFocused()&&active;
+            int x=getX(),y=getY(),w=getWidth(),h=getHeight();
+            int fill=hover&&!selected?palette.hover():palette.surface();
+            int border=selected?palette.accent():(isFocused()?palette.accent():(hover?palette.accentTrack():palette.border()));
+            ToolkitTheme.card(g,x,y,w,h,4,fill,border);
+            if(selected)g.fill(x+1,y+4,x+3,y+h-4,palette.accent());
+            String badge="Active";
+            int badgeW=selected?ToolkitTheme.textWidth(font,badge)+8:0;
+            int stageBg=0xFF131720;
+            if(wide&&w>=220){
+                int stageW=Math.min(182,Math.max(114,w/2-4));
+                int leftW=w-stageW-18;
+                int titleMaxW=Math.max(20,leftW-(selected?badgeW+4:0));
+                String clippedTitle=ToolkitTheme.clipText(font,Component.literal(label),titleMaxW);
+                ToolkitTheme.text(g,font,clippedTitle,x+8,y+11,selected?palette.accent():palette.text());
+                if(selected){
+                    int bx=x+8+ToolkitTheme.textWidth(font,clippedTitle)+6;
+                    if(bx+badgeW<=x+8+leftW){
+                        ToolkitTheme.fillRound(g,bx,y+9,badgeW,11,3,palette.accent());
+                        ToolkitTheme.text(g,font,badge,bx+4,y+11,0xFFFFFFFF);
+                    }
+                }
+                ToolkitTheme.hint(g,font,description,x+8,y+24,leftW);
+                int stageX=x+w-stageW-6,stageY=y+5,stageH=h-10;
+                ToolkitTheme.fillRound(g,stageX,stageY,stageW,stageH,3,stageBg);
+                ToolkitTheme.outlineRound(g,stageX,stageY,stageW,stageH,3,palette.border());
+                g.enableScissor(stageX+1,stageY+1,stageX+stageW-1,stageY+stageH-1);
+                stageRenderer.render(g,Minecraft.getInstance(),stageX+1,stageY+1,stageW-2,stageH-2);
+                g.disableScissor();
+                return;
+            }
+            int maxTitleW=Math.max(20,w-14-(selected?badgeW+4:0));
+            ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(label),maxTitleW),
+                x+7,y+5,selected?palette.accent():palette.text());
+            if(selected){
+                int bx=x+w-badgeW-5;
+                ToolkitTheme.fillRound(g,bx,y+3,badgeW,11,3,palette.accent());
+                ToolkitTheme.text(g,font,badge,bx+4,y+5,0xFFFFFFFF);
+            }
+            int stageX=x+6,stageY=y+17,stageW=w-12,stageH=h-22;
+            ToolkitTheme.fillRound(g,stageX,stageY,stageW,stageH,3,stageBg);
+            ToolkitTheme.outlineRound(g,stageX,stageY,stageW,stageH,3,palette.border());
+            g.enableScissor(stageX+1,stageY+1,stageX+stageW-1,stageY+stageH-1);
+            stageRenderer.render(g,Minecraft.getInstance(),stageX+1,stageY+1,stageW-2,stageH-2);
+            g.disableScissor();
+        }
+    }
+
+    private int addPreviewCard(String label,String description,BooleanSupplier selected,Runnable onSelect,
+                               PreviewStageRenderer renderer,int x,int top,int w,int h,boolean wide){
+        var btn=addRenderableWidget(new StylePreviewButton(label,description,selected,onSelect,renderer,x,layout.bodyY(),w,h,wide));
+        int rel=top-topicOffset;
+        controls.add(new Control(btn,rel,h));
+        contentHeight=Math.max(contentHeight,rel+h);
+        return top+h;
+    }
+
     private boolean details(String title,int top){
         return details(title,top,layout.bodyWidth());
     }
@@ -980,13 +1059,34 @@ public final class ToolkitScreen extends Screen {
                 addCardText(()->timerStatus(BoosterTimers.Type.XP),59,ToolkitTheme.palette().xpText(),1,8);
             }
             toggle("5-second reminder","Soft highlight when a visible timer is ending.",80,()->toolkit.boosterReminder,()->toolkit.boosterReminder=!toolkit.boosterReminder);
-            if(details("Banners, flashes & previews",114)){
-                toggle("Money alert",142,()->toolkit.moneyVisualAlert,()->toolkit.moneyVisualAlert=!toolkit.moneyVisualAlert);
-                toggle("XP alert",166,()->toolkit.xpVisualAlert,()->toolkit.xpVisualAlert=!toolkit.xpVisualAlert);
-                toggle("Ending banner",190,()->toolkit.boosterExpiringAlert,()->toolkit.boosterExpiringAlert=!toolkit.boosterExpiringAlert);
-                toggle("Ending screen flash",214,()->toolkit.expiringFlash,()->toolkit.expiringFlash=!toolkit.expiringFlash);
-                pair(()->"Preview money",VisualAlertOverlay::previewMoneyAlert,()->"Preview XP",VisualAlertOverlay::previewXpAlert,238);
-                button("Preview ending",262,VisualAlertOverlay::previewExpiringAlert);
+            toggle("Show timer icons",112,()->toolkit.boosterShowIcons,()->toolkit.boosterShowIcons=!toolkit.boosterShowIcons);
+            dropdown("Booster timer style",136,()->toolkit.boosterHudStyle.label,
+                anchor->openDropdown(anchor,List.of(BoosterTimerHud.Style.values()),toolkit.boosterHudStyle,style->style.label,
+                    style->toolkit.boosterHudStyle=style));
+            int nextTop=164;
+            if(searchTopic==null){
+                int gap=6,half=(layout.bodyWidth()-gap)/2,rightW=layout.bodyWidth()-gap-half;
+                BoosterTimerHud.Style[] modern={BoosterTimerHud.Style.CARD,BoosterTimerHud.Style.CLEAN,BoosterTimerHud.Style.COMPACT,BoosterTimerHud.Style.PILL};
+                for(int i=0;i<modern.length;i++){
+                    var st=modern[i];
+                    int col=i%2,row=i/2;
+                    addPreviewCard(st.label,st.description,()->toolkit.boosterHudStyle==st,()->{toolkit.boosterHudStyle=st;toolkit.save();},
+                        (g,mc,sx,sy,sw,sh)->BoosterTimerHud.renderStylePreview(g,mc,st,sx,sy,sw,sh,toolkit.boosterShowIcons),
+                        layout.bodyX()+(col==0?0:half+gap),nextTop+row*64,col==0?half:rightW,60,false);
+                }
+                var classic=BoosterTimerHud.Style.CLASSIC;
+                addPreviewCard(classic.label,classic.description,()->toolkit.boosterHudStyle==classic,()->{toolkit.boosterHudStyle=classic;toolkit.save();},
+                    (g,mc,sx,sy,sw,sh)->BoosterTimerHud.renderStylePreview(g,mc,classic,sx,sy,sw,sh,toolkit.boosterShowIcons),
+                    layout.bodyX(),nextTop+128,layout.bodyWidth(),50,true);
+                nextTop+=186;
+            }
+            if(details("Banners, flashes & previews",nextTop)){
+                toggle("Money alert",nextTop+28,()->toolkit.moneyVisualAlert,()->toolkit.moneyVisualAlert=!toolkit.moneyVisualAlert);
+                toggle("XP alert",nextTop+52,()->toolkit.xpVisualAlert,()->toolkit.xpVisualAlert=!toolkit.xpVisualAlert);
+                toggle("Ending banner",nextTop+76,()->toolkit.boosterExpiringAlert,()->toolkit.boosterExpiringAlert=!toolkit.boosterExpiringAlert);
+                toggle("Ending screen flash",nextTop+100,()->toolkit.expiringFlash,()->toolkit.expiringFlash=!toolkit.expiringFlash);
+                pair(()->"Preview money",VisualAlertOverlay::previewMoneyAlert,()->"Preview XP",VisualAlertOverlay::previewXpAlert,nextTop+124);
+                button("Preview ending",nextTop+148,VisualAlertOverlay::previewExpiringAlert);
             }
         }
         if(topic("Coconuts",0)){
@@ -1454,6 +1554,7 @@ public final class ToolkitScreen extends Screen {
     private void haul(){
         if(!topic("Current Haul",0))return;
         if(searchTopic!=null){
+            var config=ToolkitConfig.get();
             button("Open Current Haul",16,()->go(HAUL_PAGE));
             if(searchSettings.contains("Sell bonuses")){
                 button("Sell bonuses",40,()->{
@@ -1461,6 +1562,10 @@ public final class ToolkitScreen extends Screen {
                     go(HAUL_PAGE);
                 });
             }
+            toggle("Show overlay icons",64,()->config.haulOverlayShowIcons,()->config.haulOverlayShowIcons=!config.haulOverlayShowIcons);
+            dropdown("Chest overlay style",88,()->config.haulOverlayStyle.label,
+                anchor->openDropdown(anchor,List.of(ChestHaul.Style.values()),config.haulOverlayStyle,style->style.label,
+                    style->config.haulOverlayStyle=style));
             return;
         }
         var haul=CurrentHaul.get();
@@ -1526,6 +1631,31 @@ public final class ToolkitScreen extends Screen {
                 top+=22;
             }
         }
+        if(details("Overlay style",top)){
+            top+=26;
+            toggle("Show overlay icons",top,()->config.haulOverlayShowIcons,()->config.haulOverlayShowIcons=!config.haulOverlayShowIcons);
+            top+=24;
+            dropdown("Chest overlay style",top,()->config.haulOverlayStyle.label,
+                anchor->openDropdown(anchor,List.of(ChestHaul.Style.values()),config.haulOverlayStyle,style->style.label,
+                    style->config.haulOverlayStyle=style));
+            top+=28;
+            if(searchTopic==null){
+                int gap=6,half=(layout.bodyWidth()-gap)/2,rightW=layout.bodyWidth()-gap-half;
+                ChestHaul.Style[] modern={ChestHaul.Style.CARD,ChestHaul.Style.CLEAN,ChestHaul.Style.STRIPS,ChestHaul.Style.THEMED};
+                for(int i=0;i<modern.length;i++){
+                    var st=modern[i];
+                    int col=i%2,row=i/2;
+                    addPreviewCard(st.label,st.description,()->config.haulOverlayStyle==st,()->{config.haulOverlayStyle=st;config.save();},
+                        (g,mc,sx,sy,sw,sh)->ChestHaul.renderStylePreview(g,mc,st,sx,sy,sw,sh,config.haulOverlayShowIcons),
+                        layout.bodyX()+(col==0?0:half+gap),top+row*72,col==0?half:rightW,68,false);
+                }
+                var classic=ChestHaul.Style.CLASSIC;
+                addPreviewCard(classic.label,classic.description,()->config.haulOverlayStyle==classic,()->{config.haulOverlayStyle=classic;config.save();},
+                    (g,mc,sx,sy,sw,sh)->ChestHaul.renderStylePreview(g,mc,classic,sx,sy,sw,sh,config.haulOverlayShowIcons),
+                    layout.bodyX(),top+144,layout.bodyWidth(),56,true);
+                top+=206;
+            }
+        }else top+=26;
         var entries=haul.entries();
         if(!entries.isEmpty()){
             label("Saved scans · "+entries.size(),top);
@@ -1860,13 +1990,33 @@ public final class ToolkitScreen extends Screen {
             toggle("Only show last 30 seconds",48,()->cfg.treasureLastThirtySeconds,()->cfg.treasureLastThirtySeconds=!cfg.treasureLastThirtySeconds);
             toggle("Show discovered chests",72,()->cfg.treasureShowChests,()->cfg.treasureShowChests=!cfg.treasureShowChests);
             toggle("Reward pool estimates",96,()->cfg.treasureInferOpens,()->cfg.treasureInferOpens=!cfg.treasureInferOpens);
-            int next=156;
-            if(details("Appearance & timing",128)){
-                toggle("Treasure background",156,()->cfg.treasureBackground,()->cfg.treasureBackground=!cfg.treasureBackground);
-                setting("Chest details duration",180,()->cfg.treasureDetailsSeconds+"s",()->cfg.treasureDetailsSeconds=cfg.treasureDetailsSeconds>=300?30:cfg.treasureDetailsSeconds+30);
-                setting("Treasure HUD scale",204,()->Math.round(cfg.treasureScale*100)+"%",()->cfg.treasureScale=cfg.treasureScale>=1.5?.6:Math.min(1.5,Math.round((cfg.treasureScale+.1)*10)/10.0));
-                next=232;
+            toggle("Show treasure icons",124,()->cfg.treasureShowIcons,()->cfg.treasureShowIcons=!cfg.treasureShowIcons);
+            dropdown("Treasure HUD style",148,()->cfg.treasureHudStyle.label,
+                anchor->openDropdown(anchor,List.of(TreasureChestTracker.Style.values()),cfg.treasureHudStyle,style->style.label,
+                    style->cfg.treasureHudStyle=style));
+            int next=176;
+            if(searchTopic==null){
+                int gap=6,half=(layout.bodyWidth()-gap)/2,rightW=layout.bodyWidth()-gap-half;
+                TreasureChestTracker.Style[] modern={TreasureChestTracker.Style.CARD,TreasureChestTracker.Style.CLEAN,TreasureChestTracker.Style.COMPACT,TreasureChestTracker.Style.MINIMAL};
+                for(int i=0;i<modern.length;i++){
+                    var st=modern[i];
+                    int col=i%2,row=i/2;
+                    addPreviewCard(st.label,st.description,()->cfg.treasureHudStyle==st,()->{cfg.treasureHudStyle=st;cfg.save();},
+                        (g,mc,sx,sy,sw,sh)->TreasureChestTracker.renderStylePreview(g,mc,st,sx,sy,sw,sh,cfg.treasureShowIcons),
+                        layout.bodyX()+(col==0?0:half+gap),next+row*64,col==0?half:rightW,60,false);
+                }
+                var classic=TreasureChestTracker.Style.CLASSIC;
+                addPreviewCard(classic.label,classic.description,()->cfg.treasureHudStyle==classic,()->{cfg.treasureHudStyle=classic;cfg.save();},
+                    (g,mc,sx,sy,sw,sh)->TreasureChestTracker.renderStylePreview(g,mc,classic,sx,sy,sw,sh,cfg.treasureShowIcons),
+                    layout.bodyX(),next+128,layout.bodyWidth(),50,true);
+                next+=186;
             }
+            if(details("Appearance & timing",next)){
+                toggle("Treasure background",next+28,()->cfg.treasureBackground,()->cfg.treasureBackground=!cfg.treasureBackground);
+                setting("Chest details duration",next+52,()->cfg.treasureDetailsSeconds+"s",()->cfg.treasureDetailsSeconds=cfg.treasureDetailsSeconds>=300?30:cfg.treasureDetailsSeconds+30);
+                setting("Treasure HUD scale",next+76,()->Math.round(cfg.treasureScale*100)+"%",()->cfg.treasureScale=cfg.treasureScale>=1.5?.6:Math.min(1.5,Math.round((cfg.treasureScale+.1)*10)/10.0));
+                next+=104;
+            }else next+=28;
             if(details("How tracking works",next)){
                 label("Later two-hour cycles are marked as estimates.",next+28);
                 label("0–1 opens: zero confirmed, one possible.",next+44);

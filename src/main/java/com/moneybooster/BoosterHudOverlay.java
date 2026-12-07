@@ -176,6 +176,10 @@ public class BoosterHudOverlay implements HudElement {
         renderTimerBar(extractor, mc, barX, barY, label, progress, BoosterTimers.Type.MONEY, isLowTime);
     }
     public static void renderTimerBar(GuiGraphicsExtractor extractor, Minecraft mc, int barX, int barY, String label, float progress, BoosterTimers.Type type, boolean reminder) {
+        com.skyblocktoolkit.BoosterTimerHud.render(extractor, mc, barX, barY, label, progress, type, reminder);
+    }
+
+    public static void renderClassicTimerBar(GuiGraphicsExtractor extractor, Minecraft mc, int barX, int barY, String label, float progress, BoosterTimers.Type type, boolean reminder) {
         Font font = mc.font;
         var appearance = ToolkitAppearance.hud();
         int width = appearance.timerWidth(), height = appearance.timerHeight();

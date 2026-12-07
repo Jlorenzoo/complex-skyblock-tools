@@ -54,6 +54,12 @@ public final class ToolkitConfig {
     public EarningsHud.Style earningsHudStyle=EarningsHud.Style.CLEAN;
     public boolean earningsShowIcons=true;
     public int earningsHudSize=EarningsHud.DEFAULT_SIZE;
+    public ChestHaul.Style haulOverlayStyle=ChestHaul.Style.CARD;
+    public boolean haulOverlayShowIcons=true;
+    public TreasureChestTracker.Style treasureHudStyle=TreasureChestTracker.Style.CARD;
+    public boolean treasureShowIcons=true;
+    public BoosterTimerHud.Style boosterHudStyle=BoosterTimerHud.Style.CARD;
+    public boolean boosterShowIcons=true;
     public boolean ahSoundEnabled=true;
     private final EnumMap<Cue,Sample> alertSounds=new EnumMap<>(Cue.class);
     public double ahSoundVolume=1.0;
@@ -168,6 +174,12 @@ public final class ToolkitConfig {
             if(j.has("earningsHudStyle"))earningsHudStyle=EarningsHud.Style.fromConfig(j.get("earningsHudStyle").getAsString());
             if(j.has("earningsShowIcons"))earningsShowIcons=j.get("earningsShowIcons").getAsBoolean();
             if(j.has("earningsHudSize"))earningsHudSize=EarningsHud.clampSize(j.get("earningsHudSize").getAsInt());
+            if(j.has("haulOverlayStyle"))haulOverlayStyle=ChestHaul.Style.fromConfig(j.get("haulOverlayStyle").getAsString());
+            if(j.has("haulOverlayShowIcons"))haulOverlayShowIcons=j.get("haulOverlayShowIcons").getAsBoolean();
+            if(j.has("treasureHudStyle"))treasureHudStyle=TreasureChestTracker.Style.fromConfig(j.get("treasureHudStyle").getAsString());
+            if(j.has("treasureShowIcons"))treasureShowIcons=j.get("treasureShowIcons").getAsBoolean();
+            if(j.has("boosterHudStyle"))boosterHudStyle=BoosterTimerHud.Style.fromConfig(j.get("boosterHudStyle").getAsString());
+            if(j.has("boosterShowIcons"))boosterShowIcons=j.get("boosterShowIcons").getAsBoolean();
             if(j.has("chatEnabled"))chatEnabled=j.get("chatEnabled").getAsBoolean();
             if(j.has("wordSelect"))wordSelect=j.get("wordSelect").getAsBoolean();
             if(j.has("ahSoundEnabled"))ahSoundEnabled=j.get("ahSoundEnabled").getAsBoolean();
@@ -372,6 +384,12 @@ public final class ToolkitConfig {
             j.addProperty("earningsHudStyle",earningsHudStyle.name());
             j.addProperty("earningsShowIcons",earningsShowIcons);
             j.addProperty("earningsHudSize",earningsHudSize);
+            j.addProperty("haulOverlayStyle",haulOverlayStyle.name());
+            j.addProperty("haulOverlayShowIcons",haulOverlayShowIcons);
+            j.addProperty("treasureHudStyle",treasureHudStyle.name());
+            j.addProperty("treasureShowIcons",treasureShowIcons);
+            j.addProperty("boosterHudStyle",boosterHudStyle.name());
+            j.addProperty("boosterShowIcons",boosterShowIcons);
             j.addProperty("ahSoundEnabled",ahSoundEnabled);j.addProperty("ahSoundVolume",ahSoundVolume);
             var sounds=new JsonObject();
             alertSounds.forEach((cue,sample)->sounds.addProperty(cue.name(),sample.name()));

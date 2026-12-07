@@ -2241,7 +2241,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         {"3","Regular"},{"3","Void Rod"},{"3","Oni Rod"},{"15","Current Haul"},
                         {"13","Item stats"},{"13","Rate tests"},{"13","XP & Mining"},
                         {"14","Farming & GC"},{"14","Fish (/pw)"},{"14","Fish (/sell)"},{"14","Shared"},
-                        {"4","All HUDs"},{"4","Bone Leggings"},{"4","Cooldowns"},{"4","Treasure"},{"4","Voice"},
+                        {"4","All HUDs"},{"4","Bone Pants"},{"4","Cooldowns"},{"4","Treasure"},{"4","Voice"},
                         {"6","Keybinds"},{"6","Display & AFK"},{"6","Chat & tooltips"},{"6","Sounds"},{"6","Updates"}
                     };
                     int index=topicTestIndex;
@@ -3162,7 +3162,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
     }
     void pressTopic(net.minecraft.client.Minecraft mc,String title){
         var screen=mc.gui.screen();screen.mouseScrolled(screen.width/2,screen.height/2,0,100);
-        for(int i=0;i<12;i++){
+        for(int i=0;i<24;i++){
             for(var child:screen.children())if(child instanceof Button b&&b.visible&&(b.getMessage().getString().equals(title)||b.getMessage().getString().startsWith(title+": "))){b.onPress(null);return;}
             screen.mouseScrolled(screen.width/2,screen.height/2,0,-1);
         }
