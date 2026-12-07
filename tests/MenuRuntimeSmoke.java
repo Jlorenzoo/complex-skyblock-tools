@@ -1593,13 +1593,14 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     boolean xpWasVisible=cfg.xpBoosterHud;
                     screen.mouseClicked(new MouseButtonEvent(ex+5,by+hud.timerSpacing()-5,new MouseButtonInfo(0,0)),false);
                     check(cfg.xpBoosterHud!=xpWasVisible&&cfg.boosterHud!=old,"XP HUD eye toggles independently");
-                    cfg.fishHudX=99;
+                    cfg.setEarningsHudOrder(java.util.List.of(EarningsHudStack.Row.HARVEST,EarningsHudStack.Row.MONEY,EarningsHudStack.Row.XP));
+                    ModConfig.getInstance().setAveragePosition(99,88);
                     int dockX=(screen.width-126)/2,dockY=screen.height-39;
                     var resetClick=new MouseButtonEvent(dockX+4+28,dockY+3+9,new MouseButtonInfo(0,0));
                     screen.mouseClicked(resetClick,false);
-                    check(cfg.fishHudX==99,"First HUD layout Reset click requires confirmation");
+                    check(ModConfig.getInstance().averageX()==99,"First HUD layout Reset click requires confirmation");
                     screen.mouseClicked(resetClick,false);
-                    check(cfg.fishHudX==12,"Second HUD layout Reset click resets positions");
+                    check(ModConfig.getInstance().averageX()==12&&cfg.earningsHudOrder().equals(EarningsHudStack.DEFAULT_ORDER),"Second HUD layout Reset click resets positions and earnings order");
                     screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE,0,0));
                     check(mc.gui.screen()==screen&&!screen.children().isEmpty(),"HUD Escape returns to modules");
                     checkBlackoutScroll(mc);
@@ -1654,16 +1655,15 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     check(cfg.fishEarningsHud&&!cfg.cropEarningsHud,"Fish toggle leaves crop hidden");
                     for(var child:screen.children())if(child instanceof Button b&&b.getMessage().getString().startsWith("Crop earnings")){b.onPress(null);break;}
                     check(cfg.fishEarningsHud&&cfg.cropEarningsHud,"Crop and fish can both be visible");
-                    cfg.fishHudX=91;cfg.fishHudY=87;cfg.save();
+                    cfg.setEarningsHudOrder(java.util.List.of(EarningsHudStack.Row.MONEY,EarningsHudStack.Row.HARVEST,EarningsHudStack.Row.XP));cfg.save();
                     var ctor=ToolkitConfig.class.getDeclaredConstructor();ctor.setAccessible(true);var saved=ctor.newInstance();
-                    check(saved.cropEarningsHud&&saved.fishEarningsHud&&saved.fishHudX==91&&saved.fishHudY==87,"Independent HUD settings persist");
+                    check(saved.cropEarningsHud&&saved.fishEarningsHud&&saved.earningsHudOrder().equals(java.util.List.of(EarningsHudStack.Row.MONEY,EarningsHudStack.Row.HARVEST,EarningsHudStack.Row.XP)),"Earnings visibility and row order persist");
                     mc.setScreenAndShow(new ToolkitScreen(null,5));screen=mc.gui.screen();
-                    String label=BoosterStatsManager.averageLabel();int ax=BoosterHudOverlay.averageX(mc,label),ay=BoosterHudOverlay.averageY(mc);
+                    int ax=ModConfig.getInstance().averageX(),ay=ModConfig.getInstance().averageY();
                     screen.mouseClicked(new MouseButtonEvent(ax+10,ay+4,new MouseButtonInfo(0,0)),false);
                     screen.mouseDragged(new MouseButtonEvent(ax+40,ay+28,new MouseButtonInfo(0,0)),30,24);
                     screen.mouseReleased(new MouseButtonEvent(ax+40,ay+28,new MouseButtonInfo(0,0)));
-                    check(cfg.fishHudX==91&&cfg.fishHudY==87,"Dragging crops leaves fish position unchanged");
-                    check(ModConfig.getInstance().averageX()==ax+30,"Crop HUD drag moves its own position");
+                    check(ModConfig.getInstance().averageX()==ax+30&&ModConfig.getInstance().averageY()==ay+24,"Earnings group drag moves unified stack position");
                     stage++;return;
                 }
                 if(stage==11){
@@ -1780,26 +1780,31 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 if(stage==27){capture(mc,"xp-rates-dark-compact");assertControls(mc);mc.gui.screen().mouseScrolled(mc.gui.screen().width/2,mc.gui.screen().height/2,0,-10);stage++;return;}
                 if(stage==28){
                     capture(mc,"xp-rates-dark-compact-scrolled");assertControls(mc);
-                    var cfg=ToolkitConfig.get();cfg.xpHudX=20;cfg.xpHudY=110;cfg.xpEarningsHud=true;
+                    var cfg=ToolkitConfig.get();var modCfg=ModConfig.getInstance();
+                    modCfg.setAveragePosition(20,110);cfg.xpEarningsHud=true;
+                    cfg.setEarningsHudOrder(EarningsHudStack.DEFAULT_ORDER);
                     mc.setScreenAndShow(new ToolkitScreen(null,5));var screen=mc.gui.screen();
-                    int fishX=cfg.fishHudX,fishY=cfg.fishHudY;
                     screen.mouseClicked(new MouseButtonEvent(25,114,new MouseButtonInfo(0,0)),false);
                     screen.mouseDragged(new MouseButtonEvent(45,134,new MouseButtonInfo(0,0)),20,20);
                     screen.mouseReleased(new MouseButtonEvent(45,134,new MouseButtonInfo(0,0)));
-                    check(cfg.xpHudX==40&&cfg.xpHudY==130,"XP HUD drags independently");
-                    check(cfg.fishHudX==fishX&&cfg.fishHudY==fishY,"XP drag preserves fishing HUD");
-                    int eye=cfg.xpHudX+mc.font.width(XpTracker.averageLabel())+5;
-                    screen.mouseClicked(new MouseButtonEvent(eye+2,cfg.xpHudY,new MouseButtonInfo(0,0)),false);
-                    check(!cfg.xpEarningsHud,"XP HUD eye toggles independently");
+                    check(modCfg.averageX()==40&&modCfg.averageY()==130,"Earnings HUD group drags cleanly");
+                    int groupW=Math.max(BoosterHudOverlay.averageWidth(mc,BoosterStatsManager.averageLabel()),
+                            Math.max(mc.font.width(XpTracker.averageLabel()),mc.font.width(CropHarvestTracker.averageLabel())));
+                    int ctrlX=40+groupW+39<=screen.width?40+groupW+5:Math.max(1,40-39);
+                    int xpRowY=EarningsHudStack.rowY(130,1);
+                    screen.mouseClicked(new MouseButtonEvent(ctrlX+2,xpRowY,new MouseButtonInfo(0,0)),false);
+                    check(!cfg.xpEarningsHud,"Earnings XP row eye toggles independently");
+                    screen.mouseClicked(new MouseButtonEvent(ctrlX+14,xpRowY,new MouseButtonInfo(0,0)),false);
+                    check(cfg.earningsHudOrder().get(0)==EarningsHudStack.Row.XP,"Earnings up arrow reorders XP above Money");
                     var ctor=ToolkitConfig.class.getDeclaredConstructor();ctor.setAccessible(true);var saved=ctor.newInstance();
-                    check(!saved.xpEarningsHud&&saved.xpHudX==40&&saved.xpHudY==130,"XP HUD position/visibility persist");
+                    check(!saved.xpEarningsHud&&saved.earningsHudOrder().get(0)==EarningsHudStack.Row.XP,"Earnings row visibility and order persist");
                     screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_RIGHT,0,0));
-                    check(cfg.xpHudX==41&&cfg.xpHudY==130,"Arrow key nudges selected HUD by 1px");
+                    check(modCfg.averageX()==41&&modCfg.averageY()==130,"Arrow key nudges selected HUD by 1px");
                     screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_DOWN,0,GLFW.GLFW_MOD_SHIFT));
-                    check(cfg.xpHudX==41&&cfg.xpHudY==135,"Shift+Arrow nudges selected HUD by 5px");
+                    check(modCfg.averageX()==41&&modCfg.averageY()==135,"Shift+Arrow nudges selected HUD by 5px");
                     screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_LEFT,0,0));
                     screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_UP,0,GLFW.GLFW_MOD_SHIFT));
-                    check(cfg.xpHudX==40&&cfg.xpHudY==130,"Reverse arrow nudges restore exact HUD position");
+                    check(modCfg.averageX()==40&&modCfg.averageY()==130,"Reverse arrow nudges restore exact HUD position");
                     mc.setScreenAndShow(new ToolkitScreen(null,13,"Rate tests"));press(mc,"Money");check(!RateTracker.isXpSelected(),"Money rate selection remains available");
                     check(mc.gui.screen().children().stream().noneMatch(c->c instanceof Button b&&matchesSetting(b,"Include XP boosters")),"Money rate test hides XP booster toggle");
                     stage++;return;

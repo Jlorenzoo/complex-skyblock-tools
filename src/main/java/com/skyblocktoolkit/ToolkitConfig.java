@@ -2,8 +2,11 @@ package com.skyblocktoolkit;
 import com.google.gson.*;
 import net.fabricmc.loader.api.FabricLoader;
 import java.nio.file.*;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.List;
+import com.moneybooster.EarningsHudStack;
 import com.skyblocktoolkit.CurrentHaul.SellBonus;
 import com.skyblocktoolkit.ToolkitAudio.Cue;
 import com.skyblocktoolkit.ToolkitAudio.Sample;
@@ -47,6 +50,7 @@ public final class ToolkitConfig {
     public boolean fishEarningsHud=com.moneybooster.ModConfig.getInstance().isAverageEnabled(),rateTestHud=true;
     public boolean clearHarvest=true;
     public int fishHudX=12,fishHudY=58;
+    private List<EarningsHudStack.Row> earningsHudOrder=EarningsHudStack.DEFAULT_ORDER;
     public boolean ahSoundEnabled=true;
     private final EnumMap<Cue,Sample> alertSounds=new EnumMap<>(Cue.class);
     public double ahSoundVolume=1.0;
@@ -153,6 +157,11 @@ public final class ToolkitConfig {
             if(j.has("clearHarvest"))clearHarvest=j.get("clearHarvest").getAsBoolean();
             if(j.has("fishHudX"))fishHudX=Math.clamp(j.get("fishHudX").getAsInt(),0,10000);
             if(j.has("fishHudY"))fishHudY=Math.clamp(j.get("fishHudY").getAsInt(),0,10000);
+            if(j.get("earningsHudOrder") instanceof JsonArray orderArr){
+                var names=new ArrayList<String>(orderArr.size());
+                for(var el:orderArr)if(el.isJsonPrimitive()&&el.getAsJsonPrimitive().isString())names.add(el.getAsString());
+                earningsHudOrder=EarningsHudStack.parseOrder(names);
+            }
             if(j.has("chatEnabled"))chatEnabled=j.get("chatEnabled").getAsBoolean();
             if(j.has("wordSelect"))wordSelect=j.get("wordSelect").getAsBoolean();
             if(j.has("ahSoundEnabled"))ahSoundEnabled=j.get("ahSoundEnabled").getAsBoolean();
@@ -299,6 +308,9 @@ public final class ToolkitConfig {
             }catch(IllegalArgumentException ignored){}
         }
     }
+    public List<EarningsHudStack.Row> earningsHudOrder(){return earningsHudOrder;}
+    public void setEarningsHudOrder(List<EarningsHudStack.Row> order){earningsHudOrder=EarningsHudStack.normalizeOrder(order);}
+    public void moveEarningsHudRow(EarningsHudStack.Row row,int delta){earningsHudOrder=EarningsHudStack.move(earningsHudOrder,row,delta);}
     public Sample audioChoice(Cue cue){return alertSounds.getOrDefault(cue,cue.choices.getFirst());}
     void selectAudio(Cue cue,Sample sample){
         if(cue.choices.contains(sample))alertSounds.put(cue,sample);
@@ -348,6 +360,9 @@ public final class ToolkitConfig {
             j.addProperty("fishEarningsHud",fishEarningsHud);j.addProperty("rateTestHud",rateTestHud);
             j.addProperty("clearHarvest",clearHarvest);
             j.addProperty("fishHudX",fishHudX);j.addProperty("fishHudY",fishHudY);
+            var orderArr=new JsonArray();
+            for(var row:earningsHudOrder)orderArr.add(row.name());
+            j.add("earningsHudOrder",orderArr);
             j.addProperty("ahSoundEnabled",ahSoundEnabled);j.addProperty("ahSoundVolume",ahSoundVolume);
             var sounds=new JsonObject();
             alertSounds.forEach((cue,sample)->sounds.addProperty(cue.name(),sample.name()));

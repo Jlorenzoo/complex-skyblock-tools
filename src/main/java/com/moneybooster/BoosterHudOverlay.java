@@ -109,6 +109,26 @@ public class BoosterHudOverlay implements HudElement {
         }
     }
 
+    /** 10x10 obsidian glass pill with crisp up/down chevron for reordering stacked HUD rows. */
+    public static void renderArrowPill(GuiGraphicsExtractor g, int x, int y, boolean up, boolean enabled, boolean hovered) {
+        int border = enabled && hovered ? HUD_CRIMSON : enabled ? 0x45FFFFFF : 0x1EFFFFFF;
+        drawGlassPill(g, x, y, 10, 10, enabled ? 0xCC0B0D12 : 0x800B0D12, border);
+        int icon = !enabled ? 0x607B8391 : hovered ? 0xFFFF7089 : 0xFFF4F5F7;
+        if (up) {
+            g.fill(x + 4, y + 3, x + 6, y + 4, icon);
+            g.fill(x + 3, y + 4, x + 4, y + 5, icon);
+            g.fill(x + 6, y + 4, x + 7, y + 5, icon);
+            g.fill(x + 2, y + 5, x + 3, y + 6, icon);
+            g.fill(x + 7, y + 5, x + 8, y + 6, icon);
+        } else {
+            g.fill(x + 2, y + 4, x + 3, y + 5, icon);
+            g.fill(x + 7, y + 4, x + 8, y + 5, icon);
+            g.fill(x + 3, y + 5, x + 4, y + 6, icon);
+            g.fill(x + 6, y + 5, x + 7, y + 6, icon);
+            g.fill(x + 4, y + 6, x + 6, y + 7, icon);
+        }
+    }
+
     public static int getBossBarCount(Minecraft mc) {
         if (mc.gui != null && mc.gui.hud != null) {
             BossHealthOverlay overlay = mc.gui.hud.getBossOverlay();
@@ -299,15 +319,77 @@ public class BoosterHudOverlay implements HudElement {
     }
 
     public static void renderCropHud(GuiGraphicsExtractor g, Minecraft mc, boolean showEarnings, boolean expanded) {
-        ScreenRectangle harvestBounds = null;
-        if (CropHarvestTracker.shouldShowHud()) {
-            String label = CropHarvestTracker.averageLabel();
-            int x = cropHarvestX(mc, label);
-            int y = cropHarvestY(mc);
-            renderReadout(g, mc.font, label, x, y, ToolkitAppearance.hud().readoutColorOr(0xFFFFFFFF));
-            if (expanded) harvestBounds = new ScreenRectangle(x - 3, y - 2, mc.font.width(label) + 6, 13);
+        renderEarningsStack(g, mc, System.currentTimeMillis(), showEarnings, "", false, CropHarvestTracker.shouldShowHud(), expanded);
+    }
+
+    public static void renderEarningsStack(GuiGraphicsExtractor g, Minecraft mc, long now,
+                                           boolean showCropMoney, String fishLabel,
+                                           boolean showXp, boolean showHarvest, boolean expanded) {
+        boolean showFishMoney = fishLabel != null && !fishLabel.isEmpty();
+        boolean showMoney = showCropMoney || showFishMoney;
+        var toolkit = ToolkitConfig.get();
+        var active = EarningsHudStack.activeRows(toolkit.earningsHudOrder(), showMoney, showXp, showHarvest);
+        if (active.isEmpty()) return;
+
+        int readoutColor = ToolkitAppearance.hud().readoutColorOr(0xFFFFFFFF);
+        int anchorX = ModConfig.getInstance().averageX();
+        int topY = EarningsHudStack.anchorY(ModConfig.getInstance().averageY(), g.guiHeight(), active.size());
+
+        BoosterStatsManager.CropIncome cropIncome = null;
+        int cropX = 0, cropY = 0;
+        int stackLeft = Integer.MAX_VALUE, stackTop = Integer.MAX_VALUE;
+        int stackRight = Integer.MIN_VALUE, stackBottom = Integer.MIN_VALUE;
+
+        for (int i = 0; i < active.size(); i++) {
+            var row = active.get(i);
+            int y = EarningsHudStack.rowY(topY, i);
+            int x;
+            int pillW;
+            switch (row) {
+                case MONEY -> {
+                    if (showCropMoney) {
+                        var income = BoosterStatsManager.cropIncome(now);
+                        String label = income.label();
+                        boolean cropRegistered = income.cashReady() || income.realmCrops() > 0;
+                        boolean keyVisible = income.keys() > 0;
+                        pillW = averageWidth(mc, label, cropRegistered, keyVisible);
+                        x = EarningsHudStack.rowX(anchorX, g.guiWidth(), pillW);
+                        renderAverage(g, mc, label, x, y, cropRegistered, keyVisible);
+                        cropIncome = income;
+                        cropX = x;
+                        cropY = y;
+                    } else {
+                        pillW = mc.font.width(fishLabel);
+                        x = EarningsHudStack.rowX(anchorX, g.guiWidth(), pillW);
+                        renderReadout(g, mc.font, fishLabel, x, y, readoutColor);
+                    }
+                }
+                case XP -> {
+                    String label = XpTracker.averageLabel();
+                    pillW = mc.font.width(label);
+                    x = EarningsHudStack.rowX(anchorX, g.guiWidth(), pillW);
+                    renderReadout(g, mc.font, label, x, y, readoutColor);
+                }
+                case HARVEST -> {
+                    String label = CropHarvestTracker.averageLabel();
+                    pillW = mc.font.width(label);
+                    x = EarningsHudStack.rowX(anchorX, g.guiWidth(), pillW);
+                    renderReadout(g, mc.font, label, x, y, readoutColor);
+                }
+                default -> { continue; }
+            }
+            stackLeft = Math.min(stackLeft, x - 3);
+            stackTop = Math.min(stackTop, y - 2);
+            stackRight = Math.max(stackRight, x + pillW + 3);
+            stackBottom = Math.max(stackBottom, y + 11);
         }
-        if (showEarnings) renderAverage(g, mc, expanded, harvestBounds);
+
+        if (expanded && cropIncome != null) {
+            ScreenRectangle stackBounds = stackLeft < stackRight
+                    ? new ScreenRectangle(stackLeft, stackTop, stackRight - stackLeft, stackBottom - stackTop)
+                    : null;
+            renderIncomeDetails(g, mc.font, cropIncome, cropX, cropY, stackBounds);
+        }
     }
 
     private static void renderAverage(GuiGraphicsExtractor g, Minecraft mc, boolean expanded, ScreenRectangle harvestBounds) {
@@ -478,7 +560,6 @@ public class BoosterHudOverlay implements HudElement {
             return;
         }
         if (boneActive) com.skyblocktoolkit.BoneLeggingsTracker.render(extractor, mc);
-        if (toolkit.xpEarningsHud && XpTracker.shouldShowHud()) { String label=XpTracker.averageLabel();renderReadout(extractor,mc.font,label,xpX(mc,label),xpY(mc),readoutColor); }
 
         boolean holdingRod = mc.player.getMainHandItem().is(Items.FISHING_ROD)
                 || mc.player.getOffhandItem().is(Items.FISHING_ROD);
@@ -487,11 +568,13 @@ public class BoosterHudOverlay implements HudElement {
                 mc.player.fishing != null, holdingRod,
                 oni ? fishing.recentOniActivity(now) : com.skyblocktoolkit.ToolkitMod.FISHING_EARNINGS.recent(now, 5));
         boolean showCropEarnings = earnings == EarningsActivity.Tracker.CROPS;
-        renderCropHud(extractor, mc, showCropEarnings, showCropEarnings && ToolkitMod.earningsDetailsHeld(mc));
-        if(earnings == EarningsActivity.Tracker.FISHING && fishActive){
-            String label=oni?fishing.oniLabel(now):com.skyblocktoolkit.ToolkitMod.fishingLabel();
-            if(!label.isEmpty())renderReadout(extractor,mc.font,label,fishX(mc,label),fishY(mc),readoutColor);
-        }
+        String fishLabel = earnings == EarningsActivity.Tracker.FISHING && fishActive
+                ? (oni ? fishing.oniLabel(now) : com.skyblocktoolkit.ToolkitMod.fishingLabel())
+                : "";
+        boolean showXp = toolkit.xpEarningsHud && XpTracker.shouldShowHud();
+        boolean showHarvest = toolkit.cropHarvestHud && CropHarvestTracker.shouldShowHud();
+        renderEarningsStack(extractor, mc, now, showCropEarnings, fishLabel, showXp, showHarvest,
+                showCropEarnings && ToolkitMod.earningsDetailsHeld(mc));
         int barX = getBarX(extractor.guiWidth());
         int barY = getBarY(mc, timerRows.size());
 

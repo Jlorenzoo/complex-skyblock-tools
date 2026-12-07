@@ -105,7 +105,7 @@ def regressionClasses = [
     'FishingEarningsTest', 'com.fishingpings.FishingSignalsTest',
     'com.moneybooster.MenuLayoutTest', 'com.moneybooster.MoneyLedgerTest',
     'com.moneybooster.RollingEarningsTest', 'com.moneybooster.XpEarningsTest',
-    'com.moneybooster.EarningsActivityTest', 'ToolkitLayoutTest',
+    'com.moneybooster.EarningsActivityTest', 'EarningsHudStackTest', 'ToolkitLayoutTest',
     'com.moneybooster.BalanceReadingTest',
     'com.moneybooster.PassiveIncomeTest',
     'ToolkitPaletteTest', 'com.skyblocktoolkit.AhSaleNotifierTest', 'com.skyblocktoolkit.FishMarketPricesTest', 'com.skyblocktoolkit.PricingSyncTest',

@@ -2222,6 +2222,7 @@ public final class ToolkitScreen extends Screen {
     private void resetHudPositions(){
         var cfg=ToolkitConfig.get();
         var c=ModConfig.getInstance();c.setPosition(ModConfig.Position.TOP_CENTER);c.setOffset(0,0);c.setAveragePosition(12,42);
+        cfg.setEarningsHudOrder(EarningsHudStack.DEFAULT_ORDER);
         cfg.fishHudX=12;cfg.fishHudY=58;cfg.xpHudX=12;cfg.xpHudY=74;cfg.cropHarvestHudX=12;cfg.cropHarvestHudY=90;
         cfg.boneLeggingsHudX=-1;cfg.boneLeggingsHudY=12;cfg.treasureHudX=-1;cfg.treasureHudY=48;cfg.voiceHudX=12;cfg.voiceHudY=110;
         RuneCooldownHud.resetPosition(cfg);
@@ -2348,16 +2349,30 @@ public final class ToolkitScreen extends Screen {
     }
 
     private record HudPart(int id,String text,int x,int y,boolean visible){}
+    private int earningsStackWidth(Minecraft mc){
+        int moneyW=BoosterHudOverlay.averageWidth(mc,BoosterStatsManager.averageLabel());
+        int xpW=font.width(XpTracker.averageLabel());
+        int harvestW=font.width(CropHarvestTracker.averageLabel());
+        return Math.max(moneyW,Math.max(xpW,harvestW));
+    }
+    private int earningsStackHeight(){return EarningsHudStack.stackHeight(EarningsHudStack.Row.values().length);}
+    private int earningsStackX(Minecraft mc){return EarningsHudStack.rowX(ModConfig.getInstance().averageX(),width,earningsStackWidth(mc));}
+    private int earningsStackY(){return EarningsHudStack.anchorY(ModConfig.getInstance().averageY(),height,EarningsHudStack.Row.values().length);}
+    private int earningsControlsX(int x,int w){return x+w+39<=width?x+w+5:Math.max(1,x-39);}
+    private static boolean earningsRowVisible(EarningsHudStack.Row row){
+        var cfg=ToolkitConfig.get();
+        return switch(row){
+            case MONEY->cfg.cropEarningsHud||cfg.fishEarningsHud;
+            case XP->cfg.xpEarningsHud;
+            case HARVEST->cfg.cropHarvestHud;
+        };
+    }
     private List<HudPart> hudParts(){
         var mc=Minecraft.getInstance();var cfg=ToolkitConfig.get();
-        String crops=BoosterStatsManager.averageLabel(),fish=ToolkitMod.fishingLabel();
-        if(fish.isEmpty())fish="Fishing est. ("+(ToolkitMod.FISHING.settings().earningsWindow==300?"5m":"60s")+"): $0/h";
-        String harvest=CropHarvestTracker.averageLabel();
+        String crops=BoosterStatsManager.averageLabel();
         String bone=BoneLeggingsTracker.previewLabel();
-        return List.of(new HudPart(2,crops,BoosterHudOverlay.averageX(mc,crops),BoosterHudOverlay.averageY(mc),cfg.cropEarningsHud),
-            new HudPart(3,fish,BoosterHudOverlay.fishX(mc,fish),BoosterHudOverlay.fishY(mc),cfg.fishEarningsHud),
-            new HudPart(4,XpTracker.averageLabel(),BoosterHudOverlay.xpX(mc,XpTracker.averageLabel()),BoosterHudOverlay.xpY(mc),cfg.xpEarningsHud),
-            new HudPart(5,harvest,BoosterHudOverlay.cropHarvestX(mc,harvest),BoosterHudOverlay.cropHarvestY(mc),cfg.cropHarvestHud),
+        boolean earningsVisible=cfg.cropEarningsHud||cfg.fishEarningsHud||cfg.xpEarningsHud||cfg.cropHarvestHud;
+        return List.of(new HudPart(2,crops,earningsStackX(mc),earningsStackY(),earningsVisible),
             new HudPart(6,bone,BoosterHudOverlay.boneLeggingsX(mc,bone),BoosterHudOverlay.boneLeggingsY(mc),cfg.boneLeggingsHud),
             new HudPart(7,"Treasure chests",TreasureChestTracker.x(mc,true),TreasureChestTracker.y(mc,true),cfg.treasureChestHud),
             new HudPart(8,"Voice & music",VoiceMusicHud.x(mc,true),VoiceMusicHud.y(mc),cfg.voiceMusicHud),
@@ -2369,7 +2384,7 @@ public final class ToolkitScreen extends Screen {
             case 8->VoiceMusicHud.width(mc,true);
             case 7->TreasureChestTracker.width(mc,true);
             case 6->BoneLeggingsTracker.getWidth(mc);
-            case 2->BoosterHudOverlay.averageWidth(mc,part.text());
+            case 2->earningsStackWidth(mc);
             default->font.width(part.text());
         };
     }
@@ -2379,16 +2394,14 @@ public final class ToolkitScreen extends Screen {
             case 8->VoiceMusicHud.height();
             case 7->TreasureChestTracker.height(true);
             case 6->BoneLeggingsTracker.getHeight();
+            case 2->earningsStackHeight();
             default->11;
         };
     }
     private static String hudPartName(int id){
         return switch(id){
             case 1->"Booster timers";
-            case 2->"Crop earnings";
-            case 3->"Fishing earnings";
-            case 4->"XP per hour";
-            case 5->"Harvest / hour";
+            case 2->"Earnings";
             case 6->"Bone Leggings";
             case 7->"Treasure chests";
             case RUNE_HUD_ID->"Rune cooldowns";
@@ -2400,10 +2413,7 @@ public final class ToolkitScreen extends Screen {
         var cfg=ToolkitConfig.get();
         return switch(id){
             case 1->cfg.boosterHud||cfg.xpBoosterHud;
-            case 2->cfg.cropEarningsHud;
-            case 3->cfg.fishEarningsHud;
-            case 4->cfg.xpEarningsHud;
-            case 5->cfg.cropHarvestHud;
+            case 2->cfg.cropEarningsHud||cfg.fishEarningsHud||cfg.xpEarningsHud||cfg.cropHarvestHud;
             case 6->cfg.boneLeggingsHud;
             case 7->cfg.treasureChestHud;
             case RUNE_HUD_ID->cfg.runeCooldownHudVisible;
@@ -2427,7 +2437,10 @@ public final class ToolkitScreen extends Screen {
         }
         for(var part:parts){
             int pw=partWidth(part,mc),ph=partHeight(part),pad=part.id()>=6?2:3;
-            if(hitEye(mx,my,eyeX(part.x(),pw),part.y()-pad)||hitBox(mx,my,part.x()-pad,part.y()-pad,pw+pad*2,ph+pad*2))return part.id();
+            if(part.id()==2){
+                int ctrlX=earningsControlsX(part.x(),pw);
+                if(hitBox(mx,my,ctrlX,part.y()-2,34,ph+2)||hitBox(mx,my,part.x()-pad,part.y()-pad,pw+pad*2,ph+pad*2))return 2;
+            }else if(hitEye(mx,my,eyeX(part.x(),pw),part.y()-pad)||hitBox(mx,my,part.x()-pad,part.y()-pad,pw+pad*2,ph+pad*2))return part.id();
         }
         return 0;
     }
@@ -2482,9 +2495,31 @@ public final class ToolkitScreen extends Screen {
                 }
                 BoosterHudOverlay.renderEditFrame(g,font,part.x()-2,part.y()-2,pw+4,ph+4,part.visible(),partActive,badge);
                 int ex=eyeX(part.x(),pw);BoosterHudOverlay.renderEyePill(g,ex,part.y()-2,part.visible(),hitEye(mx,my,ex,part.y()-2));
+            }else if(part.id()==2){
+                var order=cfg.earningsHudOrder();
+                int readoutColor=hud.readoutColorOr(ToolkitPalette.DARK.text());
+                for(int i=0;i<order.size();i++){
+                    var row=order.get(i);
+                    int rowY=EarningsHudStack.rowY(part.y(),i);
+                    switch(row){
+                        case MONEY->BoosterHudOverlay.renderAverage(g,mc,part.text(),part.x(),rowY);
+                        case XP->BoosterHudOverlay.renderReadout(g,font,XpTracker.averageLabel(),part.x(),rowY,readoutColor);
+                        case HARVEST->BoosterHudOverlay.renderReadout(g,font,CropHarvestTracker.averageLabel(),part.x(),rowY,readoutColor);
+                    }
+                }
+                BoosterHudOverlay.renderEditFrame(g,font,part.x()-3,part.y()-3,pw+6,ph+6,part.visible(),partActive,badge);
+                int ctrlX=earningsControlsX(part.x(),pw);
+                for(int i=0;i<order.size();i++){
+                    var row=order.get(i);
+                    int py=EarningsHudStack.rowY(part.y(),i)-2;
+                    boolean rowVis=earningsRowVisible(row);
+                    boolean canUp=i>0,canDown=i<order.size()-1;
+                    BoosterHudOverlay.renderEyePill(g,ctrlX,py,rowVis,hitEye(mx,my,ctrlX,py));
+                    BoosterHudOverlay.renderArrowPill(g,ctrlX+12,py,true,canUp,canUp&&hitEye(mx,my,ctrlX+12,py));
+                    BoosterHudOverlay.renderArrowPill(g,ctrlX+24,py,false,canDown,canDown&&hitEye(mx,my,ctrlX+24,py));
+                }
             }else{
-                if(part.id()==2)BoosterHudOverlay.renderAverage(g,mc,part.text(),part.x(),part.y());
-                else BoosterHudOverlay.renderReadout(g,font,part.text(),part.x(),part.y(),hud.readoutColorOr(ToolkitPalette.DARK.text()));
+                BoosterHudOverlay.renderReadout(g,font,part.text(),part.x(),part.y(),hud.readoutColorOr(ToolkitPalette.DARK.text()));
                 BoosterHudOverlay.renderEditFrame(g,font,part.x()-3,part.y()-3,pw+6,15,part.visible(),partActive,badge);
                 int ex=eyeX(part.x(),pw);BoosterHudOverlay.renderEyePill(g,ex,part.y()-3,part.visible(),hitEye(mx,my,ex,part.y()-3));
             }
@@ -2500,6 +2535,7 @@ public final class ToolkitScreen extends Screen {
         renderLayoutPill(g,"Done",doneX,pillY,hitBox(mx,my,doneX,pillY,LAYOUT_PILL_W,LAYOUT_PILL_H),!confirmingReset);
         String status=dragging!=0?"Moving: "+hudPartName(dragging)+" · Hold Shift to snap"
             :activeId==RUNE_HUD_ID?cfg.runeCooldownHudSize+"% · Drag to move · Scroll to resize"
+            :activeId==2?"Earnings (Crops · Fishing · XP · Harvest) · Drag to move · Click eye or ^/v to reorder"
             :hoveredId!=0?hudPartName(hoveredId)+" · "+(isHudPartVisible(hoveredId)?"Visible":"Hidden")+" · Drag, arrows to nudge, click eye"
             :selectedHudId!=0?hudPartName(selectedHudId)+" · Arrows to nudge (Shift 5px) · Esc to return"
             :hud.editorHint();
@@ -2636,14 +2672,35 @@ public final class ToolkitScreen extends Screen {
             var hud=ToolkitAppearance.hud();
             int bx=BoosterHudOverlay.getBarX(width),by=BoosterHudOverlay.getBarY(mc),tx=eyeX(bx,hud.timerWidth());
             for(var part:hudParts()){
-                int pw=partWidth(part,mc),ex=eyeX(part.x(),pw),ey=part.y()-(part.id()>=6?2:3);
+                int pw=partWidth(part,mc);
+                if(part.id()==2){
+                    int ctrlX=earningsControlsX(part.x(),pw);
+                    var order=cfg.earningsHudOrder();
+                    for(int i=0;i<order.size();i++){
+                        var row=order.get(i);
+                        int py=EarningsHudStack.rowY(part.y(),i)-2;
+                        if(hitEye(event.x(),event.y(),ctrlX,py)){
+                            selectedHudId=2;
+                            switch(row){
+                                case MONEY->{boolean next=!(cfg.cropEarningsHud||cfg.fishEarningsHud);cfg.cropEarningsHud=next;cfg.fishEarningsHud=next;}
+                                case XP->cfg.xpEarningsHud=!cfg.xpEarningsHud;
+                                case HARVEST->cfg.cropHarvestHud=!cfg.cropHarvestHud;
+                            }
+                            persist();return true;
+                        }
+                        if(i>0&&hitEye(event.x(),event.y(),ctrlX+12,py)){
+                            selectedHudId=2;cfg.moveEarningsHudRow(row,-1);persist();return true;
+                        }
+                        if(i<order.size()-1&&hitEye(event.x(),event.y(),ctrlX+24,py)){
+                            selectedHudId=2;cfg.moveEarningsHudRow(row,1);persist();return true;
+                        }
+                    }
+                    continue;
+                }
+                int ex=eyeX(part.x(),pw),ey=part.y()-(part.id()>=6?2:3);
                 if(hitEye(event.x(),event.y(),ex,ey)){
                     selectedHudId=part.id();
-                    if(part.id()==2)cfg.cropEarningsHud=!cfg.cropEarningsHud;
-                    else if(part.id()==3)cfg.fishEarningsHud=!cfg.fishEarningsHud;
-                    else if(part.id()==4)cfg.xpEarningsHud=!cfg.xpEarningsHud;
-                    else if(part.id()==5)cfg.cropHarvestHud=!cfg.cropHarvestHud;
-                    else if(part.id()==6)cfg.boneLeggingsHud=!cfg.boneLeggingsHud;
+                    if(part.id()==6)cfg.boneLeggingsHud=!cfg.boneLeggingsHud;
                     else if(part.id()==7)cfg.treasureChestHud=!cfg.treasureChestHud;
                     else if(part.id()==8)cfg.voiceMusicHud=!cfg.voiceMusicHud;
                     else if(part.id()==RUNE_HUD_ID)cfg.runeCooldownHudVisible=!cfg.runeCooldownHudVisible;
@@ -2755,21 +2812,8 @@ public final class ToolkitScreen extends Screen {
             c.boneLeggingsHudX=clampOrSnapX(rawX,pw,2,Math.max(2,width-pw-2),snap);
             c.boneLeggingsHudY=clampOrSnapY(rawY,ph,2,Math.max(2,height-ph-2),snap);return true;
         }
-        if(id==5){var c=ToolkitConfig.get();int pw=font.width(CropHarvestTracker.averageLabel());
-            c.cropHarvestHudX=clampOrSnapX(rawX,pw,2,Math.max(2,width-pw-2),snap);
-            c.cropHarvestHudY=clampOrSnapY(rawY,11,2,Math.max(2,height-11),snap);return true;
-        }
-        if(id==4){var c=ToolkitConfig.get();int pw=font.width(XpTracker.averageLabel());
-            c.xpHudX=clampOrSnapX(rawX,pw,2,Math.max(2,width-pw-2),snap);
-            c.xpHudY=clampOrSnapY(rawY,11,2,Math.max(2,height-11),snap);return true;
-        }
-        if(id==3){var c=ToolkitConfig.get();String fish=ToolkitMod.fishingLabel();if(fish.isEmpty())fish="Fishing est. ("+(ToolkitMod.FISHING.settings().earningsWindow==300?"5m":"60s")+"): $0/h";
-            int pw=font.width(fish);
-            c.fishHudX=clampOrSnapX(rawX,pw,2,Math.max(2,width-pw-2),snap);
-            c.fishHudY=clampOrSnapY(rawY,11,2,Math.max(2,height-11),snap);return true;
-        }
-        if(id==2){int pw=BoosterHudOverlay.averageWidth(mc,BoosterStatsManager.averageLabel());
-            cfg.setAveragePosition(clampOrSnapX(rawX,pw,2,Math.max(2,width-pw-2),snap),clampOrSnapY(rawY,11,2,Math.max(2,height-11),snap));return true;
+        if(id==2){int pw=earningsStackWidth(mc),ph=earningsStackHeight();
+            cfg.setAveragePosition(clampOrSnapX(rawX,pw,2,Math.max(2,width-pw-2),snap),clampOrSnapY(rawY,ph,2,Math.max(2,height-ph-2),snap));return true;
         }
         if(id==1){
             var hud=ToolkitAppearance.hud();
