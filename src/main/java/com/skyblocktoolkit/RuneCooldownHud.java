@@ -206,11 +206,11 @@ public final class RuneCooldownHud {
 
     private static boolean mentionsRune(ItemStack s, String full, String base) {
         if (s == null || s.isEmpty()) return false;
-        String n = ToolkitTheme.stripFormatting(s.getHoverName().getString()).toLowerCase(Locale.ROOT);
+        String n = stripFormatting(s.getHoverName().getString()).toLowerCase(Locale.ROOT);
         if (n.contains(full) || n.contains(base)) return true;
         var lore = s.get(DataComponents.LORE);
         if (lore != null) for (var l : lore.lines()) {
-            String p = ToolkitTheme.stripFormatting(l.getString()).toLowerCase(Locale.ROOT);
+            String p = stripFormatting(l.getString()).toLowerCase(Locale.ROOT);
             if (p.contains(full) || p.contains(base)) return true;
         }
         return false;
@@ -275,8 +275,12 @@ public final class RuneCooldownHud {
 
     static void renderStylePreview(GuiGraphicsExtractor g, Minecraft mc, Style style, int x, int y, int w, int h, boolean icons) {
         var cards = previewCards();
-        ToolkitTheme.previewStage(g, x, y, w, h, baseWidth(mc, style, cards, icons), baseHeight(style, cards.size()), 0.45f, 1.0f,
-            () -> renderStyle(g, mc, cards, style, icons, Integer.MAX_VALUE, 1f));
+        int bw = baseWidth(mc, style, cards, icons), bh = baseHeight(style, cards.size());
+        if (bw <= 0 || bh <= 0) return;
+        float fit = Math.clamp(Math.min((w - 8) / (float) bw, (h - 6) / (float) bh), 0.45f, 1.0f);
+        int dx = x + Math.max(2, Math.round((w - bw * fit) / 2f));
+        int dy = y + Math.max(2, Math.round((h - bh * fit) / 2f));
+        renderAt(g, mc, cards, style, icons, dx, dy, fit, Integer.MAX_VALUE);
     }
 
     private static void renderAt(GuiGraphicsExtractor g, Minecraft mc, List<StyledCard> cards, Style s, boolean icons, int x, int y, float sc, int maxH) {
@@ -300,10 +304,10 @@ public final class RuneCooldownHud {
                     int tx = hi ? 22 : 9, sw = mc.font.width(c.status());
                     ToolkitTheme.fillRound(g, 0, top, w, 20, 3, pal.panel()); ToolkitTheme.outlineRound(g, 0, top, w, 20, 3, pal.border());
                     g.fill(3, top + 4, 5, top + 14, acc);
-                    if (hi) ToolkitTheme.drawItem(g, e.icon, 7, top + 3, 12);
+                    if (hi) drawScaledItem(g, e.icon, 7, top + 3, 12);
                     g.text(mc.font, clip(mc, c.title(), w - tx - sw - 10), tx, top + 5, pal.text(), false);
                     g.text(mc.font, c.status(), w - sw - 6, top + 5, c.ready() ? pal.moneyText() : pal.muted(), false);
-                    ToolkitTheme.progressBar(g, 4, top + 17, w - 8, 2, 0, progress(c), pal.recessed(), acc);
+                    drawProgressBar(g, 4, top + 17, w - 8, 2, progress(c), pal.recessed(), acc);
                 }
             }
             case DETAILED -> {
@@ -316,7 +320,7 @@ public final class RuneCooldownHud {
                     else g.fill(3, top + 5, 5, top + 25, acc);
                     g.text(mc.font, clip(mc, c.title(), tw), tx, top + 5, pal.text(), false);
                     ToolkitTheme.text(g, mc.font, clip(mc, c.ready() ? "Ready to use" : "Cooldown: " + c.status(), (int) (tw / 0.85f)), tx, top + 15, c.ready() ? pal.moneyText() : pal.muted(), 0.85f);
-                    ToolkitTheme.progressBar(g, tx, top + 25, tw, 2, 0, progress(c), pal.recessed(), acc);
+                    drawProgressBar(g, tx, top + 25, tw, 2, progress(c), pal.recessed(), acc);
                 }
             }
             case PANEL -> {
@@ -330,7 +334,7 @@ public final class RuneCooldownHud {
                     if (i > 0) g.fill(6, rt - 2, w - 6, rt - 1, 0x1EFFFFFF);
                     g.fill(6, rt + 1, 8, rt + 11, acc);
                     int tx = 11;
-                    if (hi) { ToolkitTheme.drawItem(g, e.icon, tx, rt + 1, 10); tx += 13; }
+                    if (hi) { drawScaledItem(g, e.icon, tx, rt + 1, 10); tx += 13; }
                     int sw = Math.round(mc.font.width(c.status()) * 0.86f);
                     int maxTitle = Math.max(16, (int) ((w - tx - sw - 12) / 0.80f));
                     drawScaledHudText(g, mc, clip(mc, c.title(), maxTitle), tx, rt + 2.5f, 0xFFB8C0CE, 0.80f);
@@ -344,7 +348,7 @@ public final class RuneCooldownHud {
                 for (int i = 0; i < cards.size(); i++) {
                     var e = cards.get(i); var c = e.card;
                     if (i > 0) { g.fill(cx + 4, 4, cx + 5, 11, 0x1EFFFFFF); cx += 9; }
-                    if (icons && !e.icon.isEmpty()) { ToolkitTheme.drawItem(g, e.icon, cx, 2, 10); cx += 12; }
+                    if (icons && !e.icon.isEmpty()) { drawScaledItem(g, e.icon, cx, 2, 10); cx += 12; }
                     else { String tag = initials(c.title()); drawScaledHudText(g, mc, tag, cx, 4.5f, 0xFFB8C0CE, 0.78f); cx += Math.round(mc.font.width(tag) * 0.78f) + 3; }
                     drawScaledHudText(g, mc, c.status(), cx, 4f, c.ready() ? ToolkitTheme.MONEY_TIMER : valDefault, 0.86f);
                     cx += Math.round(mc.font.width(c.status()) * 0.86f);
@@ -356,7 +360,7 @@ public final class RuneCooldownHud {
                     ToolkitTheme.card(g, lx, 0, 38, 35, 4, pal.panel(), c.ready() ? pal.moneyText() : pal.border());
                     if (icons && !e.icon.isEmpty()) g.item(e.icon, lx + 11, 3);
                     else { String tag = initials(c.title()); ToolkitTheme.fillRound(g, lx + 9, 4, 20, 14, 3, pal.recessed()); g.text(mc.font, tag, lx + (38 - mc.font.width(tag)) / 2, 7, acc, false); }
-                    ToolkitTheme.progressBar(g, lx + 4, 21, 30, 2, 0, progress(c), pal.recessed(), acc);
+                    drawProgressBar(g, lx + 4, 21, 30, 2, progress(c), pal.recessed(), acc);
                     String lbl = c.ready() ? "Ready" : c.status().replace(" ", "");
                     ToolkitTheme.text(g, mc.font, lbl, lx + Math.max(2, (38 - Math.round(mc.font.width(lbl) * 0.78f)) / 2), 25, c.ready() ? pal.moneyText() : pal.text(), 0.78f);
                 }
@@ -367,7 +371,7 @@ public final class RuneCooldownHud {
                     var e = cards.get(i); var c = e.card; int top = i * 16; boolean hi = icons && !e.icon.isEmpty();
                     int tx = hi ? 16 : 9, sw = Math.round(mc.font.width(c.status()) * 0.9f);
                     ToolkitTheme.fillRound(g, 0, top, w, 14, 2, bg);
-                    if (hi) ToolkitTheme.drawItem(g, e.icon, 3, top + 2, 10); else g.fill(3, top + 4, 6, top + 10, accent(e, pal));
+                    if (hi) drawScaledItem(g, e.icon, 3, top + 2, 10); else g.fill(3, top + 4, 6, top + 10, accent(e, pal));
                     ToolkitTheme.text(g, mc.font, clip(mc, c.title(), (int) ((w - tx - sw - 8) / 0.9f)), tx, top + 3, pal.text(), 0.9f);
                     ToolkitTheme.text(g, mc.font, c.status(), w - sw - 4, top + 3, c.ready() ? pal.moneyText() : pal.muted(), 0.9f);
                 }
@@ -380,10 +384,29 @@ public final class RuneCooldownHud {
                     if (!e.icon.isEmpty()) g.item(e.icon, 7, top + 7);
                     g.text(mc.font, clip(mc, c.title(), 122), 31, top + 5, e.accentRgb != 0 ? e.accentRgb : 0xFFE5485A, false);
                     ToolkitTheme.text(g, mc.font, c.ready() ? "Ready!" : "Cooldown: " + c.status(), 31, top + 15, 0xFFD9DCE2, 0.85f);
-                    ToolkitTheme.progressBar(g, 31, top + 25, 122, 3, 0, progress(c), 0xFF1F2126, 0xFF7BC950);
+                    drawProgressBar(g, 31, top + 25, 122, 3, progress(c), 0xFF1F2126, 0xFF7BC950);
                 }
             }
         }
+    }
+
+    private static void drawScaledItem(GuiGraphicsExtractor g, ItemStack icon, int x, int y, int size) {
+        if (icon == null || icon.isEmpty()) return;
+        float factor = size / 16f;
+        g.pose().pushMatrix(); g.pose().translate(x, y); g.pose().scale(factor, factor);
+        g.item(icon, 0, 0);
+        g.pose().popMatrix();
+    }
+
+    private static void drawProgressBar(GuiGraphicsExtractor g, int x, int y, int w, int h, float ratio, int track, int fill) {
+        if (w <= 0 || h <= 0) return;
+        g.fill(x, y, x + w, y + h, track);
+        int fw = Math.clamp(Math.round(w * ratio), 0, w);
+        if (fw > 0) g.fill(x, y, x + fw, y + h, fill);
+    }
+
+    private static String stripFormatting(String text) {
+        return text == null ? "" : text.replaceAll("(?i)§[0-9a-fk-orx]", "");
     }
 
     private static void drawScaledHudText(GuiGraphicsExtractor g, Minecraft mc, String text, float x, float y, int color, float scale) {
