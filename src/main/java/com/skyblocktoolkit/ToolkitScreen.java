@@ -33,7 +33,7 @@ public final class ToolkitScreen extends Screen {
     private static final DateTimeFormatter HISTORY_DATE=DateTimeFormatter.ofPattern("dd MMM HH:mm:ss");
     private final Screen parent;
     static final int PRICES_PAGE=14, HAUL_PAGE=15;
-    private static final int OPTION_HEIGHT=16;
+    private static final int OPTION_HEIGHT=16, RUNE_HUD_ID=9;
     private record Dropdown(Button anchor,List<String> labels,int selected,IntConsumer choose){}
     private Dropdown dropdown;
     private int highlighted,firstOption;
@@ -98,7 +98,7 @@ public final class ToolkitScreen extends Screen {
         4,List.of(
             new SubTab("All HUDs","All HUDs","All","Toggle displays, edit positions & reset layout"),
             new SubTab("Bone Leggings","Bone Leggings","Bone",seasonalSubtitle("bone_pants","Seasonal Armor Piece · Burning Rush Rune (all tiers)")),
-            new SubTab("Cooldowns","Cooldowns","Runes","Sounds for Soulmate, Shuffle Deck & other runes"),
+            new SubTab("Cooldowns","Cooldowns","Runes","Rune HUD appearance and ready sounds"),
             new SubTab("Treasure","Treasure","Chest","Discovery details, estimates and appearance"),
             new SubTab("Voice","Voice","Voice","See your microphone and music broadcast state")),
         6,List.of(
@@ -1642,13 +1642,22 @@ public final class ToolkitScreen extends Screen {
             buildBoneLeggingsSettings(16);
         }
         if(topic("Cooldowns",0)){
-            toggle("Soulmate","Play a sound when the ability is ready again.",16,
+            dropdown("Rune cooldown display",16,()->cfg.runeCooldownHudStyle.label,
+                anchor->openDropdown(anchor,List.of(RuneCooldownHud.Style.values()),cfg.runeCooldownHudStyle,style->style.label,
+                    style->cfg.runeCooldownHudStyle=style));
+            dropdown("Rune cooldown size",40,()->cfg.runeCooldownHudSize+"%",
+                anchor->openDropdown(anchor,RuneCooldownHud.SIZES,cfg.runeCooldownHudSize,size->size+"%",size->{
+                    cfg.runeCooldownHudSize=size;
+                    cfg.runeCooldownHudStyle=RuneCooldownHud.Style.CUSTOM;
+                }));
+            button("Move rune cooldowns",64,()->{go(5);selectedHudId=RUNE_HUD_ID;});
+            toggle("Soulmate","Play a sound when the ability is ready again.",96,
                 ()->cfg.soulmateCooldownSound,()->cfg.soulmateCooldownSound=!cfg.soulmateCooldownSound);
-            toggle("Shuffle Deck",48,()->cfg.shuffleDeckCooldownSound,()->cfg.shuffleDeckCooldownSound=!cfg.shuffleDeckCooldownSound);
-            toggle("Other seasonal abilities",72,()->cfg.otherSeasonalCooldownSounds,()->cfg.otherSeasonalCooldownSounds=!cfg.otherSeasonalCooldownSounds);
+            toggle("Shuffle Deck",128,()->cfg.shuffleDeckCooldownSound,()->cfg.shuffleDeckCooldownSound=!cfg.shuffleDeckCooldownSound);
+            toggle("Other seasonal abilities",152,()->cfg.otherSeasonalCooldownSounds,()->cfg.otherSeasonalCooldownSounds=!cfg.otherSeasonalCooldownSounds);
             var cue=ToolkitAudio.Cue.SEASONAL_COOLDOWN;
-            dropdown("Cooldown sound",104,()->cfg.audioChoice(cue).label,anchor->openAudioSamples(anchor,cue));
-            button("Preview cooldown sound",128,()->ToolkitAudio.preview(cue));
+            dropdown("Cooldown sound",184,()->cfg.audioChoice(cue).label,anchor->openAudioSamples(anchor,cue));
+            button("Preview cooldown sound",208,()->ToolkitAudio.preview(cue));
         }
         if(topic("Treasure",0)){
             toggle("Treasure chest timer","Open the treasure menu to sync the countdown.",16,()->cfg.treasureChestHud,()->cfg.treasureChestHud=!cfg.treasureChestHud);
@@ -2124,6 +2133,7 @@ public final class ToolkitScreen extends Screen {
         var c=ModConfig.getInstance();c.setPosition(ModConfig.Position.TOP_CENTER);c.setOffset(0,0);c.setAveragePosition(12,42);
         cfg.fishHudX=12;cfg.fishHudY=58;cfg.xpHudX=12;cfg.xpHudY=74;cfg.cropHarvestHudX=12;cfg.cropHarvestHudY=90;
         cfg.boneLeggingsHudX=-1;cfg.boneLeggingsHudY=12;cfg.treasureHudX=-1;cfg.treasureHudY=48;cfg.voiceHudX=12;cfg.voiceHudY=110;
+        RuneCooldownHud.resetPosition(cfg);
         persist();
     }
 
@@ -2259,10 +2269,12 @@ public final class ToolkitScreen extends Screen {
             new HudPart(5,harvest,BoosterHudOverlay.cropHarvestX(mc,harvest),BoosterHudOverlay.cropHarvestY(mc),cfg.cropHarvestHud),
             new HudPart(6,bone,BoosterHudOverlay.boneLeggingsX(mc,bone),BoosterHudOverlay.boneLeggingsY(mc),cfg.boneLeggingsHud),
             new HudPart(7,"Treasure chests",TreasureChestTracker.x(mc,true),TreasureChestTracker.y(mc,true),cfg.treasureChestHud),
-            new HudPart(8,"Voice & music",VoiceMusicHud.x(mc,true),VoiceMusicHud.y(mc),cfg.voiceMusicHud));
+            new HudPart(8,"Voice & music",VoiceMusicHud.x(mc,true),VoiceMusicHud.y(mc),cfg.voiceMusicHud),
+            new HudPart(RUNE_HUD_ID,"Rune cooldowns",RuneCooldownHud.x(width),RuneCooldownHud.previewY(height),isHudPartVisible(RUNE_HUD_ID)));
     }
     private int partWidth(HudPart part,Minecraft mc){
         return switch(part.id()){
+            case RUNE_HUD_ID->RuneCooldownHud.width();
             case 8->VoiceMusicHud.width(mc,true);
             case 7->TreasureChestTracker.width(mc,true);
             case 6->BoneLeggingsTracker.getWidth(mc);
@@ -2272,6 +2284,7 @@ public final class ToolkitScreen extends Screen {
     }
     private int partHeight(HudPart part){
         return switch(part.id()){
+            case RUNE_HUD_ID->RuneCooldownHud.previewHeight();
             case 8->VoiceMusicHud.height();
             case 7->TreasureChestTracker.height(true);
             case 6->BoneLeggingsTracker.getHeight();
@@ -2287,6 +2300,7 @@ public final class ToolkitScreen extends Screen {
             case 5->"Harvest / hour";
             case 6->"Bone Leggings";
             case 7->"Treasure chests";
+            case RUNE_HUD_ID->"Rune cooldowns";
             case 8->"Voice & music";
             default->"HUD element";
         };
@@ -2301,6 +2315,7 @@ public final class ToolkitScreen extends Screen {
             case 5->cfg.cropHarvestHud;
             case 6->cfg.boneLeggingsHud;
             case 7->cfg.treasureChestHud;
+            case RUNE_HUD_ID->cfg.runeCooldownHudStyle!=RuneCooldownHud.Style.HIDDEN;
             case 8->cfg.voiceMusicHud;
             default->true;
         };
@@ -2367,16 +2382,13 @@ public final class ToolkitScreen extends Screen {
             int pw=partWidth(part,mc),ph=partHeight(part);
             boolean partActive=activeId==part.id();
             String badge=partActive?hudPartName(part.id()):null;
-            if(part.id()==8){
-                VoiceMusicHud.render(g,mc,true);
-                BoosterHudOverlay.renderEditFrame(g,font,part.x()-2,part.y()-2,pw+4,ph+4,part.visible(),partActive,badge);
-                int ex=eyeX(part.x(),pw);BoosterHudOverlay.renderEyePill(g,ex,part.y()-2,part.visible(),hitEye(mx,my,ex,part.y()-2));
-            }else if(part.id()==7){
-                TreasureChestTracker.render(g,mc,true);
-                BoosterHudOverlay.renderEditFrame(g,font,part.x()-2,part.y()-2,pw+4,ph+4,part.visible(),partActive,badge);
-                int ex=eyeX(part.x(),pw);BoosterHudOverlay.renderEyePill(g,ex,part.y()-2,part.visible(),hitEye(mx,my,ex,part.y()-2));
-            }else if(part.id()==6){
-                BoneLeggingsTracker.renderWidget(g,mc,part.x(),part.y(),true);
+            if(part.id()>=6){
+                switch(part.id()){
+                    case RUNE_HUD_ID->RuneCooldownHud.preview(g,mc);
+                    case 8->VoiceMusicHud.render(g,mc,true);
+                    case 7->TreasureChestTracker.render(g,mc,true);
+                    case 6->BoneLeggingsTracker.renderWidget(g,mc,part.x(),part.y(),true);
+                }
                 BoosterHudOverlay.renderEditFrame(g,font,part.x()-2,part.y()-2,pw+4,ph+4,part.visible(),partActive,badge);
                 int ex=eyeX(part.x(),pw);BoosterHudOverlay.renderEyePill(g,ex,part.y()-2,part.visible(),hitEye(mx,my,ex,part.y()-2));
             }else{
@@ -2396,11 +2408,18 @@ public final class ToolkitScreen extends Screen {
         renderLayoutPill(g,confirmingReset?"Confirm":"Reset",resetX,pillY,hitBox(mx,my,resetX,pillY,LAYOUT_PILL_W,LAYOUT_PILL_H),confirmingReset);
         renderLayoutPill(g,"Done",doneX,pillY,hitBox(mx,my,doneX,pillY,LAYOUT_PILL_W,LAYOUT_PILL_H),!confirmingReset);
         String status=dragging!=0?"Moving: "+hudPartName(dragging)+" · Hold Shift to snap"
+            :activeId==RUNE_HUD_ID?cfg.runeCooldownHudSize+"% · Drag to move · Scroll to resize"
             :hoveredId!=0?hudPartName(hoveredId)+" · "+(isHudPartVisible(hoveredId)?"Visible":"Hidden")+" · Drag, arrows to nudge, click eye"
             :selectedHudId!=0?hudPartName(selectedHudId)+" · Arrows to nudge (Shift 5px) · Esc to return"
             :hud.editorHint();
         int statusColor=dragging!=0||hoveredId!=0||selectedHudId!=0?ToolkitPalette.DARK.text():ToolkitPalette.DARK.muted();
-        g.centeredText(font,Component.literal(font.plainSubstrByWidth(status,Math.max(0,width-16))),width/2,height-12,statusColor);
+        String statusText=font.plainSubstrByWidth(status,Math.max(0,width-16));
+        if(activeId==RUNE_HUD_ID){
+            int statusWidth=font.width(statusText)+12;
+            ToolkitTheme.fillRound(g,(width-statusWidth)/2,height-15,statusWidth,14,4,p.panel());
+            statusColor=p.text();
+        }
+        g.centeredText(font,Component.literal(statusText),width/2,height-12,statusColor);
         super.extractRenderState(g,mx,my,tick);
     }
     private void renderLayoutPill(GuiGraphicsExtractor g,String label,int x,int y,boolean hovered,boolean primary){
@@ -2417,6 +2436,15 @@ public final class ToolkitScreen extends Screen {
         if(dropdown!=null){
             if(vertical!=0)highlightOption(highlighted+(vertical<0?1:-1));
             return true;
+        }
+        if(page==5&&vertical!=0&&dragging==0){
+            var mc=Minecraft.getInstance();
+            int hovered=hoveredHudId(mx,my,mc,BoosterHudOverlay.getBarX(width),BoosterHudOverlay.getBarY(mc),hudParts());
+            if(hovered==RUNE_HUD_ID){
+                RuneCooldownHud.changeSize(vertical>0?1:-1);
+                persist();
+                return true;
+            }
         }
         if(bindingTarget==0&&page!=5&&mx>=layout.bodyX()&&mx<=layout.bodyX()+layout.bodyWidth()&&my>=layout.bodyY()&&my<layout.footerY()){scroll+=(int)(-vertical*26);updateControls();return true;}
         return super.mouseScrolled(mx,my,horizontal,vertical);
@@ -2469,6 +2497,14 @@ public final class ToolkitScreen extends Screen {
         if(page!=5&&event.key()==GLFW.GLFW_KEY_F&&(event.modifiers()&(GLFW.GLFW_MOD_CONTROL|GLFW.GLFW_MOD_SUPER))!=0){setFocused(searchBox);return true;}
         if(event.key()==GLFW.GLFW_KEY_ESCAPE&&navigateBack())return true;
         if(page==5&&selectedHudId!=0){
+            if(selectedHudId==RUNE_HUD_ID){
+                int resize=switch(event.key()){
+                    case GLFW.GLFW_KEY_MINUS,GLFW.GLFW_KEY_KP_SUBTRACT->-1;
+                    case GLFW.GLFW_KEY_EQUAL,GLFW.GLFW_KEY_KP_ADD->1;
+                    default->0;
+                };
+                if(resize!=0){RuneCooldownHud.changeSize(resize);persist();return true;}
+            }
             int step=shiftDown()||(event.modifiers()&GLFW.GLFW_MOD_SHIFT)!=0?5:1;
             int dx=switch(event.key()){case GLFW.GLFW_KEY_LEFT->-step;case GLFW.GLFW_KEY_RIGHT->step;default->0;};
             int dy=switch(event.key()){case GLFW.GLFW_KEY_UP->-step;case GLFW.GLFW_KEY_DOWN->step;default->0;};
@@ -2519,6 +2555,7 @@ public final class ToolkitScreen extends Screen {
                     else if(part.id()==6)cfg.boneLeggingsHud=!cfg.boneLeggingsHud;
                     else if(part.id()==7)cfg.treasureChestHud=!cfg.treasureChestHud;
                     else if(part.id()==8)cfg.voiceMusicHud=!cfg.voiceMusicHud;
+                    else if(part.id()==RUNE_HUD_ID)cfg.runeCooldownHudStyle=part.visible()?RuneCooldownHud.Style.HIDDEN:RuneCooldownHud.Style.CUSTOM;
                     persist();return true;
                 }
             }
@@ -2604,6 +2641,14 @@ public final class ToolkitScreen extends Screen {
     private boolean moveHudPart(int id,int rawX,int rawY,boolean snap){
         var cfg=ModConfig.getInstance();
         var mc=Minecraft.getInstance();
+        if(id==RUNE_HUD_ID){
+            var config=ToolkitConfig.get();
+            int pw=RuneCooldownHud.width(),ph=RuneCooldownHud.previewHeight();
+            config.runeCooldownHudX=clampOrSnapX(rawX,pw,2,Math.max(2,width-pw-2),snap);
+            config.runeCooldownHudY=clampOrSnapY(rawY,ph,2,Math.max(2,height-ph-2),snap);
+            config.runeCooldownHudStyle=RuneCooldownHud.Style.CUSTOM;
+            return true;
+        }
         if(id==8){var c=ToolkitConfig.get();
             int pw=VoiceMusicHud.width(mc,true),ph=VoiceMusicHud.height();
             c.voiceHudX=clampOrSnapX(rawX,pw,4,Math.max(4,width-pw-4),snap);

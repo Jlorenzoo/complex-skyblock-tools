@@ -5,6 +5,7 @@ import java.util.function.Predicate;
 public final class SeasonalCooldownsTest {
     public static void main(String[] args) {
         testHudCardsAndSingleChime();
+        testCustomHudCardReadings();
         testHudCompletionAndExpiry();
         testChatMessagesAndPreferences();
         testConfigDefaultsAndSearch();
@@ -32,6 +33,21 @@ public final class SeasonalCooldownsTest {
         check(cooldowns.takeAlert(t + 10_000L, both), "Ready label triggers chime immediately");
         check(!cooldowns.takeAlert(t + 19_999L, both), "Completed Soulmate does not re-trigger and Shuffle Deck has not expired yet");
         check(cooldowns.takeAlert(t + 20_000L, name -> name.equals(SeasonalCooldowns.SHUFFLE_DECK)), "Shuffle Deck still fires independently at 20s");
+    }
+
+    private static void testCustomHudCardReadings() {
+        var cards = SeasonalCooldowns.readCards("§4♠ Shuffle Deck V\n§7Cooldown: §f2m 29s\n\uE100\n"
+            + "§dʚ♡ɞ Soulmate III\n§a✔ Ready!\n\uE101");
+        check(cards.size() == 2, "A single display can contain multiple rune cards");
+        check(cards.getFirst().equals(new SeasonalCooldowns.HudCard("Shuffle Deck V", "2m 29s", false)),
+            "Custom cards use the server's timer and tier");
+        check(cards.getLast().equals(new SeasonalCooldowns.HudCard("Soulmate III", "Ready", true)),
+            "Custom cards use the server's ready state");
+        check(SeasonalCooldowns.readCards("Soulmate III\nCooldown: 0s").getFirst().ready(), "Zero seconds is ready");
+        check(SeasonalCooldowns.readCards("Soulmate III\nCooldown: 9s 2m").isEmpty(), "Invalid durations leave the display alone");
+        check(SeasonalCooldowns.readCards("Overclock IX\nCooldown: 1 hour 2 minutes 3 seconds").getFirst().status().equals("1h 2m 3s"),
+            "Long server durations remain readable at compact widths");
+        check(SeasonalCooldowns.readCards("Farming leaderboard").isEmpty(), "Other overlays leave the display alone");
     }
 
     private static void testHudCompletionAndExpiry() {
@@ -125,8 +141,13 @@ public final class SeasonalCooldownsTest {
                         && "Cooldowns".equals(results.getFirst().section())
                         && "Shuffle Deck".equals(results.getFirst().setting()),
                 "Search finds Shuffle Deck in HUD & Overlays / Cooldowns");
-        check(ToolkitSearch.find("cooldowns").size() == 5,
-                "Search finds all 5 Seasonal cooldowns controls");
+        check(ToolkitSearch.find("rune cooldown size").stream().anyMatch(result -> "Rune cooldown size".equals(result.setting())),
+                "Search finds the rune HUD size control");
+        check(ToolkitSearch.find("reposition rune").stream().anyMatch(result -> "Move rune cooldowns".equals(result.setting())),
+                "Search finds the rune HUD placement shortcut");
+        check(cfg.runeCooldownHudStyle == RuneCooldownHud.Style.SERVER, "Existing profiles default to server cards");
+        check(RuneCooldownHud.clampSize(Integer.MIN_VALUE) == 60 && RuneCooldownHud.clampSize(Integer.MAX_VALUE) == 150,
+                "Out-of-range saved sizes clamp before rounding");
     }
 
     private static void check(boolean ok, String message) {

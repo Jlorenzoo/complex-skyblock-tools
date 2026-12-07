@@ -1,7 +1,9 @@
 package com.skyblocktoolkit;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -40,15 +42,43 @@ final class SeasonalCooldowns {
     private final Map<Ability, Timer> timers = new HashMap<>();
     private final Set<Ability> ready = new HashSet<>();
 
-    void hud(String text, long now) {
+    record HudCard(String title, String status, boolean ready) {}
+
+    static List<HudCard> readCards(String text) {
+        var cards = new ArrayList<HudCard>();
+        forEachHudMatch(text, (name, tier, value) -> {
+            boolean ready = value == null || value.regionMatches(true, 0, "ready", 0, 5);
+            int remaining = ready ? 0 : seconds(value);
+            if (remaining >= 0) {
+                cards.add(new HudCard(name.strip() + " " + tier, remaining == 0 ? "Ready" : formatRemaining(remaining), remaining == 0));
+            }
+        });
+        return cards;
+    }
+
+    private static String formatRemaining(int seconds) {
+        if (seconds >= 3600) return (seconds / 3600) + "h " + (seconds / 60 % 60) + "m " + (seconds % 60) + "s";
+        if (seconds >= 60) return (seconds / 60) + "m " + (seconds % 60) + "s";
+        return seconds + "s";
+    }
+
+    @FunctionalInterface
+    private interface HudMatch {
+        void accept(String name, String tier, String value);
+    }
+
+    private static void forEachHudMatch(String text, HudMatch match) {
         if (text.length() > 8192) return;
         var matches = HUD.matcher(clean(text));
-        while (matches.find()) {
-            var ability = new Ability(matches.group(1), matches.group(2));
-            String value = matches.group(3);
+        while (matches.find()) match.accept(matches.group(1), matches.group(2), matches.group(3));
+    }
+
+    void hud(String text, long now) {
+        forEachHudMatch(text, (name, tier, value) -> {
+            var ability = new Ability(name, tier);
             if (value == null || value.regionMatches(true, 0, "ready", 0, 5)) complete(ability);
             else observe(ability, seconds(value), now, true);
-        }
+        });
     }
 
     void chat(String text, long now) {

@@ -49,6 +49,7 @@ def main():
     preview = parser.add_mutually_exclusive_group()
     preview.add_argument('--haul', action='store_true', help='Exercise Current Haul and capture its four layouts')
     preview.add_argument('--appearance', action='store_true', help='Exercise live menu and HUD appearance reloads')
+    preview.add_argument('--rune-hud', action='store_true', help='Exercise rune cooldown cards in both themes and GUI sizes')
     preview.add_argument('--prices', action='store_true', help='Exercise server shop and price sync in all four layouts')
     preview.add_argument('--complex-pack', action='store_true', help='Exercise the offline Complex server pack lifecycle')
     parser.add_argument('--complex-pack-downloads', type=Path, help='Use a copy of the given download cache in the Complex pack check')
@@ -143,6 +144,7 @@ def main():
         args = ["-Xmx1G", "-Dtoolkit.preview=" + str(output), "-Dfabric.log.disableAnsi=true",
                 "-Dtoolkit.haulPreviewOnly=" + str(cli.haul).lower(),
                 "-Dtoolkit.appearancePreviewOnly=" + str(cli.appearance).lower(),
+                "-Dtoolkit.runeHudPreviewOnly=" + str(cli.rune_hud).lower(),
                 "-Dtoolkit.pricesPreviewOnly=" + str(cli.prices).lower(),
                 "-Dtoolkit.complexPackSmoke=" + str(cli.complex_pack).lower(),
                 "-Dtoolkit.complexPackReplacement=" + replacement,

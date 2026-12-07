@@ -58,6 +58,9 @@ public final class ToolkitConfig {
     public double highlightOpacity=.39;
     public boolean boneLeggingsSpeedAlert=true;
     public boolean soulmateCooldownSound,shuffleDeckCooldownSound,otherSeasonalCooldownSounds;
+    RuneCooldownHud.Style runeCooldownHudStyle=RuneCooldownHud.Style.SERVER;
+    int runeCooldownHudX=RuneCooldownHud.DEFAULT_X,runeCooldownHudY=RuneCooldownHud.DEFAULT_Y;
+    int runeCooldownHudSize=RuneCooldownHud.DEFAULT_SIZE;
     public boolean boneLeggingsHud=true,boneLeggingsAlwaysVisible=false;
     public int boneLeggingsHudX=-1,boneLeggingsHudY=12;
     public int boneLeggingsHudStyle=0; // 0=Leggings & effect badge, 1=Icon & Mode, 2=Effect badge only, 3=Mode only
@@ -164,6 +167,10 @@ public final class ToolkitConfig {
             if(j.has("soulmateCooldownSound"))soulmateCooldownSound=j.get("soulmateCooldownSound").getAsBoolean();
             if(j.has("shuffleDeckCooldownSound"))shuffleDeckCooldownSound=j.get("shuffleDeckCooldownSound").getAsBoolean();
             if(j.has("otherSeasonalCooldownSounds"))otherSeasonalCooldownSounds=j.get("otherSeasonalCooldownSounds").getAsBoolean();
+            if(j.has("runeCooldownHudStyle"))runeCooldownHudStyle=RuneCooldownHud.Style.fromConfig(j.get("runeCooldownHudStyle").getAsString());
+            if(j.has("runeCooldownHudX"))runeCooldownHudX=Math.clamp(j.get("runeCooldownHudX").getAsInt(),2,10000);
+            if(j.has("runeCooldownHudY"))runeCooldownHudY=Math.clamp(j.get("runeCooldownHudY").getAsInt(),2,10000);
+            if(j.has("runeCooldownHudSize"))runeCooldownHudSize=RuneCooldownHud.clampSize(j.get("runeCooldownHudSize").getAsInt());
             if(j.has("boneLeggingsHud"))boneLeggingsHud=j.get("boneLeggingsHud").getAsBoolean();
             if(j.has("boneLeggingsAlwaysVisible"))boneLeggingsAlwaysVisible=j.get("boneLeggingsAlwaysVisible").getAsBoolean();
             if(j.has("boneLeggingsHudX"))boneLeggingsHudX=Math.clamp(j.get("boneLeggingsHudX").getAsInt(),-1,10000);
@@ -347,6 +354,10 @@ public final class ToolkitConfig {
             j.addProperty("soulmateCooldownSound",soulmateCooldownSound);
             j.addProperty("shuffleDeckCooldownSound",shuffleDeckCooldownSound);
             j.addProperty("otherSeasonalCooldownSounds",otherSeasonalCooldownSounds);
+            j.addProperty("runeCooldownHudStyle",runeCooldownHudStyle.name());
+            j.addProperty("runeCooldownHudX",runeCooldownHudX);
+            j.addProperty("runeCooldownHudY",runeCooldownHudY);
+            j.addProperty("runeCooldownHudSize",runeCooldownHudSize);
             j.addProperty("boneLeggingsHud",boneLeggingsHud);
             j.addProperty("boneLeggingsAlwaysVisible",boneLeggingsAlwaysVisible);
             j.addProperty("boneLeggingsHudX",boneLeggingsHudX);

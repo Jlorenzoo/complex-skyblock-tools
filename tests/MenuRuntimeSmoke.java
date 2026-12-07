@@ -1193,6 +1193,113 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         stage++;
     }
 
+    private void runeHudPreview(Minecraft mc, int step) throws Exception {
+        int sample = step / 4;
+        var cfg = ToolkitConfig.get();
+        switch (step % 4) {
+            case 0 -> {
+                cfg.lightMode = sample % 2 == 1;
+                cfg.runeCooldownHudStyle = RuneCooldownHud.Style.SERVER;
+                cfg.runeCooldownHudSize = RuneCooldownHud.DEFAULT_SIZE;
+                RuneCooldownHud.resetPosition(cfg);
+                mc.getWindow().setWindowed(sample >= 2 ? 1000 : 1280, 800);
+                mc.options.guiScale().set(sample >= 2 ? 3 : 2);
+                mc.resizeGui();
+                mc.setScreenAndShow(new ToolkitScreen(null, 4, "Cooldowns"));
+                assertControls(mc);
+                if (sample == 0) checkRuneDisplayRenderer(mc);
+            }
+            case 1 -> {
+                capture(mc, "rune-hud-settings-" + sample);
+                search(mc, "rune cooldown size");
+                selectDropdown(mc, "Rune cooldown size", 0);
+                check(cfg.runeCooldownHudSize == 60 && cfg.runeCooldownHudStyle == RuneCooldownHud.Style.CUSTOM,
+                    "Selecting a size enables and resizes custom rune cards through search");
+                search(mc, "");
+                pressTopic(mc, "Move rune cooldowns");
+                var screen = mc.gui.screen();
+                int x = RuneCooldownHud.x(screen.width) + 10;
+                int y = RuneCooldownHud.previewY(screen.height) + 6;
+                check(screen.mouseScrolled(x, y, 0, 1) && cfg.runeCooldownHudSize == 70, "Scroll over the preview increases the size");
+                var drag = new MouseButtonEvent(x, y, new MouseButtonInfo(0, 0));
+                var release = new MouseButtonEvent(x + 155, y + 120, new MouseButtonInfo(0, 0));
+                check(screen.mouseClicked(drag, false), "Select the rune cooldown preview");
+                check(screen.mouseDragged(release, 155, 120), "Drag the rune cooldown preview");
+                check(screen.mouseReleased(release), "Finish moving rune cooldowns");
+                check(cfg.runeCooldownHudX == RuneCooldownHud.DEFAULT_X + 155 && cfg.runeCooldownHudY == RuneCooldownHud.DEFAULT_Y + 120,
+                    "The rune HUD uses the saved destination");
+                screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_RIGHT, 0, 0));
+                screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_EQUAL, 0, 0));
+                var constructor = ToolkitConfig.class.getDeclaredConstructor();
+                constructor.setAccessible(true);
+                var reloaded = constructor.newInstance();
+                check(reloaded.runeCooldownHudStyle == RuneCooldownHud.Style.CUSTOM && reloaded.runeCooldownHudSize == 80
+                    && reloaded.runeCooldownHudX == cfg.runeCooldownHudX && reloaded.runeCooldownHudY == cfg.runeCooldownHudY,
+                    "Rune display mode, size and position survive reload");
+            }
+            case 2 -> capture(mc, "rune-hud-editor-" + sample);
+            case 3 -> {
+                mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE, 0, 0));
+                selectDropdown(mc, "Rune cooldown display", RuneCooldownHud.Style.HIDDEN.ordinal());
+                check(cfg.runeCooldownHudStyle == RuneCooldownHud.Style.HIDDEN, "Hide rune cards");
+                selectDropdown(mc, "Rune cooldown display", RuneCooldownHud.Style.SERVER.ordinal());
+                check(cfg.runeCooldownHudStyle == RuneCooldownHud.Style.SERVER, "Restore the original server cards");
+            }
+        }
+    }
+
+    private static void checkRuneDisplayRenderer(Minecraft mc) throws Exception {
+        var state = new net.minecraft.client.renderer.entity.state.TextDisplayEntityRenderState();
+        state.entityType = net.minecraft.world.entity.EntityType.TEXT_DISPLAY;
+        var text = Component.literal("Shuffle Deck V\nCooldown: 2m 29s");
+        state.textRenderState = new net.minecraft.world.entity.Display.TextDisplay.TextRenderState(text, 200,
+            progress -> 255, progress -> 0, (byte)0);
+        state.cachedInfo = new net.minecraft.world.entity.Display.TextDisplay.CachedInfo(java.util.List.of(
+            new net.minecraft.world.entity.Display.TextDisplay.CachedLine(text.getVisualOrderText(), mc.font.width(text))), mc.font.width(text));
+        var renderer = (net.minecraft.client.renderer.entity.DisplayRenderer.TextDisplayRenderer)
+            mc.getEntityRenderDispatcher().getRenderer(state);
+        var nodes = new net.minecraft.client.renderer.SubmitNodeStorage();
+        var pose = new com.mojang.blaze3d.vertex.PoseStack();
+        pose.translate(0, 600, 0);
+        var view = com.mojang.blaze3d.systems.RenderSystem.getModelViewStack();
+        view.pushMatrix();
+        view.identity();
+        var enabled = RuneCooldownHud.class.getDeclaredField("replaceInFrame");
+        enabled.setAccessible(true);
+        var config = ToolkitConfig.get();
+        try {
+            RuneCooldownHud.beginWorldFrame(mc);
+            renderer.submitInner(state, pose, nodes, 0, 0);
+            check(!nodes.getSubmitsPerOrder().isEmpty(), "Vanilla renders the original card in Server mode");
+            nodes.clear();
+            config.runeCooldownHudStyle = RuneCooldownHud.Style.CUSTOM;
+            enabled.setBoolean(null, true); // Emulate the Complex connection with offline display data.
+            renderer.submitInner(state, pose, nodes, 0, 0);
+            check(nodes.getSubmitsPerOrder().values().stream().allMatch(batch -> batch.getTextSubmits().isEmpty()),
+                "Custom mode suppresses the recognized original card");
+            config.runeCooldownHudStyle = RuneCooldownHud.Style.HIDDEN;
+            renderer.submitInner(state, pose, nodes, 0, 0);
+            check(nodes.getSubmitsPerOrder().values().stream().allMatch(batch -> batch.getTextSubmits().isEmpty()),
+                "Hidden mode suppresses the recognized original card");
+            var runeText = state.textRenderState;
+            state.textRenderState = new net.minecraft.world.entity.Display.TextDisplay.TextRenderState(
+                Component.literal("Farming leaderboard"), 200, progress -> 255, progress -> 0, (byte)0);
+            renderer.submitInner(state, pose, nodes, 0, 0);
+            check(nodes.getSubmitsPerOrder().values().stream().anyMatch(batch -> !batch.getTextSubmits().isEmpty()),
+                "Other Complex overlay text stays visible");
+            nodes.clear();
+            state.textRenderState = runeText;
+            pose.setIdentity();
+            renderer.submitInner(state, pose, nodes, 0, 0);
+            check(nodes.getSubmitsPerOrder().values().stream().anyMatch(batch -> !batch.getTextSubmits().isEmpty()),
+                "World-space text with rune wording is kept");
+        } finally {
+            config.runeCooldownHudStyle = RuneCooldownHud.Style.SERVER;
+            RuneCooldownHud.beginWorldFrame(mc);
+            view.popMatrix();
+        }
+    }
+
     @Override public void onInitializeClient(){
         if (Boolean.getBoolean("toolkit.complexPackSmoke")) {
             ComplexPackRuntimeSmoke.start();
@@ -1202,6 +1309,15 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             try{
                 if(mc.gui.overlay()!=null||++ticks<100)return;
                 if(ticks%Integer.getInteger("toolkit.menuTickInterval",20)!=0)return;
+                if(Boolean.getBoolean("toolkit.runeHudPreviewOnly")) {
+                    mc.setWindowActive(true);
+                    if (stage < 16) runeHudPreview(mc, stage++);
+                    else if (Files.exists(output.resolve("screenshots/rune-hud-editor-3.png"))) {
+                        Files.writeString(output.resolve("PASS.txt"), "PASS: renderer interception, non-rune and world text, display modes, resizing, drag, persistence, search and four rune HUD layouts\n");
+                        System.exit(0);
+                    }
+                    return;
+                }
                 if(Boolean.getBoolean("toolkit.pricesPreviewOnly")) {
                     mc.setWindowActive(true);
                     pricesPreview(mc);
