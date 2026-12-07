@@ -274,7 +274,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 capture(mc, "haul-cooked-cod-" + suffix);
                 revealHaulControl(mc, "Sell bonuses");
                 clickWidget(mc, "Sell bonuses");
-                revealHaulControl(mc, "Sell bonuses");
+                visibleWidget(mc, "< Current Haul / Sell bonuses");
             }
             case 9 -> {
                 capture(mc, "haul-sell-bonuses-" + suffix);
@@ -311,8 +311,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             }
             case 10 -> {
                 capture(mc, "haul-pvp-bonuses-" + suffix);
-                revealHaulControl(mc, "Sell bonuses");
-                clickWidget(mc, "Sell bonuses");
+                clickWidget(mc, "< Current Haul / Sell bonuses");
                 scrollHaul(mc, 100);
             }
             case 11 -> {
@@ -1181,9 +1180,10 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 check(ToolkitAppearance.menu().dark().equals(ToolkitPalette.DARK), "Deleting the file restores default appearance");
                 openAppearanceScreen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE, 0, 0));
                 check(mc.gui.screen() == openAppearanceScreen, "HUD editor returns to the same menu");
-                check(openAppearanceScreen.children().stream().anyMatch(c -> c instanceof Button b
-                        && b.getMessage().getString().equals("Coconuts")),
-                        "The selected topic survives the reload and HUD preview");
+                check(searchField(mc).getValue().equals("minimum boost"), "HUD editor restores the search query");
+                openAppearanceScreen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE, 0, 0));
+                check(searchField(mc).getValue().isEmpty(), "Escape dismisses the restored search");
+                visibleWidget(mc, "Coconut sound");
                 check(Files.exists(output.resolve("screenshots/appearance-hud-compact.png")), "HUD preview was captured");
                 Files.writeString(output.resolve("PASS.txt"), "PASS: live menu copy, geometry and palette in both themes and layouts, search state, HUD visuals and input, malformed file recovery and defaults on deletion\n");
                 System.exit(0);
@@ -1207,6 +1207,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 mc.options.guiScale().set(sample >= 2 ? 3 : 2);
                 mc.resizeGui();
                 mc.setScreenAndShow(new ToolkitScreen(null, 4, "Cooldowns"));
+                pressTopic(mc, "Rune appearance");
                 assertControls(mc);
                 if (sample == 0) {
                     checkRuneDisplayRenderer(mc);
@@ -1215,15 +1216,15 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             }
             case 1 -> {
                 capture(mc, "rune-hud-settings-" + sample);
-                pressTopic(mc, "Unified block");
+                selectDropdown(mc, "Rune cooldown display", RuneCooldownHud.Style.PANEL.ordinal());
                 check(cfg.runeCooldownHudStyle == RuneCooldownHud.Style.PANEL,
-                    "Clicking Unified block selects the single-card panel style");
-                pressTopic(mc, "Inline bar");
+                    "Selecting Unified block selects the single-card panel style");
+                selectDropdown(mc, "Rune cooldown display", RuneCooldownHud.Style.INLINE.ordinal());
                 check(cfg.runeCooldownHudStyle == RuneCooldownHud.Style.INLINE,
-                    "Clicking Inline bar selects the earnings-matching inline pill");
-                pressTopic(mc, "Detailed cards");
+                    "Selecting Inline bar selects the earnings-matching inline pill");
+                selectDropdown(mc, "Rune cooldown display", RuneCooldownHud.Style.DETAILED.ordinal());
                 check(cfg.runeCooldownHudStyle == RuneCooldownHud.Style.DETAILED,
-                    "Clicking a style preview card selects Detailed cards");
+                    "The style menu selects Detailed cards");
                 pressTopic(mc, "Show tool icons");
                 check(!cfg.runeCooldownShowIcons, "Show tool icons toggle turns off");
                 pressTopic(mc, "Show tool icons");
@@ -1236,7 +1237,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 check(cfg.runeCooldownHudSize == 60 && cfg.runeCooldownHudStyle == RuneCooldownHud.Style.COMPACT,
                     "Selecting a size enables and resizes custom rune cards through search");
                 search(mc, "");
-                pressTopic(mc, "Detailed cards");
+                selectDropdown(mc, "Rune cooldown display", RuneCooldownHud.Style.DETAILED.ordinal());
                 search(mc, "move rune cooldowns");
                 pressTopic(mc, "Move rune cooldowns");
                 var screen = mc.gui.screen();
@@ -1301,22 +1302,23 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 mc.options.guiScale().set(sample >= 2 ? 3 : 2);
                 mc.resizeGui();
                 mc.setScreenAndShow(new ToolkitScreen(null, 4, "Earnings"));
+                pressTopic(mc, "Earnings appearance");
                 assertControls(mc);
             }
             case 1 -> {
                 capture(mc, "earnings-hud-settings-" + sample);
-                pressTopic(mc, "Unified card");
+                selectDropdown(mc, "Earnings HUD style", EarningsHud.Style.PANEL.ordinal());
                 check(cfg.earningsHudStyle == EarningsHud.Style.PANEL,
-                    "Clicking Unified card preview selects PANEL style");
-                pressTopic(mc, "Slim strips");
+                    "Choosing Unified card selects PANEL style");
+                selectDropdown(mc, "Earnings HUD style", EarningsHud.Style.COMPACT.ordinal());
                 check(cfg.earningsHudStyle == EarningsHud.Style.COMPACT,
-                    "Clicking Slim strips preview selects COMPACT style");
-                pressTopic(mc, "Top bar");
+                    "Choosing Slim strips selects COMPACT style");
+                selectDropdown(mc, "Earnings HUD style", EarningsHud.Style.HORIZONTAL.ordinal());
                 check(cfg.earningsHudStyle == EarningsHud.Style.HORIZONTAL,
-                    "Clicking Top bar preview selects HORIZONTAL style");
-                pressTopic(mc, "Classic pills");
+                    "Choosing Top bar selects HORIZONTAL style");
+                selectDropdown(mc, "Earnings HUD style", EarningsHud.Style.CLASSIC.ordinal());
                 check(cfg.earningsHudStyle == EarningsHud.Style.CLASSIC,
-                    "Clicking Classic pills preview selects CLASSIC style");
+                    "Choosing Classic pills selects CLASSIC style");
                 pressTopic(mc, "Show stat icons");
                 check(!cfg.earningsShowIcons, "Show stat icons toggle turns off");
                 pressTopic(mc, "Show stat icons");
@@ -1325,7 +1327,13 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 selectDropdown(mc, "Earnings HUD size", 2);
                 check(cfg.earningsHudSize == 80, "Selecting Earnings HUD size through search updates size");
                 search(mc, "");
-                pressTopic(mc, sample == 0 ? "Clean text" : sample == 1 ? "Unified card" : sample == 2 ? "Slim strips" : "Top bar");
+                var style = switch (sample) {
+                    case 0 -> EarningsHud.Style.CLEAN;
+                    case 1 -> EarningsHud.Style.PANEL;
+                    case 2 -> EarningsHud.Style.COMPACT;
+                    default -> EarningsHud.Style.HORIZONTAL;
+                };
+                selectDropdown(mc, "Earnings HUD style", style.ordinal());
                 pressTopic(mc, "Move earnings HUD");
                 var screen = mc.gui.screen();
                 int x = EarningsHud.editorX(mc, screen.width) + 10;
@@ -2318,6 +2326,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     }else{
                         capture(mc,"focused-seasonal-"+sample);assertControls(mc);scrollBottom(mc);assertControls(mc);
                         check(mc.gui.screen().children().stream().anyMatch(c->c instanceof Button b&&b.visible&&b.getMessage().getString().equals("< Runes & Gear / Bone Leggings style")),"Bone Leggings style breadcrumb stays visible");
+                        checkAdvancedReturn(mc);
                         mc.setScreenAndShow(new ToolkitScreen(null,3));pressTopic(mc,"Regular");pressTopic(mc,"Edit fish prices");
                         check(mc.gui.screen().children().stream().anyMatch(c->c instanceof AbstractWidget row&&matchesSetting(row,"Cod · 60%")),"Fishing links directly to the Prices tab");
                     }
@@ -2600,7 +2609,10 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         pressTopic(mc,"Auto-join");
                         capture(mc,"startup-settings-"+sample);
                         mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE,0,0));
-                        if(sample==0)checkStartupSettings(mc);
+                        if (sample == 0) {
+                            checkStartupSettings(mc);
+                            checkLegacySwitches();
+                        }
                     }
                     stage++;return;
                 }
@@ -3120,10 +3132,42 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         return message.equals(setting)||message.startsWith(setting+":")||
             (setting.equals("Minimum boost (%)")&&message.equals("Minimum coconut money booster percentage"));
     }
+    private void checkAdvancedReturn(Minecraft mc) {
+        mc.setScreenAndShow(new ToolkitScreen(null, 4));
+        var screen = mc.gui.screen();
+        screen.mouseScrolled(screen.width / 2, screen.height / 2, 0, -1);
+        var style = visibleWidget(mc, "Appearance & style");
+        var toggle = visibleWidget(mc, "Money timer");
+        check(toggle.getY() == style.getY() && toggle.getRight() < style.getX(), "Style and visibility have separate controls on the same row");
+        int shortcutY = style.getY();
+        boolean visible = ToolkitConfig.get().boosterHud;
+        clickWidget(mc, "Appearance & style");
+        check(ToolkitConfig.get().boosterHud == visible, "The style shortcut leaves visibility alone");
+        visibleWidget(mc, "< All HUDs / Appearance & style");
+        pressTopic(mc, "Edit HUD");
+        screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE, 0, 0));
+        visibleWidget(mc, "< All HUDs / Appearance & style");
+
+        screen.onClose();
+        mc.setScreenAndShow(ToolkitScreen.reopen(null));
+        clickWidget(mc, "< All HUDs / Appearance & style");
+        check(visibleWidget(mc, "Appearance & style").getY() == shortcutY, "Back restores the source section and scroll after reopening");
+
+        search(mc, "booster timer style");
+        clickWidget(mc, "Boosters / Timers & alerts / Appearance & style");
+        clickWidget(mc, "< Timers & alerts / Appearance & style");
+        visibleWidget(mc, "XP timer");
+    }
+
+    private AbstractWidget visibleWidget(Minecraft mc, String name) {
+        return mc.gui.screen().children().stream()
+            .filter(c -> c instanceof AbstractWidget widget && widget.visible && matchesSetting(widget, name))
+            .map(c -> (AbstractWidget) c).findFirst().orElseThrow(() -> new AssertionError("Missing visible control: " + name));
+    }
+
     void clickWidget(Minecraft mc,String name){
         var screen=mc.gui.screen();
-        var widget=screen.children().stream().filter(c->c instanceof AbstractWidget w&&w.visible&&matchesSetting(w,name))
-            .map(c->(AbstractWidget)c).findFirst().orElseThrow();
+        var widget=visibleWidget(mc,name);
         var click=new MouseButtonEvent(widget.getX()+widget.getWidth()/2,widget.getY()+widget.getHeight()/2,new MouseButtonInfo(0,0));
         check(screen.mouseClicked(click,false),"Widget handles mouse input: "+name);
         screen.mouseReleased(click);
@@ -3174,6 +3218,35 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         }
         throw new AssertionError("topic missing: "+title);
     }
+    private void checkLegacySwitches() throws Exception {
+        var path = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("skyblocktoolkit.json");
+        String saved = Files.readString(path);
+        var constructor = ToolkitConfig.class.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        var fixture = com.google.gson.JsonParser.parseString(saved).getAsJsonObject();
+        fixture.addProperty("boosterHud", false);
+        fixture.remove("xpBoosterHud");
+        fixture.addProperty("runeCooldownHudStyle", "HIDDEN");
+        fixture.remove("runeCooldownHudVisible");
+        fixture.addProperty("chatEnabled", "true");
+        fixture.addProperty("useLiveShopPrices", "true");
+        try {
+            Files.writeString(path, fixture.toString());
+            var legacy = constructor.newInstance();
+            check(!legacy.boosterHud && !legacy.xpBoosterHud, "Old settings inherit XP visibility from the money switch");
+            check(!legacy.runeCooldownHudVisible && legacy.runeCooldownHudStyle == RuneCooldownHud.Style.COMPACT,
+                "The old HIDDEN rune style migrates to hidden compact cards");
+            check(legacy.chatEnabled && !legacy.useLiveShopPrices, "Older switch coercion and strict pricing switches retain their behavior");
+            fixture.addProperty("xpBoosterHud", true);
+            fixture.addProperty("runeCooldownHudVisible", true);
+            Files.writeString(path, fixture.toString());
+            var explicit = constructor.newInstance();
+            check(explicit.xpBoosterHud && explicit.runeCooldownHudVisible, "Explicit visibility takes priority over both legacy defaults");
+        } finally {
+            Files.writeString(path, saved);
+        }
+    }
+
     void checkStartupSettings(net.minecraft.client.Minecraft mc) throws Exception {
         var cfg=ToolkitConfig.get();
         String originalServer=cfg.startupServer;

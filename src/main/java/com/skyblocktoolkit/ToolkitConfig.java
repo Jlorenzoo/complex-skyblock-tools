@@ -1,7 +1,10 @@
 package com.skyblocktoolkit;
 import com.google.gson.*;
 import net.fabricmc.loader.api.FabricLoader;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.nio.file.*;
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -11,6 +14,10 @@ import com.skyblocktoolkit.CurrentHaul.SellBonus;
 import com.skyblocktoolkit.ToolkitAudio.Cue;
 import com.skyblocktoolkit.ToolkitAudio.Sample;
 public final class ToolkitConfig {
+    // Menu switches are stored under their existing field names. Keep internal state private.
+    private static final List<Field> SWITCHES = Arrays.stream(ToolkitConfig.class.getDeclaredFields())
+        .filter(field -> field.getType() == boolean.class && !Modifier.isStatic(field.getModifiers()) && !Modifier.isPrivate(field.getModifiers()))
+        .toList();
     private static final ToolkitConfig INSTANCE=new ToolkitConfig();
     public boolean boosterHud=true,chatEnabled=true,wordSelect=true;
     public boolean xpBoosterHud=true,boosterReminder=false,boosterExpiringAlert=true,expiringFlash=false;
@@ -102,31 +109,14 @@ public final class ToolkitConfig {
         boolean sharedPricesSaved=false,fishPricesSaved=false;
         if(path!=null&&Files.exists(path))try{
             var j=JsonParser.parseString(Files.readString(path)).getAsJsonObject();
-            if(j.has("boosterHud"))boosterHud=j.get("boosterHud").getAsBoolean();
-            xpBoosterHud=j.has("xpBoosterHud")?j.get("xpBoosterHud").getAsBoolean():boosterHud;
-            if(j.has("boosterReminder"))boosterReminder=j.get("boosterReminder").getAsBoolean();
-            if(j.has("boosterExpiringAlert"))boosterExpiringAlert=j.get("boosterExpiringAlert").getAsBoolean();
-            if(j.has("expiringFlash"))expiringFlash=j.get("expiringFlash").getAsBoolean();
-            if(j.has("lightMode"))lightMode=j.get("lightMode").getAsBoolean();
+            readSwitches(j);
+            if (!j.has("xpBoosterHud")) xpBoosterHud = boosterHud;
             if(j.get("lastMenuView") instanceof JsonObject view)lastMenuView=view;
-            if(j.has("voiceMusicHud"))voiceMusicHud=j.get("voiceMusicHud").getAsBoolean();
             if(j.has("voiceHudX"))voiceHudX=Math.clamp(j.get("voiceHudX").getAsInt(),4,10000);
             if(j.has("voiceHudY"))voiceHudY=Math.clamp(j.get("voiceHudY").getAsInt(),4,10000);
-            if(j.has("coconutSoundEnabled"))coconutSoundEnabled=j.get("coconutSoundEnabled").getAsBoolean();
-            if(j.has("coconutVisualAlert"))coconutVisualAlert=j.get("coconutVisualAlert").getAsBoolean();
-            if(j.has("coconutFlash"))coconutFlash=j.get("coconutFlash").getAsBoolean();
-            if(j.has("moneyVisualAlert"))moneyVisualAlert=j.get("moneyVisualAlert").getAsBoolean();
-            if(j.has("xpVisualAlert"))xpVisualAlert=j.get("xpVisualAlert").getAsBoolean();
             if(j.has("coconutSoundThreshold"))coconutSoundThreshold=Math.clamp(j.get("coconutSoundThreshold").getAsInt(),0,100000);
-            if(j.has("xpEarningsHud"))xpEarningsHud=j.get("xpEarningsHud").getAsBoolean();
-            if(j.has("xpIncludesBoosters"))xpIncludesBoosters=j.get("xpIncludesBoosters").getAsBoolean();
-            if(j.has("rateTestXp"))rateTestXp=j.get("rateTestXp").getAsBoolean();
             if(j.has("xpHudX"))xpHudX=Math.clamp(j.get("xpHudX").getAsInt(),0,10000);
             if(j.has("xpHudY"))xpHudY=Math.clamp(j.get("xpHudY").getAsInt(),0,10000);
-            if(j.has("cropEarningsHud"))cropEarningsHud=j.get("cropEarningsHud").getAsBoolean();
-            if(j.has("includeGoldShards"))includeGoldShards=j.get("includeGoldShards").getAsBoolean();
-            if(j.has("includeVoteKeys"))includeVoteKeys=j.get("includeVoteKeys").getAsBoolean();
-            if(j.has("realmCropIncome"))realmCropIncome=j.get("realmCropIncome").getAsBoolean();
             goldShardPrice=readPrice(j,"goldShardPrice");
             sharedPricesSaved=j.has("voteKeyPrice");
             voteKeyPrice=readPrice(j,"voteKeyPrice");
@@ -134,7 +124,6 @@ public final class ToolkitConfig {
             prices.load(j);
             fishPricesSaved=j.has("codPrice");
             readFishPrices(j);
-            if(j.get("liveFishPrices") instanceof JsonPrimitive live&&live.isBoolean())liveFishPrices=live.getAsBoolean();
             if(j.get("fishSaleSource") instanceof JsonPrimitive source&&source.isString()){
                 try{fishSaleSource=FishSaleSource.valueOf(source.getAsString());}
                 catch(IllegalArgumentException ignored){}
@@ -148,8 +137,6 @@ public final class ToolkitConfig {
                 for(var fish:ShopFishPrices.values())
                     if(quotes.get(fish.name()) instanceof JsonObject quote)
                         applyShopQuote(fish, ShopFishPrices.Quote.fromJson(quote));
-            if(j.get("useLiveShopPrices") instanceof JsonPrimitive live&&live.isBoolean())useLiveShopPrices=live.getAsBoolean();
-            if(j.get("dailyFishShopRefresh") instanceof JsonPrimitive daily&&daily.isBoolean())dailyFishShopRefresh=daily.getAsBoolean();
             if(j.get("lastDailyFishShopRefresh") instanceof JsonPrimitive last&&last.isNumber())lastDailyFishShopRefresh=Math.max(0,last.getAsLong());
             if(j.get("sharedPrices") instanceof JsonObject shared)sharedPriceBaseline=shared;
             if(j.get("haulSellBonuses") instanceof JsonObject bonuses){
@@ -158,12 +145,8 @@ public final class ToolkitConfig {
                         setHaulSellBonus(bonus,enabled.getAsBoolean());
                 }
             }
-            if(j.has("cropHarvestHud"))cropHarvestHud=j.get("cropHarvestHud").getAsBoolean();
             if(j.has("cropHarvestHudX"))cropHarvestHudX=Math.clamp(j.get("cropHarvestHudX").getAsInt(),0,10000);
             if(j.has("cropHarvestHudY"))cropHarvestHudY=Math.clamp(j.get("cropHarvestHudY").getAsInt(),0,10000);
-            if(j.has("fishEarningsHud"))fishEarningsHud=j.get("fishEarningsHud").getAsBoolean();
-            if(j.has("rateTestHud"))rateTestHud=j.get("rateTestHud").getAsBoolean();
-            if(j.has("clearHarvest"))clearHarvest=j.get("clearHarvest").getAsBoolean();
             if(j.has("fishHudX"))fishHudX=Math.clamp(j.get("fishHudX").getAsInt(),0,10000);
             if(j.has("fishHudY"))fishHudY=Math.clamp(j.get("fishHudY").getAsInt(),0,10000);
             if(j.get("earningsHudOrder") instanceof JsonArray orderArr){
@@ -172,59 +155,33 @@ public final class ToolkitConfig {
                 earningsHudOrder=EarningsHudStack.parseOrder(names);
             }
             if(j.has("earningsHudStyle"))earningsHudStyle=EarningsHud.Style.fromConfig(j.get("earningsHudStyle").getAsString());
-            if(j.has("earningsShowIcons"))earningsShowIcons=j.get("earningsShowIcons").getAsBoolean();
             if(j.has("earningsHudSize"))earningsHudSize=EarningsHud.clampSize(j.get("earningsHudSize").getAsInt());
             if(j.has("haulOverlayStyle"))haulOverlayStyle=ChestHaul.Style.fromConfig(j.get("haulOverlayStyle").getAsString());
-            if(j.has("haulOverlayShowIcons"))haulOverlayShowIcons=j.get("haulOverlayShowIcons").getAsBoolean();
             if(j.has("treasureHudStyle"))treasureHudStyle=TreasureChestTracker.Style.fromConfig(j.get("treasureHudStyle").getAsString());
-            if(j.has("treasureShowIcons"))treasureShowIcons=j.get("treasureShowIcons").getAsBoolean();
             if(j.has("boosterHudStyle"))boosterHudStyle=BoosterTimerHud.Style.fromConfig(j.get("boosterHudStyle").getAsString());
-            if(j.has("boosterShowIcons"))boosterShowIcons=j.get("boosterShowIcons").getAsBoolean();
-            if(j.has("chatEnabled"))chatEnabled=j.get("chatEnabled").getAsBoolean();
-            if(j.has("wordSelect"))wordSelect=j.get("wordSelect").getAsBoolean();
-            if(j.has("ahSoundEnabled"))ahSoundEnabled=j.get("ahSoundEnabled").getAsBoolean();
             readAlertSounds(j);
             if(j.has("ahSoundVolume")){double v=j.get("ahSoundVolume").getAsDouble();if(Double.isFinite(v))ahSoundVolume=Math.clamp(v,0.0,1.0);}
             readySoundGain=readGain(j,"readySoundGain");areaSoundGain=readGain(j,"areaSoundGain");
             snapSoundGain=readGain(j,"snapSoundGain");ahSoundGain=readGain(j,"ahSoundGain");
             if(j.has("blackoutOpacity")){double v=j.get("blackoutOpacity").getAsDouble();if(Double.isFinite(v))blackoutOpacity=Math.clamp(v,0.0,1.0);}
-            if(j.has("blackoutHint"))blackoutHint=j.get("blackoutHint").getAsBoolean();
-            if(j.has("blackoutChatOverlay"))blackoutChatOverlay=j.get("blackoutChatOverlay").getAsBoolean();
             if(j.has("highlight"))highlight=Math.clamp(j.get("highlight").getAsInt(),0,3);
             if(j.has("highlightOpacity")){double v=j.get("highlightOpacity").getAsDouble();if(Double.isFinite(v))highlightOpacity=Math.clamp(v,.1,.8);}
-            if(j.has("boneLeggingsSpeedAlert"))boneLeggingsSpeedAlert=j.get("boneLeggingsSpeedAlert").getAsBoolean();
-            if(j.has("soulmateCooldownSound"))soulmateCooldownSound=j.get("soulmateCooldownSound").getAsBoolean();
-            if(j.has("shuffleDeckCooldownSound"))shuffleDeckCooldownSound=j.get("shuffleDeckCooldownSound").getAsBoolean();
-            if(j.has("otherSeasonalCooldownSounds"))otherSeasonalCooldownSounds=j.get("otherSeasonalCooldownSounds").getAsBoolean();
             if(j.has("runeCooldownHudStyle")){
                 String style=j.get("runeCooldownHudStyle").getAsString();
                 runeCooldownHudStyle=RuneCooldownHud.Style.fromConfig(style);
-                runeCooldownHudVisible=!"HIDDEN".equals(style);
+                if (!j.has("runeCooldownHudVisible")) runeCooldownHudVisible = !"HIDDEN".equals(style);
             }
-            if(j.has("runeCooldownHudVisible"))runeCooldownHudVisible=j.get("runeCooldownHudVisible").getAsBoolean();
-            if(j.has("runeCooldownShowIcons"))runeCooldownShowIcons=j.get("runeCooldownShowIcons").getAsBoolean();
             if(j.has("runeCooldownHudX"))runeCooldownHudX=Math.clamp(j.get("runeCooldownHudX").getAsInt(),2,10000);
             if(j.has("runeCooldownHudY"))runeCooldownHudY=Math.clamp(j.get("runeCooldownHudY").getAsInt(),2,10000);
             if(j.has("runeCooldownHudSize"))runeCooldownHudSize=RuneCooldownHud.clampSize(j.get("runeCooldownHudSize").getAsInt());
-            if(j.has("boneLeggingsHud"))boneLeggingsHud=j.get("boneLeggingsHud").getAsBoolean();
-            if(j.has("boneLeggingsAlwaysVisible"))boneLeggingsAlwaysVisible=j.get("boneLeggingsAlwaysVisible").getAsBoolean();
             if(j.has("boneLeggingsHudX"))boneLeggingsHudX=Math.clamp(j.get("boneLeggingsHudX").getAsInt(),-1,10000);
             if(j.has("boneLeggingsHudY"))boneLeggingsHudY=Math.clamp(j.get("boneLeggingsHudY").getAsInt(),0,10000);
             if(j.has("boneLeggingsHudStyle"))boneLeggingsHudStyle=Math.clamp(j.get("boneLeggingsHudStyle").getAsInt(),0,3);
-            if(j.has("boneLeggingsBackground"))boneLeggingsBackground=j.get("boneLeggingsBackground").getAsBoolean();
-            if(j.has("treasureChestHud"))treasureChestHud=j.get("treasureChestHud").getAsBoolean();
-            if(j.has("treasureLastThirtySeconds"))treasureLastThirtySeconds=j.get("treasureLastThirtySeconds").getAsBoolean();
-            if(j.has("treasureShowChests"))treasureShowChests=j.get("treasureShowChests").getAsBoolean();
-            if(j.has("treasureInferOpens"))treasureInferOpens=j.get("treasureInferOpens").getAsBoolean();
-            if(j.has("treasureBackground"))treasureBackground=j.get("treasureBackground").getAsBoolean();
             if(j.has("treasureDetailsSeconds"))treasureDetailsSeconds=Math.clamp(j.get("treasureDetailsSeconds").getAsInt(),30,300);
             if(j.has("treasureHudX"))treasureHudX=Math.clamp(j.get("treasureHudX").getAsInt(),-1,10000);
             if(j.has("treasureHudY"))treasureHudY=Math.clamp(j.get("treasureHudY").getAsInt(),0,10000);
             if(j.has("treasureScale")){double v=j.get("treasureScale").getAsDouble();if(Double.isFinite(v))treasureScale=Math.clamp(v,.6,1.5);}
-            if(j.has("fullBright"))fullBright=j.get("fullBright").getAsBoolean();
-            if(j.has("showStatusEffects"))showStatusEffects=j.get("showStatusEffects").getAsBoolean();
             if(j.has("startupServer")&&!j.get("startupServer").isJsonNull())startupServer=j.get("startupServer").getAsString().trim();
-            if(j.has("startupServerPacks"))startupServerPacks=j.get("startupServerPacks").getAsBoolean();
         }catch(Exception e){System.err.println("[SkyblockToolkit] Settings could not be read: "+e.getMessage());}
         if(path!=null&&(!sharedPricesSaved||!fishPricesSaved)){
             Path legacy=path.resolveSibling("fishingpings.json");
@@ -238,6 +195,18 @@ public final class ToolkitConfig {
             }catch(Exception e){System.err.println("[SkyblockToolkit] Legacy item prices could not be read: "+e.getMessage());}
         }
     }
+    private void readSwitches(JsonObject settings) throws IllegalAccessException {
+        for (Field field : SWITCHES) {
+            String name = field.getName();
+            if (!(settings.get(name) instanceof JsonPrimitive value)) continue;
+            boolean strict = switch (name) {
+                case "liveFishPrices", "useLiveShopPrices", "dailyFishShopRefresh" -> true;
+                default -> false;
+            };
+            if (value.isBoolean() || !strict) field.setBoolean(this, value.getAsBoolean());
+        }
+    }
+
     private static double readPrice(JsonObject json,String key){
         var element=json.get(key);
         if(element==null||!element.isJsonPrimitive())return 0;
@@ -336,28 +305,18 @@ public final class ToolkitConfig {
     public void save(){
         if(path==null)return;
         Path temp=null;try{
-            var j=new JsonObject();j.addProperty("boosterHud",boosterHud);j.addProperty("chatEnabled",chatEnabled);j.addProperty("wordSelect",wordSelect);
-            j.addProperty("xpBoosterHud",xpBoosterHud);j.addProperty("boosterReminder",boosterReminder);
-            j.addProperty("boosterExpiringAlert",boosterExpiringAlert);
-            j.addProperty("expiringFlash",expiringFlash);
-            j.addProperty("lightMode",lightMode);
+            var j = new JsonObject();
+            for (Field field : SWITCHES) j.addProperty(field.getName(), field.getBoolean(this));
             j.add("lastMenuView",lastMenuView);
-            j.addProperty("voiceMusicHud",voiceMusicHud);j.addProperty("voiceHudX",voiceHudX);j.addProperty("voiceHudY",voiceHudY);
-            j.addProperty("startupServer",startupServer);j.addProperty("startupServerPacks",startupServerPacks);
-            j.addProperty("coconutSoundEnabled",coconutSoundEnabled);j.addProperty("coconutVisualAlert",coconutVisualAlert);
-            j.addProperty("coconutFlash",coconutFlash);
-            j.addProperty("moneyVisualAlert",moneyVisualAlert);j.addProperty("xpVisualAlert",xpVisualAlert);
+            j.addProperty("voiceHudX",voiceHudX);j.addProperty("voiceHudY",voiceHudY);
+            j.addProperty("startupServer",startupServer);
             j.addProperty("coconutSoundThreshold",coconutSoundThreshold);
-            j.addProperty("xpEarningsHud",xpEarningsHud);j.addProperty("xpIncludesBoosters",xpIncludesBoosters);
-            j.addProperty("rateTestXp",rateTestXp);j.addProperty("xpHudX",xpHudX);j.addProperty("xpHudY",xpHudY);
-            j.addProperty("cropEarningsHud",cropEarningsHud);
-            j.addProperty("cropHarvestHud",cropHarvestHud);
-            j.addProperty("includeGoldShards",includeGoldShards);j.addProperty("includeVoteKeys",includeVoteKeys);j.addProperty("realmCropIncome",realmCropIncome);j.addProperty("goldShardPrice",goldShardPrice);
+            j.addProperty("xpHudX",xpHudX);j.addProperty("xpHudY",xpHudY);
+            j.addProperty("goldShardPrice",goldShardPrice);
             j.addProperty("voteKeyPrice",voteKeyPrice);
             j.addProperty("realmMoneyPerMillionCrops",realmMoneyPerMillionCrops);
             j.addProperty("codPrice",codPrice);j.addProperty("salmonPrice",salmonPrice);
             j.addProperty("pufferPrice",pufferPrice);j.addProperty("tropicalPrice",tropicalPrice);
-            j.addProperty("liveFishPrices",liveFishPrices);
             j.addProperty("fishSaleSource",fishSaleSource.name());
             var shop=new JsonObject();
             shopFishPrices.forEach((fish,amount)->shop.addProperty(fish.name(),amount));
@@ -365,8 +324,6 @@ public final class ToolkitConfig {
             var quotes=new JsonObject();
             shopFishQuotes.forEach((fish,quote)->quotes.add(fish.name(),quote.toJson()));
             j.add("shopFishQuotes",quotes);
-            j.addProperty("useLiveShopPrices",useLiveShopPrices);
-            j.addProperty("dailyFishShopRefresh",dailyFishShopRefresh);
             j.addProperty("lastDailyFishShopRefresh",lastDailyFishShopRefresh);
             j.add("sharedPrices",sharedPriceBaseline);
             j.add("priceSettings",prices.toJson());
@@ -375,54 +332,32 @@ public final class ToolkitConfig {
             j.add("haulSellBonuses",bonuses);
             j.addProperty("cropHarvestHudX",cropHarvestHudX);
             j.addProperty("cropHarvestHudY",cropHarvestHudY);
-            j.addProperty("fishEarningsHud",fishEarningsHud);j.addProperty("rateTestHud",rateTestHud);
-            j.addProperty("clearHarvest",clearHarvest);
             j.addProperty("fishHudX",fishHudX);j.addProperty("fishHudY",fishHudY);
             var orderArr=new JsonArray();
             for(var row:earningsHudOrder)orderArr.add(row.name());
             j.add("earningsHudOrder",orderArr);
             j.addProperty("earningsHudStyle",earningsHudStyle.name());
-            j.addProperty("earningsShowIcons",earningsShowIcons);
             j.addProperty("earningsHudSize",earningsHudSize);
             j.addProperty("haulOverlayStyle",haulOverlayStyle.name());
-            j.addProperty("haulOverlayShowIcons",haulOverlayShowIcons);
             j.addProperty("treasureHudStyle",treasureHudStyle.name());
-            j.addProperty("treasureShowIcons",treasureShowIcons);
             j.addProperty("boosterHudStyle",boosterHudStyle.name());
-            j.addProperty("boosterShowIcons",boosterShowIcons);
-            j.addProperty("ahSoundEnabled",ahSoundEnabled);j.addProperty("ahSoundVolume",ahSoundVolume);
+            j.addProperty("ahSoundVolume",ahSoundVolume);
             var sounds=new JsonObject();
             alertSounds.forEach((cue,sample)->sounds.addProperty(cue.name(),sample.name()));
             j.add("alertSounds",sounds);
             j.addProperty("readySoundGain",readySoundGain);j.addProperty("areaSoundGain",areaSoundGain);
             j.addProperty("snapSoundGain",snapSoundGain);j.addProperty("ahSoundGain",ahSoundGain);
             j.addProperty("blackoutOpacity",blackoutOpacity);
-            j.addProperty("blackoutHint",blackoutHint);
-            j.addProperty("blackoutChatOverlay",blackoutChatOverlay);
             j.addProperty("highlight",highlight);j.addProperty("highlightOpacity",highlightOpacity);
-            j.addProperty("boneLeggingsSpeedAlert",boneLeggingsSpeedAlert);
-            j.addProperty("soulmateCooldownSound",soulmateCooldownSound);
-            j.addProperty("shuffleDeckCooldownSound",shuffleDeckCooldownSound);
-            j.addProperty("otherSeasonalCooldownSounds",otherSeasonalCooldownSounds);
             j.addProperty("runeCooldownHudStyle",runeCooldownHudStyle.name());
-            j.addProperty("runeCooldownHudVisible",runeCooldownHudVisible);
-            j.addProperty("runeCooldownShowIcons",runeCooldownShowIcons);
             j.addProperty("runeCooldownHudX",runeCooldownHudX);
             j.addProperty("runeCooldownHudY",runeCooldownHudY);
             j.addProperty("runeCooldownHudSize",runeCooldownHudSize);
-            j.addProperty("boneLeggingsHud",boneLeggingsHud);
-            j.addProperty("boneLeggingsAlwaysVisible",boneLeggingsAlwaysVisible);
             j.addProperty("boneLeggingsHudX",boneLeggingsHudX);
             j.addProperty("boneLeggingsHudY",boneLeggingsHudY);
             j.addProperty("boneLeggingsHudStyle",boneLeggingsHudStyle);
-            j.addProperty("boneLeggingsBackground",boneLeggingsBackground);
-            j.addProperty("treasureLastThirtySeconds",treasureLastThirtySeconds);
-            j.addProperty("treasureChestHud",treasureChestHud);j.addProperty("treasureShowChests",treasureShowChests);
-            j.addProperty("treasureInferOpens",treasureInferOpens);j.addProperty("treasureBackground",treasureBackground);
             j.addProperty("treasureDetailsSeconds",treasureDetailsSeconds);j.addProperty("treasureScale",treasureScale);
             j.addProperty("treasureHudX",treasureHudX);j.addProperty("treasureHudY",treasureHudY);
-            j.addProperty("fullBright",fullBright);
-            j.addProperty("showStatusEffects",showStatusEffects);
             String json=GSON.toJson(j)+"\n";
             if(json.equals(lastSavedJson)&&Files.exists(path))return;
             Files.createDirectories(path.getParent());temp=Files.createTempFile(path.getParent(),"toolkit-",".tmp");

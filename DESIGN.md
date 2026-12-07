@@ -93,7 +93,7 @@ Activation, coconut and ending banners use a compact 30px-high toast near the to
 - **Fishing Estimate**: `Fishing est. ({window}): ${rate}/h` in clean neutral white `0xFFFFFFFF`.
 - **XP Average**: `XP (60s): {rate} XP/h` or `XP base (60s): {rate} XP/h`, with independent visibility and position, throttled to 1-second display updates and adaptively calculating over active duration up to 60s. It can appear alongside either money HUD; the XP booster preference is shared with the Minecraft XP rate-test view.
 - All three HUD elements support click-and-drag re-positioning via the HUD Layout Canvas (`Shift` menu → **Edit HUD**), preserving the `10x10` visibility eye pill at `x + pw + 5`.
-- Rate tests offer segmented, bordered **Money** and **Minecraft XP** tabs (in both `ToolkitScreen` and `BoosterStatsScreen`), the existing duration choices, and a palette-backed **Include XP boosters** pill for XP. Both measures share the same sample clock. The XP view shows actual or base XP/hour, XP gained and booster bonus. Compact screens scroll the body while keeping Start/Stop and Done fixed. HUD previews stay outside the rate-test controls.
+- Rate tests offer segmented, bordered **Money** and **Minecraft XP** tabs, the existing duration choices, and a palette-backed **Include XP boosters** pill for XP. Both measures share the same sample clock. The XP view shows actual or base XP/hour, XP gained and booster bonus. Compact screens scroll the body while keeping Start/Stop and Done fixed. HUD previews stay outside the rate-test controls.
 
 ---
 
@@ -109,8 +109,8 @@ The desktop sidebar keeps related destinations together. A fresh menu opens to F
 | Economy | Current Haul | Saved chest scans, /sell and /pw values, booster comparison, sell bonuses |
 | Economy | Stats | Item stats, Rate tests, XP & Mining |
 | Economy | Prices | Farming & GC, Fish (/pw), Fish (/sell), Shared |
-| Interface | HUD & Overlays | All HUDs, Bone Leggings, Cooldowns, Treasure, Voice |
-| Interface | Utilities | Keybinds, Display & AFK, Chat & tooltips, Sounds, Updates |
+| Interface | HUD & Overlays | All HUDs, Earnings & Voice, Runes & Gear, Treasure |
+| Interface | Utilities | Keybinds, Display & AFK, Chat & Sounds, Updates |
 
 The hub fits a 600 × 400 GUI-pixel frame by default. When the frame is narrower than 480 pixels or shorter than 310 pixels, the categories move to a compact row with shorter labels. Compact section tabs keep full names for narration and tooltips.
 
@@ -118,7 +118,7 @@ Use 20px control targets with a 30px row rhythm. Described toggles use a 28px ta
 
 Section tabs and detail breadcrumbs stay fixed while settings scroll. History activations and item sessions use breadcrumbs to return to their lists. Escape clears a search or returns from a detail before closing the menu. Close and Edit HUD stay in the footer. Resetting the HUD positions, booster history or Current Haul requires confirmation.
 
-Search looks across categories and opens live settings under clickable category and section headings. Ctrl+F or Cmd+F focuses it. Clearing the query restores the previous section and scroll position. Detail controls can be found through search even when their groups are collapsed. Page Up and Page Down scroll the body when an input is unfocused.
+Search looks across categories and opens live settings under clickable category and section headings. Ctrl+F or Cmd+F focuses it. Clearing the query restores the previous section and scroll position. A search result heading opens its section or detail page. Style and sound buttons beside their switches open dedicated controls. A style picker shows one live preview. Back restores the source section and scroll, including after using Edit HUD. Page Up and Page Down scroll the body when an input is unfocused.
 
 ### 4.1. Navigation Tabs
 - **Default State**: Transparent surface and `palette().muted()` text.
