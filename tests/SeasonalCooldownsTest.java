@@ -42,9 +42,9 @@ public final class SeasonalCooldownsTest {
         var cards = SeasonalCooldowns.readCards("§4♠ Shuffle Deck V\n§7Cooldown: §f2m 29s\n\uE100\n"
             + "§dʚ♡ɞ Soulmate III\n§a✔ Ready!\n\uE101");
         check(cards.size() == 2, "A single display can contain multiple rune cards");
-        check(cards.getFirst().equals(new SeasonalCooldowns.HudCard("Shuffle Deck V", "2m 29s", false)),
-            "Custom cards use the server's timer and tier");
-        check(cards.getLast().equals(new SeasonalCooldowns.HudCard("Soulmate III", "Ready", true)),
+        check(cards.getFirst().equals(new SeasonalCooldowns.HudCard("Shuffle Deck V", "2m 29s", false, 149, 300)),
+            "Custom cards use the server's timer, tier and remaining duration");
+        check(cards.getLast().equals(new SeasonalCooldowns.HudCard("Soulmate III", "Ready", true, 0, 300)),
             "Custom cards use the server's ready state");
         check(SeasonalCooldowns.readCards("Soulmate III\nCooldown: 0s").getFirst().ready(), "Zero seconds is ready");
         check(SeasonalCooldowns.readCards("Soulmate III\nCooldown: 9s 2m").isEmpty(), "Invalid durations leave the display alone");
@@ -181,10 +181,16 @@ public final class SeasonalCooldownsTest {
                 "Search finds the rune HUD size control");
         check(ToolkitSearch.find("reposition rune").stream().anyMatch(result -> "Move rune cooldowns".equals(result.setting())),
                 "Search finds the rune HUD placement shortcut");
-        check(cfg.runeCooldownHudVisible && cfg.runeCooldownHudStyle == RuneCooldownHud.Style.SERVER,
-            "Existing profiles default to visible server cards");
-        check(RuneCooldownHud.Style.fromConfig("HIDDEN") == RuneCooldownHud.Style.CUSTOM,
-            "A legacy Hidden style recovers Custom as its selectable layout");
+        check(cfg.runeCooldownHudVisible && cfg.runeCooldownShowIcons && cfg.runeCooldownHudStyle == RuneCooldownHud.Style.SERVER,
+            "Existing profiles default to visible server cards with tool icons enabled");
+        check(RuneCooldownHud.Style.fromConfig("HIDDEN") == RuneCooldownHud.Style.COMPACT
+                && RuneCooldownHud.Style.fromConfig("CUSTOM") == RuneCooldownHud.Style.COMPACT
+                && RuneCooldownHud.Style.fromConfig("DETAILED") == RuneCooldownHud.Style.DETAILED
+                && RuneCooldownHud.Style.fromConfig("BADGES") == RuneCooldownHud.Style.BADGES
+                && RuneCooldownHud.Style.fromConfig("MINIMAL") == RuneCooldownHud.Style.MINIMAL,
+            "Legacy Hidden/Custom styles recover Compact and all new styles parse cleanly");
+        check(ToolkitSearch.find("tool icons").stream().anyMatch(result -> "Show tool icons".equals(result.setting())),
+                "Search finds the tool icons toggle");
         check(RuneCooldownHud.clampSize(Integer.MIN_VALUE) == 60 && RuneCooldownHud.clampSize(Integer.MAX_VALUE) == 150,
                 "Out-of-range saved sizes clamp before rounding");
     }

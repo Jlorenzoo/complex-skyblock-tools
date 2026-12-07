@@ -66,12 +66,23 @@ def main():
     for screenshot in (output / "screenshots").glob("*.png"):
         screenshot.unlink()
     cache = output / "dependencies"
-    with urllib.request.urlopen(f"https://meta.fabricmc.net/v2/versions/loader/{VERSION}/{LOADER}/profile/json", timeout=30) as response:
-        profile = json.load(response)
+    try:
+        with urllib.request.urlopen(f"https://meta.fabricmc.net/v2/versions/loader/{VERSION}/{LOADER}/profile/json", timeout=15) as response:
+            profile = json.load(response)
+    except Exception:
+        prism_loader = install / f"meta/net.fabricmc.fabric-loader/{LOADER}.json"
+        profile = json.loads(prism_loader.read_text(encoding="utf-8"))
+        intermediary_meta = install / f"meta/net.fabricmc.intermediary/{VERSION}.json"
+        if intermediary_meta.exists():
+            profile["libraries"] = list(profile.get("libraries", [])) + json.loads(intermediary_meta.read_text(encoding="utf-8")).get("libraries", [])
 
-    vanilla_meta = json.loads(urllib.request.urlopen("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json").read())
-    v_url = next(v["url"] for v in vanilla_meta["versions"] if v["id"] == VERSION)
-    v_info = json.loads(urllib.request.urlopen(v_url).read())
+    try:
+        vanilla_meta = json.loads(urllib.request.urlopen("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json", timeout=15).read())
+        v_url = next(v["url"] for v in vanilla_meta["versions"] if v["id"] == VERSION)
+        v_info = json.loads(urllib.request.urlopen(v_url, timeout=15).read())
+    except Exception:
+        cached_info = Path.home() / f".gradle/caches/fabric-loom/{VERSION}/mojang_minecraft_info.json"
+        v_info = json.loads(cached_info.read_text(encoding="utf-8"))
 
     libraries = []
     for library in v_info["libraries"] + profile["libraries"]:
@@ -92,15 +103,34 @@ def main():
             relative = f"{group.replace('.', '/')}/{name}/{revision}/{name}-{revision}.jar"
             url = library["url"] + relative
             checksum = None
-        installed = install / "libraries" / relative
-        libraries.append(fetch(url, installed if installed.exists() else cache / relative, checksum))
+        installed = next((p for p in [
+            install / "libraries" / relative,
+            Path.home() / "Documents/curseforge/minecraft/Install/libraries" / relative,
+            cache / relative,
+        ] if p.exists()), None)
+        if installed is None:
+            parts = relative.split("/")
+            if len(parts) >= 4:
+                group, artifact_id, ver, fname = ".".join(parts[:-3]), parts[-3], parts[-2], parts[-1]
+                gradle_dir = Path.home() / ".gradle/caches/modules-2/files-2.1" / group / artifact_id / ver
+                if gradle_dir.exists():
+                    installed = next(gradle_dir.glob(f"*/{fname}"), None)
+        libraries.append(installed if installed is not None else fetch(url, cache / relative, checksum))
 
     client = install / "libraries/com/mojang/minecraft/1.21.11/minecraft-1.21.11-client.jar"
     if not client.exists():
         client = fetch(v_info["downloads"]["client"]["url"], cache / "minecraft-1.21.11.jar", v_info["downloads"]["client"]["sha1"])
 
-    api_url = f"https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/{API}/fabric-api-{API}.jar"
-    api = fetch(api_url, cache / f"fabric-api-{API}.jar")
+    api_local = next((p for p in [
+        Path.home() / f"Documents/curseforge/minecraft/Instances/Complex Skyblock 1.21.11/mods/fabric-api-{API}.jar",
+        install / f"instances/Complex-Skyblock-1.21.11/.minecraft/mods/fabric-api-{API}.jar",
+        cache / f"fabric-api-{API}.jar",
+    ] if p.exists()), None)
+    if api_local is not None:
+        api = api_local
+    else:
+        api_url = f"https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/{API}/fabric-api-{API}.jar"
+        api = fetch(api_url, cache / f"fabric-api-{API}.jar")
 
     java = install / "java/java-runtime-delta/bin/java"
     toolkit = toolkit_jar("1.21.11")

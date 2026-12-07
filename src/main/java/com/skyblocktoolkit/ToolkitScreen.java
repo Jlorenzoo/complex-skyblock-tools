@@ -313,6 +313,69 @@ public final class ToolkitScreen extends Screen {
         }
     }
 
+    private final class RuneStylePreviewButton extends Button{
+        private final RuneCooldownHud.Style style;
+        private final boolean wide;
+        RuneStylePreviewButton(RuneCooldownHud.Style style,int x,int y,int w,int h,boolean wide){
+            super(x,y,w,h,Component.literal(style.label),b->{
+                var cfg=ToolkitConfig.get();
+                cfg.runeCooldownHudStyle=style;
+                cfg.save();
+            },DEFAULT_NARRATION);
+            this.style=style;
+            this.wide=wide;
+        }
+        @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float tick){
+            var palette=ToolkitTheme.palette();
+            var cfg=ToolkitConfig.get();
+            boolean selected=cfg.runeCooldownHudStyle==style;
+            boolean hover=isHoveredOrFocused()&&active;
+            int x=getX(),y=getY(),w=getWidth(),h=getHeight();
+            int fill=hover&&!selected?palette.hover():palette.surface();
+            int border=selected?palette.accent():(isFocused()?palette.accent():(hover?palette.accentTrack():palette.border()));
+            ToolkitTheme.card(g,x,y,w,h,4,fill,border);
+            if(selected)g.fill(x+1,y+4,x+3,y+h-4,palette.accent());
+            String badge="Active";
+            int badgeW=selected?ToolkitTheme.textWidth(font,badge)+8:0;
+            if(wide&&w>=220){
+                int stageW=Math.min(176,Math.max(108,w/2-6));
+                int leftW=w-stageW-18;
+                int titleMaxW=Math.max(20,leftW-(selected?badgeW+4:0));
+                ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(style.label),titleMaxW),
+                    x+8,y+11,selected?palette.accent():palette.text());
+                if(selected){
+                    int bx=x+8+ToolkitTheme.textWidth(font,ToolkitTheme.clipText(font,Component.literal(style.label),titleMaxW))+6;
+                    if(bx+badgeW<=x+8+leftW){
+                        ToolkitTheme.fillRound(g,bx,y+9,badgeW,11,3,palette.accent());
+                        ToolkitTheme.text(g,font,badge,bx+4,y+11,0xFFFFFFFF);
+                    }
+                }
+                ToolkitTheme.hint(g,font,style.description,x+8,y+24,leftW);
+                int stageX=x+w-stageW-6,stageY=y+5,stageH=h-10;
+                ToolkitTheme.fillRound(g,stageX,stageY,stageW,stageH,3,palette.recessed());
+                ToolkitTheme.outlineRound(g,stageX,stageY,stageW,stageH,3,palette.border());
+                g.enableScissor(stageX+1,stageY+1,stageX+stageW-1,stageY+stageH-1);
+                RuneCooldownHud.renderStylePreview(g,Minecraft.getInstance(),style,stageX+1,stageY+1,stageW-2,stageH-2,cfg.runeCooldownShowIcons);
+                g.disableScissor();
+                return;
+            }
+            int maxTitleW=Math.max(20,w-14-(selected?badgeW+4:0));
+            ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(style.label),maxTitleW),
+                x+7,y+5,selected?palette.accent():palette.text());
+            if(selected){
+                int bx=x+w-badgeW-5;
+                ToolkitTheme.fillRound(g,bx,y+3,badgeW,11,3,palette.accent());
+                ToolkitTheme.text(g,font,badge,bx+4,y+5,0xFFFFFFFF);
+            }
+            int stageX=x+6,stageY=y+17,stageW=w-12,stageH=h-22;
+            ToolkitTheme.fillRound(g,stageX,stageY,stageW,stageH,3,palette.recessed());
+            ToolkitTheme.outlineRound(g,stageX,stageY,stageW,stageH,3,palette.border());
+            g.enableScissor(stageX+1,stageY+1,stageX+stageW-1,stageY+stageH-1);
+            RuneCooldownHud.renderStylePreview(g,Minecraft.getInstance(),style,stageX+1,stageY+1,stageW-2,stageH-2,cfg.runeCooldownShowIcons);
+            g.disableScissor();
+        }
+    }
+
     private boolean details(String title,int top){
         return details(title,top,layout.bodyWidth());
     }
@@ -1643,22 +1706,49 @@ public final class ToolkitScreen extends Screen {
         }
         if(topic("Cooldowns",0)){
             toggle("Show rune cooldowns",16,()->cfg.runeCooldownHudVisible,()->cfg.runeCooldownHudVisible=!cfg.runeCooldownHudVisible);
-            dropdown("Rune cooldown display",40,()->cfg.runeCooldownHudStyle.label,
+            toggle("Show tool icons",40,()->cfg.runeCooldownShowIcons,()->cfg.runeCooldownShowIcons=!cfg.runeCooldownShowIcons);
+            dropdown("Rune cooldown display",64,()->cfg.runeCooldownHudStyle.label,
                 anchor->openDropdown(anchor,List.of(RuneCooldownHud.Style.values()),cfg.runeCooldownHudStyle,style->style.label,
                     style->cfg.runeCooldownHudStyle=style));
-            dropdown("Rune cooldown size",64,()->cfg.runeCooldownHudSize+"%",
+            int nextTop=92;
+            if(searchTopic==null){
+                int gap=6;
+                int half=(layout.bodyWidth()-gap)/2;
+                int rightW=layout.bodyWidth()-gap-half;
+                RuneCooldownHud.Style[] customStyles={
+                    RuneCooldownHud.Style.COMPACT,RuneCooldownHud.Style.DETAILED,
+                    RuneCooldownHud.Style.BADGES,RuneCooldownHud.Style.MINIMAL
+                };
+                for(int i=0;i<customStyles.length;i++){
+                    int col=i%2,row=i/2;
+                    int cardTop=nextTop+row*56;
+                    int cardX=layout.bodyX()+(col==0?0:half+gap);
+                    int cardW=col==0?half:rightW;
+                    var previewBtn=addRenderableWidget(new RuneStylePreviewButton(customStyles[i],cardX,layout.bodyY(),cardW,64,false));
+                    int rel=cardTop-topicOffset;
+                    controls.add(new Control(previewBtn,rel,64));
+                    contentHeight=Math.max(contentHeight,rel+52);
+                }
+                int serverTop=nextTop+112;
+                var serverBtn=addRenderableWidget(new RuneStylePreviewButton(RuneCooldownHud.Style.SERVER,layout.bodyX(),layout.bodyY(),layout.bodyWidth(),50,true));
+                int serverRel=serverTop-topicOffset;
+                controls.add(new Control(serverBtn,serverRel,50));
+                contentHeight=Math.max(contentHeight,serverRel+42);
+                nextTop=serverTop+46;
+            }
+            dropdown("Rune cooldown size",nextTop,()->cfg.runeCooldownHudSize+"%",
                 anchor->openDropdown(anchor,RuneCooldownHud.SIZES,cfg.runeCooldownHudSize,size->size+"%",size->{
                     cfg.runeCooldownHudSize=size;
-                    cfg.runeCooldownHudStyle=RuneCooldownHud.Style.CUSTOM;
+                    if(!cfg.runeCooldownHudStyle.isCustom())cfg.runeCooldownHudStyle=RuneCooldownHud.Style.COMPACT;
                 }));
-            button("Move rune cooldowns",88,()->{go(5);selectedHudId=RUNE_HUD_ID;});
-            toggle("Soulmate","Play a sound when the ability is ready again.",120,
+            button("Move rune cooldowns",nextTop+24,()->{go(5);selectedHudId=RUNE_HUD_ID;});
+            toggle("Soulmate","Play a sound when the ability is ready again.",nextTop+56,
                 ()->cfg.soulmateCooldownSound,()->cfg.soulmateCooldownSound=!cfg.soulmateCooldownSound);
-            toggle("Shuffle Deck",152,()->cfg.shuffleDeckCooldownSound,()->cfg.shuffleDeckCooldownSound=!cfg.shuffleDeckCooldownSound);
-            toggle("Other seasonal abilities",176,()->cfg.otherSeasonalCooldownSounds,()->cfg.otherSeasonalCooldownSounds=!cfg.otherSeasonalCooldownSounds);
+            toggle("Shuffle Deck",nextTop+88,()->cfg.shuffleDeckCooldownSound,()->cfg.shuffleDeckCooldownSound=!cfg.shuffleDeckCooldownSound);
+            toggle("Other seasonal abilities",nextTop+112,()->cfg.otherSeasonalCooldownSounds,()->cfg.otherSeasonalCooldownSounds=!cfg.otherSeasonalCooldownSounds);
             var cue=ToolkitAudio.Cue.SEASONAL_COOLDOWN;
-            dropdown("Cooldown sound",208,()->cfg.audioChoice(cue).label,anchor->openAudioSamples(anchor,cue));
-            button("Preview cooldown sound",232,()->ToolkitAudio.preview(cue));
+            dropdown("Cooldown sound",nextTop+144,()->cfg.audioChoice(cue).label,anchor->openAudioSamples(anchor,cue));
+            button("Preview cooldown sound",nextTop+168,()->ToolkitAudio.preview(cue));
         }
         if(topic("Treasure",0)){
             toggle("Treasure chest timer","Open the treasure menu to sync the countdown.",16,()->cfg.treasureChestHud,()->cfg.treasureChestHud=!cfg.treasureChestHud);
@@ -2647,7 +2737,7 @@ public final class ToolkitScreen extends Screen {
             int pw=RuneCooldownHud.width(),ph=RuneCooldownHud.previewHeight();
             config.runeCooldownHudX=clampOrSnapX(rawX,pw,2,Math.max(2,width-pw-2),snap);
             config.runeCooldownHudY=clampOrSnapY(rawY,ph,2,Math.max(2,height-ph-2),snap);
-            config.runeCooldownHudStyle=RuneCooldownHud.Style.CUSTOM;
+            if(!config.runeCooldownHudStyle.isCustom())config.runeCooldownHudStyle=RuneCooldownHud.Style.COMPACT;
             return true;
         }
         if(id==8){var c=ToolkitConfig.get();

@@ -17,6 +17,7 @@
     "SeasonalCooldownDisplayMixin",
     "RuneCooldownWorldRenderMixin",
     "RuneCooldownDisplayRendererMixin",
+    "RuneCooldownItemDisplayMixin",
     "RuneCooldownDisplayBatchMixin",
     "ChatComponentAccessor",
     "BossHealthOverlayAccessor",

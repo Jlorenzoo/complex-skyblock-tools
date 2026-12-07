@@ -44,7 +44,11 @@ final class SeasonalCooldowns {
     private final Map<Ability, Timer> timers = new HashMap<>();
     private final Set<Ability> ready = new HashSet<>();
 
-    record HudCard(String title, String status, boolean ready) {}
+    record HudCard(String title, String status, boolean ready, int remainingSeconds, int totalSeconds) {
+        HudCard(String title, String status, boolean ready) {
+            this(title, status, ready, 0, 0);
+        }
+    }
 
     static List<HudCard> readCards(String text) {
         var cards = new ArrayList<HudCard>();
@@ -52,10 +56,21 @@ final class SeasonalCooldowns {
             boolean ready = value == null || value.regionMatches(true, 0, "ready", 0, 5);
             int remaining = ready ? 0 : seconds(value);
             if (remaining >= 0) {
-                cards.add(new HudCard(name.strip() + " " + tier, remaining == 0 ? "Ready" : formatRemaining(remaining), remaining == 0));
+                String cleanName = name.strip();
+                String cleanTier = tier.strip();
+                int total = knownDurationSeconds(cleanName, cleanTier);
+                cards.add(new HudCard(cleanName + " " + cleanTier,
+                    remaining == 0 ? "Ready" : formatRemaining(remaining), remaining == 0, remaining, total));
             }
         });
         return cards;
+    }
+
+    static int knownDurationSeconds(String name, String tier) {
+        String normalized = name.toLowerCase(Locale.ROOT).replaceAll("\\h+", " ").strip();
+        if (SOULMATE.equals(normalized)) return 300;
+        if (SHUFFLE_DECK.equals(normalized)) return SHUFFLE_SECONDS.getOrDefault(tier.toLowerCase(Locale.ROOT), 0);
+        return 0;
     }
 
     private static String formatRemaining(int seconds) {

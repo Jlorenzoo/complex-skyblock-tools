@@ -1215,11 +1215,22 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             }
             case 1 -> {
                 capture(mc, "rune-hud-settings-" + sample);
+                pressTopic(mc, "Detailed cards");
+                check(cfg.runeCooldownHudStyle == RuneCooldownHud.Style.DETAILED,
+                    "Clicking a style preview card selects Detailed cards");
+                pressTopic(mc, "Show tool icons");
+                check(!cfg.runeCooldownShowIcons, "Show tool icons toggle turns off");
+                pressTopic(mc, "Show tool icons");
+                check(cfg.runeCooldownShowIcons, "Show tool icons toggle turns back on");
+                pressTopic(mc, "Server cards");
+                check(cfg.runeCooldownHudStyle == RuneCooldownHud.Style.SERVER,
+                    "Clicking the Server cards preview restores server cards");
                 search(mc, "rune cooldown size");
                 selectDropdown(mc, "Rune cooldown size", 0);
-                check(cfg.runeCooldownHudSize == 60 && cfg.runeCooldownHudStyle == RuneCooldownHud.Style.CUSTOM,
+                check(cfg.runeCooldownHudSize == 60 && cfg.runeCooldownHudStyle == RuneCooldownHud.Style.COMPACT,
                     "Selecting a size enables and resizes custom rune cards through search");
                 search(mc, "");
+                pressTopic(mc, "Detailed cards");
                 pressTopic(mc, "Move rune cooldowns");
                 var screen = mc.gui.screen();
                 int x = RuneCooldownHud.x(screen.width) + 10;
@@ -1237,25 +1248,26 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 var constructor = ToolkitConfig.class.getDeclaredConstructor();
                 constructor.setAccessible(true);
                 var reloaded = constructor.newInstance();
-                check(reloaded.runeCooldownHudStyle == RuneCooldownHud.Style.CUSTOM && reloaded.runeCooldownHudSize == 80
+                check(reloaded.runeCooldownHudStyle == RuneCooldownHud.Style.DETAILED && reloaded.runeCooldownHudSize == 80
+                    && reloaded.runeCooldownShowIcons
                     && reloaded.runeCooldownHudX == cfg.runeCooldownHudX && reloaded.runeCooldownHudY == cfg.runeCooldownHudY,
-                    "Rune display mode, size and position survive reload");
+                    "Rune display style, icons, size and position survive reload");
             }
             case 2 -> capture(mc, "rune-hud-editor-" + sample);
             case 3 -> {
                 mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE, 0, 0));
                 search(mc, "show rune cooldowns");
                 pressTopic(mc, "Show rune cooldowns");
-                check(!cfg.runeCooldownHudVisible && cfg.runeCooldownHudStyle == RuneCooldownHud.Style.CUSTOM,
-                    "The off switch hides the cards and remembers Custom");
+                check(!cfg.runeCooldownHudVisible && cfg.runeCooldownHudStyle == RuneCooldownHud.Style.DETAILED,
+                    "The off switch hides the cards and remembers Detailed");
                 var constructor = ToolkitConfig.class.getDeclaredConstructor();
                 constructor.setAccessible(true);
                 var reloaded = constructor.newInstance();
-                check(!reloaded.runeCooldownHudVisible && reloaded.runeCooldownHudStyle == RuneCooldownHud.Style.CUSTOM,
+                check(!reloaded.runeCooldownHudVisible && reloaded.runeCooldownHudStyle == RuneCooldownHud.Style.DETAILED,
                     "The display visibility and style persist separately");
                 pressTopic(mc, "Show rune cooldowns");
-                check(cfg.runeCooldownHudVisible && cfg.runeCooldownHudStyle == RuneCooldownHud.Style.CUSTOM,
-                    "Turning the cards back on restores Custom");
+                check(cfg.runeCooldownHudVisible && cfg.runeCooldownHudStyle == RuneCooldownHud.Style.DETAILED,
+                    "Turning the cards back on restores Detailed");
                 search(mc, "");
                 selectDropdown(mc, "Rune cooldown display", RuneCooldownHud.Style.SERVER.ordinal());
                 check(cfg.runeCooldownHudStyle == RuneCooldownHud.Style.SERVER, "Restore the original server cards");
@@ -1342,11 +1354,14 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             check(runeTextCount(nodes) == 2, "Server mode renders the original label and artwork");
 
             for (boolean customVisible : new boolean[]{true, false}) {
-                config.runeCooldownHudStyle = customVisible ? RuneCooldownHud.Style.CUSTOM : RuneCooldownHud.Style.SERVER;
+                config.runeCooldownHudStyle = customVisible ? RuneCooldownHud.Style.DETAILED : RuneCooldownHud.Style.SERVER;
                 config.runeCooldownHudVisible = customVisible;
                 nodes.clear();
                 int[] itemSubmits = {0, 0};
                 enabled.setBoolean(null, true); // Emulate the Complex connection with offline display data.
+                RuneCooldownHud.recordItemDisplay(item, new net.minecraft.world.entity.Display.ItemDisplay.ItemRenderState(
+                    new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.GOLDEN_BOOTS),
+                    net.minecraft.world.item.ItemDisplayContext.GUI));
                 RuneCooldownHud.beginDisplayBatch();
                 renderer.submit(frame, runePose(-97, 688), nodes, null);
                 renderer.submit(progress, runePose(-95, 671), nodes, null);
@@ -1362,6 +1377,17 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 RuneCooldownHud.finishDisplayBatch();
                 check(runeTextCount(nodes) == 3, "Only unrelated Adorn artwork, ordinary overlay text and world text remain");
                 check(itemSubmits[0] == 0 && itemSubmits[1] == 1, "Only the rune icon is suppressed");
+                if (customVisible) {
+                    var visibleField = RuneCooldownHud.class.getDeclaredField("VISIBLE");
+                    visibleField.setAccessible(true);
+                    var visibleMap = (java.util.Map<?, ?>)visibleField.get(null);
+                    var shuffleVisible = visibleMap.get("shuffle deck v");
+                    var iconField = shuffleVisible.getClass().getDeclaredField("icon");
+                    iconField.setAccessible(true);
+                    var capturedIcon = (net.minecraft.world.item.ItemStack)iconField.get(shuffleVisible);
+                    check(capturedIcon.is(net.minecraft.world.item.Items.GOLDEN_BOOTS),
+                        "Captured ItemDisplay tool icon is attached to its matching rune card");
+                }
             }
         } finally {
             config.runeCooldownHudStyle = RuneCooldownHud.Style.SERVER;

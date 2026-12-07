@@ -60,6 +60,7 @@ public final class ToolkitConfig {
     public boolean soulmateCooldownSound,shuffleDeckCooldownSound,otherSeasonalCooldownSounds;
     RuneCooldownHud.Style runeCooldownHudStyle=RuneCooldownHud.Style.SERVER;
     boolean runeCooldownHudVisible=true;
+    boolean runeCooldownShowIcons=true;
     int runeCooldownHudX=RuneCooldownHud.DEFAULT_X,runeCooldownHudY=RuneCooldownHud.DEFAULT_Y;
     int runeCooldownHudSize=RuneCooldownHud.DEFAULT_SIZE;
     public boolean boneLeggingsHud=true,boneLeggingsAlwaysVisible=false;
@@ -174,6 +175,7 @@ public final class ToolkitConfig {
                 runeCooldownHudVisible=!"HIDDEN".equals(style);
             }
             if(j.has("runeCooldownHudVisible"))runeCooldownHudVisible=j.get("runeCooldownHudVisible").getAsBoolean();
+            if(j.has("runeCooldownShowIcons"))runeCooldownShowIcons=j.get("runeCooldownShowIcons").getAsBoolean();
             if(j.has("runeCooldownHudX"))runeCooldownHudX=Math.clamp(j.get("runeCooldownHudX").getAsInt(),2,10000);
             if(j.has("runeCooldownHudY"))runeCooldownHudY=Math.clamp(j.get("runeCooldownHudY").getAsInt(),2,10000);
             if(j.has("runeCooldownHudSize"))runeCooldownHudSize=RuneCooldownHud.clampSize(j.get("runeCooldownHudSize").getAsInt());
@@ -362,6 +364,7 @@ public final class ToolkitConfig {
             j.addProperty("otherSeasonalCooldownSounds",otherSeasonalCooldownSounds);
             j.addProperty("runeCooldownHudStyle",runeCooldownHudStyle.name());
             j.addProperty("runeCooldownHudVisible",runeCooldownHudVisible);
+            j.addProperty("runeCooldownShowIcons",runeCooldownShowIcons);
             j.addProperty("runeCooldownHudX",runeCooldownHudX);
             j.addProperty("runeCooldownHudY",runeCooldownHudY);
             j.addProperty("runeCooldownHudSize",runeCooldownHudSize);
