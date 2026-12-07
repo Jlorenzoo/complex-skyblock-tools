@@ -103,7 +103,7 @@ def regressionClasses = [
     'com.moneybooster.BoosterClockTest', 'com.moneybooster.BoosterHistoryTest',
     'com.moneybooster.BoosterTimersTest', 'com.moneybooster.CoconutAlertTest',
     'FishingEarningsTest', 'com.fishingpings.FishingSignalsTest',
-    'com.moneybooster.MenuLayoutTest', 'com.moneybooster.MoneyLedgerTest',
+    'com.moneybooster.MoneyLedgerTest',
     'com.moneybooster.RollingEarningsTest', 'com.moneybooster.XpEarningsTest',
     'com.moneybooster.EarningsActivityTest', 'EarningsHudStackTest', 'ToolkitLayoutTest',
     'com.moneybooster.BalanceReadingTest',

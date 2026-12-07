@@ -174,9 +174,9 @@ public final class SeasonalCooldownsTest {
                 "Default seasonal cooldown sound is Amethyst Chime");
         var results = ToolkitSearch.find("shuffle deck");
         check(results.size() == 1 && results.getFirst().page() == 4
-                        && "Cooldowns".equals(results.getFirst().section())
+                        && "Runes & Gear".equals(results.getFirst().section())
                         && "Shuffle Deck".equals(results.getFirst().setting()),
-                "Search finds Shuffle Deck in HUD & Overlays / Cooldowns");
+                "Search finds Shuffle Deck in HUD & Overlays / Runes & Gear");
         check(ToolkitSearch.find("rune cooldown size").stream().anyMatch(result -> "Rune cooldown size".equals(result.setting())),
                 "Search finds the rune HUD size control");
         check(ToolkitSearch.find("reposition rune").stream().anyMatch(result -> "Move rune cooldowns".equals(result.setting())),

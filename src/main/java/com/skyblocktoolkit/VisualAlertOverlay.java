@@ -241,64 +241,40 @@ public final class VisualAlertOverlay {
 
     private record ToastLayout(int x, int y, int w, String heading, String detail) {}
 
-    private static boolean isSecondaryMenuScreen(Minecraft mc) {
-        var screen = mc.gui != null ? mc.gui.screen() : null;
-        return screen instanceof com.moneybooster.BoosterStatsScreen
-                || screen instanceof com.moneybooster.BoosterHistoryScreen
-                || screen instanceof com.fishingpings.FishingSettingsScreen;
-    }
-
     private static ToastLayout placeToast(Minecraft mc, int width, int height, int maxTextWidth, int cardH) {
         String heading = fit(mc, title, maxTextWidth);
         String detail = fit(mc, subtitle, maxTextWidth);
         int cardW = Math.max(mc.font.width(heading), mc.font.width(detail)) + 28;
         var screen = mc.gui != null ? mc.gui.screen() : null;
         if (screen instanceof ToolkitScreen) {
-            ToolkitLayout layout = ToolkitLayout.hub(width, height);
-            return anchorAroundLayout(mc, width, layout, cardW, cardH, heading, detail, true);
-        }
-        if (isSecondaryMenuScreen(mc)) {
-            ToolkitLayout layout = ToolkitLayout.of(width, height);
-            return anchorAroundLayout(mc, width, layout, cardW, cardH, heading, detail, false);
+            return anchorAroundLayout(mc, width, ToolkitLayout.hub(width, height), cardW, cardH, heading, detail);
         }
         return new ToastLayout((width - cardW) / 2, Math.min(22, Math.max(4, height / 12)), cardW, heading, detail);
     }
 
     private static ToastLayout anchorAroundLayout(Minecraft mc, int width, ToolkitLayout layout, int cardW, int cardH,
-                                                  String heading, String detail, boolean isHub) {
+                                                  String heading, String detail) {
         if (layout.y() >= cardH + 8) {
             return new ToastLayout((width - cardW) / 2, Math.max(4, (layout.y() - cardH) / 2), cardW, heading, detail);
         }
         if (width - (layout.x() + layout.width()) >= cardW + 12) {
             return new ToastLayout(layout.x() + layout.width() + 6, Math.max(8, layout.y() + 8), cardW, heading, detail);
         }
-        if (isHub) {
-            int headerRight = layout.x() + layout.width() - 80;
-            int titleRight = layout.compact()
-                    ? layout.x() + 30 + mc.font.width("Complexify")
-                    : layout.bodyX() + Math.max(mc.font.width("HUD & Overlays"), mc.font.width("Search settings"));
-            int headerMinLeft = titleRight + 12;
-            int availW = headerRight - headerMinLeft;
-            int boundW = availW >= 68 ? availW : Math.max(48, headerRight - (layout.x() + 8));
-            if (cardW > boundW) {
-                int fitW = Math.max(16, boundW - 28);
-                heading = fit(mc, title, fitW);
-                detail = fit(mc, subtitle, fitW);
-                cardW = Math.min(boundW, Math.max(mc.font.width(heading), mc.font.width(detail)) + 28);
-            }
-            int minX = availW >= 68 ? headerMinLeft : layout.x() + 8;
-            return new ToastLayout(Math.max(minX, headerRight - cardW), layout.y() + 8, cardW, heading, detail);
-        }
-        int headerRight = layout.x() + layout.width() - 10;
-        int headerMinLeft = layout.x() + 12 + mc.font.width("Booster item history") + 10;
+        int headerRight = layout.x() + layout.width() - 80;
+        int titleRight = layout.compact()
+                ? layout.x() + 30 + mc.font.width("Complexify")
+                : layout.bodyX() + Math.max(mc.font.width("HUD & Overlays"), mc.font.width("Search settings"));
+        int headerMinLeft = titleRight + 12;
         int availW = headerRight - headerMinLeft;
-        if (availW >= 68 && cardW > availW) {
-            int fitW = Math.max(24, availW - 28);
+        int boundW = availW >= 68 ? availW : Math.max(48, headerRight - (layout.x() + 8));
+        if (cardW > boundW) {
+            int fitW = Math.max(16, boundW - 28);
             heading = fit(mc, title, fitW);
             detail = fit(mc, subtitle, fitW);
-            cardW = Math.min(availW, Math.max(mc.font.width(heading), mc.font.width(detail)) + 28);
+            cardW = Math.min(boundW, Math.max(mc.font.width(heading), mc.font.width(detail)) + 28);
         }
-        return new ToastLayout(Math.max(headerMinLeft, headerRight - cardW), layout.y() + 4, cardW, heading, detail);
+        int minX = availW >= 68 ? headerMinLeft : layout.x() + 8;
+        return new ToastLayout(Math.max(minX, headerRight - cardW), layout.y() + 8, cardW, heading, detail);
     }
 
     private static String fit(Minecraft mc, String text, int width) {

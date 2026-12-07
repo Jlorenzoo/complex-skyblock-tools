@@ -57,14 +57,14 @@ public final class ToolkitLayoutTest {
      ||ToolkitSearch.find("cooked cod /sell").stream().noneMatch(e->e.page()==14&&e.section().equals("Fish (/sell)")))
    throw new AssertionError("Prices (page 14) must expose all three price sections");
   if(ToolkitSearch.find("voice & music status").stream().noneMatch(e->e.page()==4&&e.section().equals("All HUDs"))
-     ||ToolkitSearch.find("voice & music status").stream().noneMatch(e->e.page()==4&&e.section().equals("Voice")))
+     ||ToolkitSearch.find("voice & music status").stream().noneMatch(e->e.page()==4&&e.section().equals("Earnings & Voice")))
    throw new AssertionError("Voice & music status must appear in HUD & Overlays (page 4)");
   if(ToolkitSearch.find("keybinds blackout toggle key").stream().noneMatch(e->e.page()==6&&e.section().equals("Keybinds"))
      ||ToolkitSearch.find("keybinds chest scan & details key").stream().noneMatch(e->e.page()==6&&e.section().equals("Keybinds"))
      ||ToolkitSearch.find("earnings details key").stream().noneMatch(e->e.setting().equals("Chest scan & details key")))
    throw new AssertionError("Updated keybind labels must live in Utilities / Keybinds (page 6)");
-  if(ToolkitSearch.find("alert event").stream().noneMatch(e->e.page()==6&&e.section().equals("Sounds")))
-   throw new AssertionError("Sound Library merged into Utilities / Sounds (page 6)");
+  if(ToolkitSearch.find("alert event").stream().noneMatch(e->e.page()==6&&e.section().equals("Chat & Sounds")))
+   throw new AssertionError("Sound Library merged into Utilities / Chat & Sounds (page 6)");
   if(ToolkitSearch.find("fishing alert volume").stream().noneMatch(e->e.page()==3&&e.section().equals("Regular")))
    throw new AssertionError("Fishing alert volume must be searchable in Fishing (page 3)");
   if(ToolkitSearch.find("treasure chest timer").stream().noneMatch(e->e.page()==4&&e.section().equals("Treasure")))

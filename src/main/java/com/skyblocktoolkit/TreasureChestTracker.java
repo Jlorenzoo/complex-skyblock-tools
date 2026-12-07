@@ -8,9 +8,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-
-import java.util.List;
-import java.util.Locale;
+import java.util.*;
 
 /** Reads only received chat and the open server menu. Never sends commands or clicks. */
 public final class TreasureChestTracker {
@@ -20,24 +18,11 @@ public final class TreasureChestTracker {
         COMPACT("Slim strips", "Borderless tinted rows"),
         MINIMAL("Compact badge", "Tight low-footprint summary"),
         CLASSIC("Classic card", "Original glass card");
-
-        public final String label;
-        public final String description;
-
-        Style(String label, String description) {
-            this.label = label;
-            this.description = description;
-        }
-
-        public static Style fromConfig(String value) {
-            if (value == null) return CARD;
-            return switch (value) {
-                case "CLEAN" -> CLEAN;
-                case "COMPACT" -> COMPACT;
-                case "MINIMAL" -> MINIMAL;
-                case "CLASSIC" -> CLASSIC;
-                default -> CARD;
-            };
+        public final String label, description;
+        Style(String label, String description) { this.label = label; this.description = description; }
+        public static Style fromConfig(String v) {
+            if (v == null) return CARD;
+            return switch (v) { case "CLEAN" -> CLEAN; case "COMPACT" -> COMPACT; case "MINIMAL" -> MINIMAL; case "CLASSIC" -> CLASSIC; default -> CARD; };
         }
     }
 
@@ -45,24 +30,9 @@ public final class TreasureChestTracker {
     private static Object connection, menu;
     private static long lastSeconds = -1;
     private static int ticks;
-
-    private static final int BG_CARD = 0xC20C0F15;
-    private static final int BG_STRIP = 0xA80C0F15;
-    private static final int BORDER_GLASS = 0x26FFFFFF;
-    private static final int DIVIDER = 0x1EFFFFFF;
-    private static final int COLOR_GOLD = 0xFFF2C14E;
-    private static final int COLOR_MYTHIC = 0xFFC084FC;
-    private static final int COLOR_EPIC = 0xFFA78BFA;
-    private static final int COLOR_RARE = 0xFF56CCF2;
-    private static final int COLOR_COMMON = 0xFFD0D5DD;
-    private static final int COLOR_MUTED = 0xFF9BA3B5;
-    private static final int COLOR_VALUE = 0xFFF5F7FB;
-
-    private static final float HEADER_SCALE = 0.88f;
-    private static final float ROW_SCALE = 0.80f;
-    private static final float MINIMAL_SCALE = 0.74f;
-    private static final int ICON_SIZE = 10;
-
+    private static final int BG_CARD = 0xC20C0F15, BG_STRIP = 0xA80C0F15, BORDER_GLASS = 0x26FFFFFF, DIVIDER = 0x1EFFFFFF,
+        COLOR_GOLD = 0xFFF2C14E, COLOR_MYTHIC = 0xFFC084FC, COLOR_EPIC = 0xFFA78BFA, COLOR_RARE = 0xFF56CCF2,
+        COLOR_COMMON = 0xFFD0D5DD, COLOR_MUTED = 0xFF9BA3B5, COLOR_VALUE = 0xFFF5F7FB;
     private static ItemStack chestIcon, enderChestIcon, shardIcon, poolIcon;
 
     private static ItemStack chestIcon() { return chestIcon != null ? chestIcon : (chestIcon = new ItemStack(Items.CHEST)); }
@@ -71,14 +41,8 @@ public final class TreasureChestTracker {
     private static ItemStack poolIcon() { return poolIcon != null ? poolIcon : (poolIcon = new ItemStack(Items.NETHER_STAR)); }
 
     public static void connection(Object current) {
-        if (current != connection) {
-            connection = current;
-            STATE.reset();
-            menu = null;
-            lastSeconds = -1;
-        }
+        if (current != connection) { connection = current; STATE.reset(); menu = null; lastSeconds = -1; }
     }
-
     public static void chat(String text) { STATE.accept(text, System.currentTimeMillis()); }
 
     public static void tick(Minecraft mc) {
@@ -86,17 +50,10 @@ public final class TreasureChestTracker {
         if (++ticks % 10 != 0) return;
         if (mc.player == null || !(mc.gui.screen() instanceof AbstractContainerScreen<?> screen)
                 || !screen.getTitle().getString().toLowerCase(Locale.ROOT).contains("treasure")) {
-            menu = null;
-            lastSeconds = -1;
-            return;
+            menu = null; lastSeconds = -1; return;
         }
-        if (menu != screen) {
-            menu = screen;
-            lastSeconds = -1;
-        }
-        readMenu(mc.player.containerMenu.slots.stream()
-                .filter(slot -> slot.container != mc.player.getInventory())
-                .map(slot -> slot.getItem()).toList(), System.currentTimeMillis());
+        if (menu != screen) { menu = screen; lastSeconds = -1; }
+        readMenu(mc.player.containerMenu.slots.stream().filter(s -> s.container != mc.player.getInventory()).map(s -> s.getItem()).toList(), System.currentTimeMillis());
     }
 
     static void readMenu(Iterable<ItemStack> stacks, long now) {
@@ -106,311 +63,143 @@ public final class TreasureChestTracker {
             if (lore == null) continue;
             for (var line : lore.lines()) {
                 long s = TreasureChestState.menuSeconds(line.getString());
-                if (s >= 0 && s != lastSeconds) {
-                    STATE.sync(s, now);
-                    lastSeconds = s;
-                }
+                if (s >= 0 && s != lastSeconds) { STATE.sync(s, now); lastSeconds = s; }
             }
         }
     }
 
     public static List<String> lines(boolean preview) {
         var c = ToolkitConfig.get();
-        return preview
-                ? List.of("Treasure · 0:55:37", "Mythic · Realm · 0–1/2 observed", "Rare · Tomb · 0/2 observed", "203 shards · unassigned", "Pool: Epic / Legendary / Mythic")
+        return preview ? List.of("Treasure · 0:55:37", "Mythic · Realm · 0–1/2 observed", "Rare · Tomb · 0/2 observed", "203 shards · unassigned", "Pool: Epic / Legendary / Mythic")
                 : STATE.lines(System.currentTimeMillis(), c.treasureDetailsSeconds, c.treasureShowChests, c.treasureInferOpens, c.treasureLastThirtySeconds);
     }
 
-    private static List<String> previewCardLines() {
-        return List.of("Treasure · 0:55:37", "Mythic · Realm · 0–1/2", "Rare · Tomb · 0/2", "203 shards · unassigned");
-    }
-
     public static int width(Minecraft mc, boolean preview) {
-        var rows = lines(preview);
-        if (rows.isEmpty()) return 0;
-        var c = ToolkitConfig.get();
-        float scale = (float) c.treasureScale;
-        int maxBase = (int) Math.min(300, (mc.getWindow().getGuiScaledWidth() - 4) / scale);
-        int baseW = Math.min(maxBase, baseWidth(mc.font, rows, c.treasureHudStyle, c.treasureShowIcons));
-        return (int) Math.ceil(baseW * scale);
+        var rows = lines(preview); if (rows.isEmpty()) return 0;
+        var c = ToolkitConfig.get(); float s = (float) c.treasureScale;
+        return (int) Math.ceil(Math.min((int) Math.min(300, (mc.getWindow().getGuiScaledWidth() - 4) / s), baseWidth(mc.font, rows, c.treasureHudStyle, c.treasureShowIcons)) * s);
     }
-
     public static int height(boolean preview) {
-        var rows = lines(preview);
-        if (rows.isEmpty()) return 0;
+        var rows = lines(preview); if (rows.isEmpty()) return 0;
         var c = ToolkitConfig.get();
         return (int) Math.ceil(baseHeight(rows, c.treasureHudStyle) * c.treasureScale);
     }
-
     public static int x(Minecraft mc, boolean preview) {
-        var c = ToolkitConfig.get();
-        int w = width(mc, preview);
-        return Math.clamp(c.treasureHudX < 0 ? mc.getWindow().getGuiScaledWidth() - w - 12 : c.treasureHudX,
-                2, Math.max(2, mc.getWindow().getGuiScaledWidth() - w - 2));
+        var c = ToolkitConfig.get(); int w = width(mc, preview);
+        return Math.clamp(c.treasureHudX < 0 ? mc.getWindow().getGuiScaledWidth() - w - 12 : c.treasureHudX, 2, Math.max(2, mc.getWindow().getGuiScaledWidth() - w - 2));
     }
-
     public static int y(Minecraft mc, boolean preview) {
-        return Math.clamp(ToolkitConfig.get().treasureHudY, 2,
-                Math.max(2, mc.getWindow().getGuiScaledHeight() - height(preview) - 2));
+        return Math.clamp(ToolkitConfig.get().treasureHudY, 2, Math.max(2, mc.getWindow().getGuiScaledHeight() - height(preview) - 2));
     }
 
     public static void render(GuiGraphicsExtractor g, Minecraft mc, boolean preview) {
-        var rows = lines(preview);
-        if (rows.isEmpty()) return;
-        var c = ToolkitConfig.get();
-        int x = x(mc, preview);
-        int y = y(mc, preview);
-        float scale = (float) c.treasureScale;
-        int max = (int) Math.min(300, (mc.getWindow().getGuiScaledWidth() - 4) / scale);
-        int w = Math.min(max, baseWidth(mc.font, rows, c.treasureHudStyle, c.treasureShowIcons));
-        g.pose().pushMatrix();
-        g.pose().translate(x, y);
-        g.pose().scale(scale, scale);
+        var rows = lines(preview); if (rows.isEmpty()) return;
+        var c = ToolkitConfig.get(); float s = (float) c.treasureScale;
+        int w = Math.min((int) Math.min(300, (mc.getWindow().getGuiScaledWidth() - 4) / s), baseWidth(mc.font, rows, c.treasureHudStyle, c.treasureShowIcons));
+        g.pose().pushMatrix(); g.pose().translate(x(mc, preview), y(mc, preview)); g.pose().scale(s, s);
         renderStyled(g, mc.font, rows, w, c.treasureHudStyle, c.treasureShowIcons, c.treasureBackground);
         g.pose().popMatrix();
     }
 
-    /** Renders a live scaled preview of a Treasure HUD style inside a settings preview stage. */
-    public static void renderStylePreview(GuiGraphicsExtractor g, Minecraft mc, Style style,
-                                          int x, int y, int width, int height, boolean showIcons) {
-        var rows = previewCardLines();
-        int baseW = baseWidth(mc.font, rows, style, showIcons);
-        int baseH = baseHeight(rows, style);
-        float fit = Math.min((width - 8f) / Math.max(1, baseW), (height - 6f) / Math.max(1, baseH));
-        fit = Math.clamp(fit, 0.35f, 0.92f);
-        float drawX = x + (width - baseW * fit) / 2f;
-        float drawY = y + (height - baseH * fit) / 2f;
-        g.pose().pushMatrix();
-        g.pose().translate(drawX, drawY);
-        g.pose().scale(fit, fit);
-        renderStyled(g, mc.font, rows, baseW, style, showIcons, true);
-        g.pose().popMatrix();
+    public static void renderStylePreview(GuiGraphicsExtractor g, Minecraft mc, Style style, int x, int y, int w, int h, boolean icons) {
+        var rows = List.of("Treasure · 0:55:37", "Mythic · Realm · 0–1/2", "Rare · Tomb · 0/2", "203 shards · unassigned");
+        int bw = baseWidth(mc.font, rows, style, icons), bh = baseHeight(rows, style);
+        ToolkitTheme.previewStage(g, x, y, w, h, Math.max(1, bw), Math.max(1, bh), 0.35f, 0.92f, () -> renderStyled(g, mc.font, rows, bw, style, icons, true));
     }
 
-    private static int baseWidth(Font font, List<String> rows, Style style, boolean showIcons) {
+    private static int baseWidth(Font f, List<String> rows, Style style, boolean icons) {
         if (rows.isEmpty()) return 0;
-        if (style == Style.CLASSIC) {
-            return rows.stream().mapToInt(font::width).max().orElse(160);
+        if (style == Style.CLASSIC) return rows.stream().mapToInt(f::width).max().orElse(160);
+        int ip = icons ? 13 : 0, max = style == Style.CARD ? 96 : style == Style.COMPACT ? 92 : style == Style.MINIMAL ? 82 : 80;
+        for (int i = 0; i < rows.size(); i++) {
+            float sc = style == Style.MINIMAL ? (i == 0 ? 0.80f : 0.74f) : (i == 0 ? 0.88f : 0.80f);
+            int pad = switch (style) { case CARD -> (i == 0 ? 12 : 16) + ip; case CLEAN -> ip + 6; case COMPACT -> ip + 14; default -> (i == 0 && icons ? 12 : 0) + 12; };
+            max = Math.max(max, (int) Math.ceil(f.width(rows.get(i)) * sc) + pad);
         }
-        int iconPad = showIcons ? 13 : 0;
-        return switch (style) {
-            case CARD -> {
-                int max = 96;
-                for (int i = 0; i < rows.size(); i++) {
-                    float s = i == 0 ? HEADER_SCALE : ROW_SCALE;
-                    int extra = i == 0 ? (12 + iconPad) : (16 + iconPad);
-                    max = Math.max(max, (int) Math.ceil(font.width(rows.get(i)) * s) + extra);
-                }
-                yield max;
-            }
-            case CLEAN -> {
-                int max = 80;
-                for (int i = 0; i < rows.size(); i++) {
-                    float s = i == 0 ? HEADER_SCALE : ROW_SCALE;
-                    max = Math.max(max, (int) Math.ceil(font.width(rows.get(i)) * s) + iconPad + 6);
-                }
-                yield max;
-            }
-            case COMPACT -> {
-                int max = 92;
-                for (int i = 0; i < rows.size(); i++) {
-                    float s = i == 0 ? HEADER_SCALE : ROW_SCALE;
-                    max = Math.max(max, (int) Math.ceil(font.width(rows.get(i)) * s) + iconPad + 14);
-                }
-                yield max;
-            }
-            case MINIMAL -> {
-                int max = 82;
-                for (int i = 0; i < rows.size(); i++) {
-                    float s = i == 0 ? 0.80f : MINIMAL_SCALE;
-                    max = Math.max(max, (int) Math.ceil(font.width(rows.get(i)) * s) + (i == 0 && showIcons ? 12 : 0) + 12);
-                }
-                yield max;
-            }
-            case CLASSIC -> rows.stream().mapToInt(font::width).max().orElse(160);
-        };
+        return max;
     }
 
     private static int baseHeight(List<String> rows, Style style) {
-        int n = rows.size();
-        if (n == 0) return 0;
+        int n = rows.size(); if (n == 0) return 0;
         return switch (style) {
-            case CARD -> 8 + 13 + (n > 1 ? 4 + (n - 1) * 12 : 0);
-            case CLEAN -> n * 12;
-            case COMPACT -> n * 13 + (n - 1) * 2;
-            case MINIMAL -> 6 + 11 + (n > 1 ? (n - 1) * 10 : 0);
-            case CLASSIC -> n * 12;
+            case CARD -> 21 + (n > 1 ? 4 + (n - 1) * 12 : 0);
+            case COMPACT -> n * 15 - 2;
+            case MINIMAL -> 17 + (n > 1 ? (n - 1) * 10 : 0);
+            default -> n * 12;
         };
     }
 
-    private static void renderStyled(GuiGraphicsExtractor g, Font font, List<String> rows, int w,
-                                     Style style, boolean showIcons, boolean classicBg) {
-        switch (style) {
-            case CARD -> renderCard(g, font, rows, w, showIcons);
-            case CLEAN -> renderClean(g, font, rows, w, showIcons);
-            case COMPACT -> renderCompact(g, font, rows, w, showIcons);
-            case MINIMAL -> renderMinimal(g, font, rows, w, showIcons);
-            case CLASSIC -> renderClassic(g, font, rows, w, classicBg);
-        }
-    }
-
-    private static void renderCard(GuiGraphicsExtractor g, Font font, List<String> rows, int w, boolean showIcons) {
-        int h = baseHeight(rows, Style.CARD);
-        ToolkitTheme.fillRound(g, 0, 0, w, h, 4, BG_CARD);
-        ToolkitTheme.outlineRound(g, 0, 0, w, h, 4, BORDER_GLASS);
-        g.fill(4, 1, w - 4, 2, COLOR_GOLD);
-
-        int hx = 6;
-        if (showIcons) {
-            drawScaledItem(g, chestIcon(), hx, 4, ICON_SIZE);
-            hx += 13;
-        }
-        drawHeaderText(g, font, rows.getFirst(), hx, 5, w - hx - 6, HEADER_SCALE, false);
-        if (rows.size() == 1) return;
-
-        g.fill(6, 17, w - 6, 18, DIVIDER);
-        int curY = 21;
-        for (int i = 1; i < rows.size(); i++) {
-            String line = rows.get(i);
-            int accent = lineAccent(line);
-            g.fill(6, curY + 1, 8, curY + 10, accent);
-            int tx = 11;
-            if (showIcons) {
-                drawScaledItem(g, lineIcon(line), tx, curY, ICON_SIZE);
-                tx += 13;
-            }
-            drawClippedText(g, font, line, tx, curY + 1.5f, w - tx - 5, lineColor(line), ROW_SCALE, false);
-            curY += 12;
-        }
-    }
-
-    private static void renderClean(GuiGraphicsExtractor g, Font font, List<String> rows, int w, boolean showIcons) {
-        for (int i = 0; i < rows.size(); i++) {
-            String line = rows.get(i);
-            int y = i * 12;
-            int tx = 0;
-            if (showIcons) {
-                drawScaledItem(g, i == 0 ? chestIcon() : lineIcon(line), tx, y + 1, ICON_SIZE);
-                tx += 13;
-            }
-            if (i == 0) {
-                drawHeaderText(g, font, line, tx, y + 2, w - tx, HEADER_SCALE, true);
-            } else {
-                drawClippedText(g, font, line, tx, y + 2f, w - tx, lineAccent(line), ROW_SCALE, true);
-            }
-        }
-    }
-
-    private static void renderCompact(GuiGraphicsExtractor g, Font font, List<String> rows, int w, boolean showIcons) {
-        for (int i = 0; i < rows.size(); i++) {
-            String line = rows.get(i);
-            int top = i * 15;
-            int accent = i == 0 ? COLOR_GOLD : lineAccent(line);
-            ToolkitTheme.fillRound(g, 0, top, w, 13, 3, BG_STRIP);
-            g.fill(1, top + 2, 3, top + 11, accent);
-            int tx = 6;
-            if (showIcons) {
-                drawScaledItem(g, i == 0 ? chestIcon() : lineIcon(line), tx, top + 1, ICON_SIZE);
-                tx += 13;
-            }
-            if (i == 0) {
-                drawHeaderText(g, font, line, tx, top + 2.5f, w - tx - 5, HEADER_SCALE, false);
-            } else {
-                drawClippedText(g, font, line, tx, top + 3f, w - tx - 5, lineColor(line), ROW_SCALE, false);
-            }
-        }
-    }
-
-    private static void renderMinimal(GuiGraphicsExtractor g, Font font, List<String> rows, int w, boolean showIcons) {
-        int h = baseHeight(rows, Style.MINIMAL);
-        ToolkitTheme.fillRound(g, 0, 0, w, h, 3, 0xAC0C0F15);
-        g.fill(1, 3, 3, h - 3, COLOR_GOLD);
-        int hx = 6;
-        if (showIcons) {
-            drawScaledItem(g, chestIcon(), hx, 3, 9);
-            hx += 11;
-        }
-        drawHeaderText(g, font, rows.getFirst(), hx, 3.5f, w - hx - 4, 0.80f, false);
-        int curY = 14;
-        for (int i = 1; i < rows.size(); i++) {
-            String line = rows.get(i);
-            drawClippedText(g, font, line, 6, curY + 1f, w - 10, lineAccent(line), MINIMAL_SCALE, false);
-            curY += 10;
-        }
-    }
-
-    private static void renderClassic(GuiGraphicsExtractor g, Font font, List<String> rows, int w, boolean background) {
-        if (background) {
-            BoosterHudOverlay.drawGlassCard(g, -5, -4, w + 10, rows.size() * 12 + 5,
-                    BoosterHudOverlay.HUD_GLASS_BG, BoosterHudOverlay.HUD_GLASS_BORDER);
-        }
-        for (int i = 0; i < rows.size(); i++) {
-            g.text(font, font.plainSubstrByWidth(rows.get(i), w), 0, i * 12, i == 0 ? 0xFFF4F5F7 : 0xFFD0D5DD, true);
-        }
-    }
-
-    private static void drawHeaderText(GuiGraphicsExtractor g, Font font, String header, int x, float y,
-                                       int maxW, float scale, boolean shadow) {
-        int sep = header.indexOf(" · ");
-        if (sep > 0 && sep + 3 < header.length()) {
-            String title = header.substring(0, sep);
-            String timer = header.substring(sep + 3);
-            int timerW = (int) Math.ceil(font.width(timer) * scale);
-            int titleMax = Math.max(16, maxW - timerW - 6);
-            drawClippedText(g, font, title, x, y, titleMax, COLOR_GOLD, scale, shadow);
-            drawScaledText(g, font, timer, x + Math.max(titleMax + 4, maxW - timerW), y, COLOR_VALUE, scale, shadow);
+    private static void renderStyled(GuiGraphicsExtractor g, Font f, List<String> rows, int w, Style style, boolean icons, boolean classicBg) {
+        if (style == Style.CLASSIC) {
+            if (classicBg) BoosterHudOverlay.drawGlassCard(g, -5, -4, w + 10, rows.size() * 12 + 5, BoosterHudOverlay.HUD_GLASS_BG, BoosterHudOverlay.HUD_GLASS_BORDER);
+            for (int i = 0; i < rows.size(); i++) g.text(f, f.plainSubstrByWidth(rows.get(i), w), 0, i * 12, i == 0 ? 0xFFF4F5F7 : 0xFFD0D5DD, true);
             return;
         }
-        drawClippedText(g, font, header, x, y, maxW, COLOR_VALUE, scale, shadow);
+        if (style == Style.CARD) {
+            int h = baseHeight(rows, style);
+            ToolkitTheme.fillRound(g, 0, 0, w, h, 4, BG_CARD); ToolkitTheme.outlineRound(g, 0, 0, w, h, 4, BORDER_GLASS);
+            g.fill(4, 1, w - 4, 2, COLOR_GOLD);
+            int hx = 6; if (icons) { ToolkitTheme.drawItem(g, chestIcon(), hx, 4, 10); hx += 13; }
+            drawHeader(g, f, rows.getFirst(), hx, 5, w - hx - 6, 0.88f, false);
+            if (rows.size() == 1) return;
+            g.fill(6, 17, w - 6, 18, DIVIDER);
+            for (int i = 1; i < rows.size(); i++) {
+                String line = rows.get(i); int cy = 21 + (i - 1) * 12, tx = 11;
+                g.fill(6, cy + 1, 8, cy + 10, lineAccent(line));
+                if (icons) { ToolkitTheme.drawItem(g, lineIcon(line), tx, cy, 10); tx += 13; }
+                drawClip(g, f, line, tx, cy + 1.5f, w - tx - 5, line.toLowerCase(Locale.ROOT).startsWith("pool:") ? COLOR_MUTED : COLOR_VALUE, 0.80f, false);
+            }
+            return;
+        }
+        if (style == Style.MINIMAL) {
+            int h = baseHeight(rows, style);
+            ToolkitTheme.fillRound(g, 0, 0, w, h, 3, 0xAC0C0F15); g.fill(1, 3, 3, h - 3, COLOR_GOLD);
+            int hx = 6; if (icons) { ToolkitTheme.drawItem(g, chestIcon(), hx, 3, 9); hx += 11; }
+            drawHeader(g, f, rows.getFirst(), hx, 3.5f, w - hx - 4, 0.80f, false);
+            for (int i = 1; i < rows.size(); i++) drawClip(g, f, rows.get(i), 6, 15 + (i - 1) * 10, w - 10, lineAccent(rows.get(i)), 0.74f, false);
+            return;
+        }
+        boolean clean = style == Style.CLEAN;
+        for (int i = 0; i < rows.size(); i++) {
+            String line = rows.get(i); int top = i * (clean ? 12 : 15), tx = clean ? 0 : 6;
+            if (!clean) { ToolkitTheme.fillRound(g, 0, top, w, 13, 3, BG_STRIP); g.fill(1, top + 2, 3, top + 11, i == 0 ? COLOR_GOLD : lineAccent(line)); }
+            if (icons) { ToolkitTheme.drawItem(g, i == 0 ? chestIcon() : lineIcon(line), tx, top + 1, 10); tx += 13; }
+            int maxW = w - tx - (clean ? 0 : 5);
+            if (i == 0) drawHeader(g, f, line, tx, top + (clean ? 2f : 2.5f), maxW, 0.88f, clean);
+            else drawClip(g, f, line, tx, top + (clean ? 2f : 3f), maxW, clean ? lineAccent(line) : (line.toLowerCase(Locale.ROOT).startsWith("pool:") ? COLOR_MUTED : COLOR_VALUE), 0.80f, clean);
+        }
     }
 
-    private static int lineAccent(String line) {
-        String lower = line.toLowerCase(Locale.ROOT);
-        if (lower.startsWith("mythic")) return COLOR_MYTHIC;
-        if (lower.startsWith("legendary")) return COLOR_GOLD;
-        if (lower.startsWith("epic")) return COLOR_EPIC;
-        if (lower.startsWith("rare")) return COLOR_RARE;
-        if (lower.contains("shard")) return COLOR_GOLD;
-        if (lower.startsWith("pool:")) return COLOR_RARE;
+    private static void drawHeader(GuiGraphicsExtractor g, Font f, String h, int x, float y, int maxW, float s, boolean shadow) {
+        int sep = h.indexOf(" · ");
+        if (sep > 0 && sep + 3 < h.length()) {
+            String t = h.substring(0, sep), tm = h.substring(sep + 3);
+            int tw = (int) Math.ceil(f.width(tm) * s), tmax = Math.max(16, maxW - tw - 6);
+            drawClip(g, f, t, x, y, tmax, COLOR_GOLD, s, shadow);
+            ToolkitTheme.drawText(g, f, tm, x + Math.max(tmax + 4, maxW - tw), y, COLOR_VALUE, s, shadow);
+            return;
+        }
+        drawClip(g, f, h, x, y, maxW, COLOR_VALUE, s, shadow);
+    }
+
+    private static int lineAccent(String l) {
+        String s = l.toLowerCase(Locale.ROOT);
+        if (s.startsWith("mythic")) return COLOR_MYTHIC;
+        if (s.startsWith("legendary") || s.contains("shard")) return COLOR_GOLD;
+        if (s.startsWith("epic")) return COLOR_EPIC;
+        if (s.startsWith("rare") || s.startsWith("pool:")) return COLOR_RARE;
         return COLOR_COMMON;
     }
 
-    private static int lineColor(String line) {
-        String lower = line.toLowerCase(Locale.ROOT);
-        if (lower.startsWith("pool:")) return COLOR_MUTED;
-        return COLOR_VALUE;
-    }
-
-    private static ItemStack lineIcon(String line) {
-        String lower = line.toLowerCase(Locale.ROOT);
-        if (lower.contains("shard")) return shardIcon();
-        if (lower.startsWith("pool:")) return poolIcon();
-        if (lower.startsWith("mythic") || lower.startsWith("legendary") || lower.startsWith("epic")) return enderChestIcon();
+    private static ItemStack lineIcon(String l) {
+        String s = l.toLowerCase(Locale.ROOT);
+        if (s.contains("shard")) return shardIcon();
+        if (s.startsWith("pool:")) return poolIcon();
+        if (s.startsWith("mythic") || s.startsWith("legendary") || s.startsWith("epic")) return enderChestIcon();
         return chestIcon();
     }
 
-    private static void drawClippedText(GuiGraphicsExtractor g, Font font, String text, int x, float y,
-                                        int maxW, int color, float scale, boolean shadow) {
-        String clipped = font.plainSubstrByWidth(text, Math.max(8, (int) (maxW / scale)));
-        drawScaledText(g, font, clipped, x, y, color, scale, shadow);
-    }
-
-    private static void drawScaledText(GuiGraphicsExtractor g, Font font, String text, float x, float y,
-                                       int color, float scale, boolean shadow) {
-        g.pose().pushMatrix();
-        g.pose().translate(x, y);
-        g.pose().scale(scale, scale);
-        g.text(font, text, 0, 0, color, shadow);
-        g.pose().popMatrix();
-    }
-
-    private static void drawScaledItem(GuiGraphicsExtractor g, ItemStack stack, int x, int y, int targetSize) {
-        if (stack == null || stack.isEmpty()) return;
-        float factor = targetSize / 16f;
-        g.pose().pushMatrix();
-        g.pose().translate(x, y);
-        g.pose().scale(factor, factor);
-        g.item(stack, 0, 0);
-        g.pose().popMatrix();
+    private static void drawClip(GuiGraphicsExtractor g, Font f, String text, int x, float y, int maxW, int color, float s, boolean shadow) {
+        ToolkitTheme.drawText(g, f, f.plainSubstrByWidth(text, Math.max(8, (int) (maxW / s))), x, y, color, s, shadow);
     }
 }

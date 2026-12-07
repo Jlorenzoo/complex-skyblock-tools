@@ -1,41 +1,22 @@
 package com.moneybooster;
 
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
-import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.BossHealthOverlay;
-import net.minecraft.client.gui.navigation.ScreenRectangle;
-import net.minecraft.world.item.Items;
-import net.minecraft.network.chat.Component;
-import java.util.ArrayList;
-import com.skyblocktoolkit.CropHarvestTracker;
-import com.skyblocktoolkit.CompactMoney;
+import com.skyblocktoolkit.*;
 import com.skyblocktoolkit.PriceSettings.Item;
-import com.skyblocktoolkit.ToolkitMod;
-import com.skyblocktoolkit.ToolkitConfig;
-import com.skyblocktoolkit.ToolkitAppearance;
-import com.skyblocktoolkit.ToolkitTheme;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.resources.Identifier;
-
 import com.skyblocktoolkit.mixin.BossHealthOverlayAccessor;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
+import net.minecraft.client.*;
+import net.minecraft.client.gui.*;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.world.item.*;
+import java.util.ArrayList;
 
 public class BoosterHudOverlay implements HudElement {
-    private static final float RATE_TEST_TEXT_SCALE = 0.75f;
-    public static final int HUD_GLASS_BG = 0x980B0D12;
-    public static final int HUD_GLASS_CARD = 0xB80B0D12;
-    public static final int HUD_GLASS_BORDER = 0x26FFFFFF;
-    public static final int HUD_CARD_BORDER = 0x28FFFFFF;
-    public static final int HUD_CRIMSON = 0xFFE5254A;
+    public static final int HUD_GLASS_BG = 0x980B0D12, HUD_GLASS_CARD = 0xB80B0D12, HUD_GLASS_BORDER = 0x26FFFFFF, HUD_CARD_BORDER = 0x28FFFFFF, HUD_CRIMSON = 0xFFE5254A;
+    private record PendingDetails(BoosterStatsManager.CropIncome income, int x, int y, ScreenRectangle bounds) {}
+    private static PendingDetails pendingDetails;
 
-    /** Non-overlapping 1px-chamfered translucent glass pill so interior alpha never double-blends. */
     public static void drawGlassPill(GuiGraphicsExtractor g, int x, int y, int w, int h, int bg, int border) {
-        if (w < 3 || h < 3) {
-            if (w > 0 && h > 0) g.fill(x, y, x + w, y + h, bg);
-            return;
-        }
+        if (w < 3 || h < 3) { if (w > 0 && h > 0) g.fill(x, y, x + w, y + h, bg); return; }
         g.fill(x + 1, y, x + w - 1, y + 1, border);
         g.fill(x, y + 1, x + 1, y + h - 1, border);
         g.fill(x + 1, y + 1, x + w - 1, y + h - 1, bg);
@@ -43,512 +24,207 @@ public class BoosterHudOverlay implements HudElement {
         g.fill(x + 1, y + h - 1, x + w - 1, y + h, border);
     }
 
-    /** Non-overlapping 2px-rounded translucent glass card for multi-line HUD widgets and toasts. */
     public static void drawGlassCard(GuiGraphicsExtractor g, int x, int y, int w, int h, int bg, int border) {
-        if (w < 6 || h < 6) {
-            drawGlassPill(g, x, y, w, h, bg, border);
-            return;
-        }
+        if (w < 6 || h < 6) { drawGlassPill(g, x, y, w, h, bg, border); return; }
         g.fill(x + 2, y, x + w - 2, y + 1, border);
-        g.fill(x + 1, y + 1, x + 2, y + 2, border);
-        g.fill(x + 2, y + 1, x + w - 2, y + 2, bg);
-        g.fill(x + w - 2, y + 1, x + w - 1, y + 2, border);
-        g.fill(x, y + 2, x + 1, y + h - 2, border);
-        g.fill(x + 1, y + 2, x + w - 1, y + h - 2, bg);
-        g.fill(x + w - 1, y + 2, x + w, y + h - 2, border);
-        g.fill(x + 1, y + h - 2, x + 2, y + h - 1, border);
-        g.fill(x + 2, y + h - 2, x + w - 2, y + h - 1, bg);
-        g.fill(x + w - 2, y + h - 2, x + w - 1, y + h - 1, border);
+        g.fill(x + 1, y + 1, x + 2, y + 2, border); g.fill(x + 2, y + 1, x + w - 2, y + 2, bg); g.fill(x + w - 2, y + 1, x + w - 1, y + 2, border);
+        g.fill(x, y + 2, x + 1, y + h - 2, border); g.fill(x + 1, y + 2, x + w - 1, y + h - 2, bg); g.fill(x + w - 1, y + 2, x + w, y + h - 2, border);
+        g.fill(x + 1, y + h - 2, x + 2, y + h - 1, border); g.fill(x + 2, y + h - 2, x + w - 2, y + h - 1, bg); g.fill(x + w - 2, y + h - 2, x + w - 1, y + h - 1, border);
         g.fill(x + 2, y + h - 1, x + w - 2, y + h, border);
     }
 
-    /** Renders a compact HUD text readout inside a consistent obsidian glass pill. */
     public static void renderReadout(GuiGraphicsExtractor g, Font font, String text, int x, int y, int color) {
         drawGlassPill(g, x - 3, y - 2, font.width(text) + 6, 13, HUD_GLASS_BG, HUD_GLASS_BORDER);
         g.text(font, text, x, y, color, true);
     }
 
-    /** Sleek obsidian/crimson edit frame for HUD layout positioning, with optional hover/drag label badge. */
-    public static void renderEditFrame(GuiGraphicsExtractor g, Font font, int x, int y, int w, int h,
-                                       boolean visible, boolean active, String label) {
-        int outline = active ? HUD_CRIMSON : visible ? 0x42FFFFFF : 0x308A93A2;
-        if (active && w > 2 && h > 2) {
-            g.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0x18E5254A);
-        }
-        g.outline(x, y, w, h, outline);
+    public static void renderEditFrame(GuiGraphicsExtractor g, Font font, int x, int y, int w, int h, boolean visible, boolean active, String label) {
+        if (active && w > 2 && h > 2) g.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0x18E5254A);
+        g.outline(x, y, w, h, active ? HUD_CRIMSON : visible ? 0x42FFFFFF : 0x308A93A2);
         if (active && label != null && !label.isEmpty() && font != null) {
-            float scale = 0.75f;
-            int badgeW = (int) Math.ceil(font.width(label) * scale) + 8;
-            int badgeH = 10;
-            int bx = Math.clamp(x, 2, Math.max(2, g.guiWidth() - badgeW - 2));
-            int by = y >= 13 ? y - 12 : Math.min(g.guiHeight() - badgeH - 2, y + h + 2);
-            drawGlassPill(g, bx, by, badgeW, badgeH, 0xE60B0D12, HUD_CRIMSON);
-            g.pose().pushMatrix();
-            g.pose().translate(bx + 4, by + 2);
-            g.pose().scale(scale, scale);
-            g.text(font, label, 0, 0, 0xFFF4F5F7, false);
-            g.pose().popMatrix();
+            int bw = (int) Math.ceil(font.width(label) * 0.75f) + 8;
+            int bx = Math.clamp(x, 2, Math.max(2, g.guiWidth() - bw - 2));
+            int by = y >= 13 ? y - 12 : Math.min(g.guiHeight() - 12, y + h + 2);
+            drawGlassPill(g, bx, by, bw, 10, 0xE60B0D12, HUD_CRIMSON);
+            ToolkitTheme.drawText(g, font, label, bx + 4, by + 2, 0xFFF4F5F7, 0.75f, false);
         }
     }
 
-    /** Single-eye show/hide pill matching the 10x10 HUD editor hit box. */
     public static void renderEyePill(GuiGraphicsExtractor g, int x, int y, boolean visible, boolean hovered) {
-        int border = hovered ? HUD_CRIMSON : visible ? 0x45FFFFFF : 0x26FFFFFF;
-        drawGlassPill(g, x, y, 10, 10, 0xCC0B0D12, border);
+        drawGlassPill(g, x, y, 10, 10, 0xCC0B0D12, hovered ? HUD_CRIMSON : visible ? 0x45FFFFFF : 0x26FFFFFF);
         int icon = visible ? (hovered ? 0xFFFF7089 : 0xFFF4F5F7) : 0xFF7B8391;
-        g.fill(x + 3, y + 3, x + 7, y + 4, icon);
-        g.fill(x + 2, y + 4, x + 3, y + 6, icon);
-        g.fill(x + 7, y + 4, x + 8, y + 6, icon);
-        g.fill(x + 3, y + 6, x + 7, y + 7, icon);
-        if (visible) {
-            g.fill(x + 4, y + 4, x + 6, y + 6, HUD_CRIMSON);
-        } else {
-            for (int i = 0; i < 6; i++) {
-                g.fill(x + 2 + i, y + 7 - i, x + 3 + i, y + 8 - i, icon);
-            }
-        }
+        g.fill(x + 3, y + 3, x + 7, y + 4, icon); g.fill(x + 2, y + 4, x + 3, y + 6, icon);
+        g.fill(x + 7, y + 4, x + 8, y + 6, icon); g.fill(x + 3, y + 6, x + 7, y + 7, icon);
+        if (visible) g.fill(x + 4, y + 4, x + 6, y + 6, HUD_CRIMSON);
+        else for (int i = 0; i < 6; i++) g.fill(x + 2 + i, y + 7 - i, x + 3 + i, y + 8 - i, icon);
     }
 
-    /** 10x10 obsidian glass pill with crisp up/down chevron for reordering stacked HUD rows. */
     public static void renderArrowPill(GuiGraphicsExtractor g, int x, int y, boolean up, boolean enabled, boolean hovered) {
-        int border = enabled && hovered ? HUD_CRIMSON : enabled ? 0x45FFFFFF : 0x1EFFFFFF;
-        drawGlassPill(g, x, y, 10, 10, enabled ? 0xCC0B0D12 : 0x800B0D12, border);
+        drawGlassPill(g, x, y, 10, 10, enabled ? 0xCC0B0D12 : 0x800B0D12, enabled && hovered ? HUD_CRIMSON : enabled ? 0x45FFFFFF : 0x1EFFFFFF);
         int icon = !enabled ? 0x607B8391 : hovered ? 0xFFFF7089 : 0xFFF4F5F7;
-        if (up) {
-            g.fill(x + 4, y + 3, x + 6, y + 4, icon);
-            g.fill(x + 3, y + 4, x + 4, y + 5, icon);
-            g.fill(x + 6, y + 4, x + 7, y + 5, icon);
-            g.fill(x + 2, y + 5, x + 3, y + 6, icon);
-            g.fill(x + 7, y + 5, x + 8, y + 6, icon);
-        } else {
-            g.fill(x + 2, y + 4, x + 3, y + 5, icon);
-            g.fill(x + 7, y + 4, x + 8, y + 5, icon);
-            g.fill(x + 3, y + 5, x + 4, y + 6, icon);
-            g.fill(x + 6, y + 5, x + 7, y + 6, icon);
-            g.fill(x + 4, y + 6, x + 6, y + 7, icon);
-        }
+        int top = up ? 3 : 6, mid = up ? 4 : 5, bot = up ? 5 : 4;
+        g.fill(x + 4, y + top, x + 6, y + top + 1, icon);
+        g.fill(x + 3, y + mid, x + 4, y + mid + 1, icon); g.fill(x + 6, y + mid, x + 7, y + mid + 1, icon);
+        g.fill(x + 2, y + bot, x + 3, y + bot + 1, icon); g.fill(x + 7, y + bot, x + 8, y + bot + 1, icon);
     }
 
     public static int getBossBarCount(Minecraft mc) {
-        if (mc.gui != null && mc.gui.hud != null) {
-            BossHealthOverlay overlay = mc.gui.hud.getBossOverlay();
-            if (overlay != null) return ((BossHealthOverlayAccessor) overlay).toolkit$getEvents().size();
-        }
+        if (mc.gui != null && mc.gui.hud != null && mc.gui.hud.getBossOverlay() != null)
+            return ((BossHealthOverlayAccessor) mc.gui.hud.getBossOverlay()).toolkit$getEvents().size();
         return 0;
     }
 
     public static int getBarX(int screenWidth) {
-        ModConfig config = ModConfig.getInstance();
-        int width = ToolkitAppearance.hud().timerWidth();
-        if (config.getPosition() == ModConfig.Position.TOP_LEFT) {
-            return Math.max(2, Math.min(screenWidth - width - 2, 10 + config.getOffsetX()));
-        } else {
-            return Math.max(2, Math.min(screenWidth - width - 2, (screenWidth - width) / 2 + config.getOffsetX()));
-        }
+        var c = ModConfig.getInstance(); int w = ToolkitAppearance.hud().timerWidth();
+        return Math.clamp((c.getPosition() == ModConfig.Position.TOP_LEFT ? 10 : (screenWidth - w) / 2) + c.getOffsetX(), 2, Math.max(2, screenWidth - w - 2));
     }
 
-    public static int getBarY(Minecraft mc) {
-        return getBarY(mc, 2);
-    }
+    public static int getBarY(Minecraft mc) { return getBarY(mc, 2); }
     public static int getBarY(Minecraft mc, int rows) {
-        ModConfig config = ModConfig.getInstance();
-        if (config.getPosition() == ModConfig.Position.TOP_LEFT) {
-            return clampY(mc, 16 + config.getOffsetY(), rows);
-        } else {
-            int bossCount = getBossBarCount(mc);
-            if (bossCount == 0) {
-                return clampY(mc, 20 + config.getOffsetY(), rows);
-            } else {
-                int baseTextY = 12 + (bossCount - 1) * 19 + 15;
-                return clampY(mc, baseTextY + 7 + config.getOffsetY(), rows);
-            }
+        var c = ModConfig.getInstance();
+        int raw = c.getPosition() == ModConfig.Position.TOP_LEFT ? 16 + c.getOffsetY()
+            : (getBossBarCount(mc) == 0 ? 20 : 12 + (getBossBarCount(mc) - 1) * 19 + 22) + c.getOffsetY();
+        var a = ToolkitAppearance.hud();
+        return Math.max(14, Math.min(mc.getWindow().getGuiScaledHeight() - 19 - a.timerHeight() - Math.max(0, rows - 1) * a.timerSpacing(), raw));
+    }
+
+    public static void renderTimerBar(GuiGraphicsExtractor g, Minecraft mc, int barX, int barY, String label, float progress, BoosterTimers.Type type, boolean reminder) {
+        BoosterTimerHud.render(g, mc, barX, barY, label, progress, type, reminder);
+    }
+
+    public static void renderClassicTimerBar(GuiGraphicsExtractor g, Minecraft mc, int barX, int barY, String label, float progress, BoosterTimers.Type type, boolean reminder) {
+        var a = ToolkitAppearance.hud(); int w = a.timerWidth(), h = a.timerHeight(); float s = a.timerTextScale();
+        boolean m = type == BoosterTimers.Type.MONEY; int col = m ? ToolkitTheme.MONEY_TIMER : ToolkitTheme.XP_TIMER;
+        float tw = mc.font.width(label) * s;
+        ToolkitTheme.drawText(g, mc.font, label, Math.max(0, Math.min(g.guiWidth() - tw, barX + (w - tw) / 2f)), barY - Math.max(8, (int) Math.ceil(9 * s)), col, s, true);
+        g.fill(barX - 1, barY - 1, barX + w + 1, barY + h + 1, 0xFF000000);
+        g.fill(barX, barY, barX + w, barY + h, m ? ToolkitTheme.MONEY_TRACK : ToolkitTheme.XP_TRACK);
+        int fw = Math.clamp((int) (w * progress), 0, w);
+        if (fw > 0) {
+            g.fill(barX, barY, barX + fw, barY + h, col);
+            g.fill(barX, barY, barX + fw, barY + 1, m ? ToolkitTheme.MONEY_HIGHLIGHT : ToolkitTheme.XP_HIGHLIGHT);
+            g.fill(barX, barY + h - 1, barX + fw, barY + h, m ? ToolkitTheme.MONEY_SHADOW : ToolkitTheme.XP_SHADOW);
         }
+        for (int i = 1; i <= 3; i++) g.fill(barX + w * i / 4, barY, barX + w * i / 4 + 1, barY + h, 0x80000000);
+        if (reminder) { int alpha = 28 + (int) (16 * (1 + Math.sin(System.currentTimeMillis() / 500.0))); g.outline(barX - 2, barY - 2, w + 4, h + 4, (alpha << 24) | (col & 0xFFFFFF)); }
     }
 
-    private static int clampY(Minecraft mc, int y, int rows) {
-        var appearance = ToolkitAppearance.hud();
-        int bottom = mc.getWindow().getGuiScaledHeight() - 19 - appearance.timerHeight()
-                - Math.max(0, rows - 1) * appearance.timerSpacing();
-        return Math.max(14, Math.min(bottom, y));
-    }
-
-    public static void renderBar(GuiGraphicsExtractor extractor, Minecraft mc, int barX, int barY, String label, float progress, boolean isLowTime, boolean flash) {
-        renderTimerBar(extractor, mc, barX, barY, label, progress, BoosterTimers.Type.MONEY, isLowTime);
-    }
-    public static void renderTimerBar(GuiGraphicsExtractor extractor, Minecraft mc, int barX, int barY, String label, float progress, BoosterTimers.Type type, boolean reminder) {
-        com.skyblocktoolkit.BoosterTimerHud.render(extractor, mc, barX, barY, label, progress, type, reminder);
-    }
-
-    public static void renderClassicTimerBar(GuiGraphicsExtractor extractor, Minecraft mc, int barX, int barY, String label, float progress, BoosterTimers.Type type, boolean reminder) {
-        Font font = mc.font;
-        var appearance = ToolkitAppearance.hud();
-        int width = appearance.timerWidth(), height = appearance.timerHeight();
-        float scale = appearance.timerTextScale();
-        boolean money = type == BoosterTimers.Type.MONEY;
-        int color = money ? ToolkitTheme.MONEY_TIMER : ToolkitTheme.XP_TIMER;
-        float scaledTextWidth = font.width(label) * scale;
-        float textX = Math.max(0, Math.min(extractor.guiWidth() - scaledTextWidth,
-                barX + (width - scaledTextWidth) / 2.0f));
-        float textY = barY - Math.max(8, (int)Math.ceil(9 * scale));
-
-        // 1. Text with MC font
-        extractor.pose().pushMatrix();
-        extractor.pose().translate(textX, textY);
-        extractor.pose().scale(scale, scale);
-        extractor.text(font, label, 0, 0, color, true);
-        extractor.pose().popMatrix();
-
-        // 2. Boss-bar styled progress bar
-        // Outer dark border (1px black outline)
-        extractor.fill(barX - 1, barY - 1, barX + width + 1, barY + height + 1, 0xFF000000);
-
-        // Empty track (deep dark green background)
-        int emptyTrackColor = money ? ToolkitTheme.MONEY_TRACK : ToolkitTheme.XP_TRACK;
-        extractor.fill(barX, barY, barX + width, barY + height, emptyTrackColor);
-
-        // Filled portion
-        int fillWidth = Math.clamp((int)(width * progress), 0, width);
-        if (fillWidth > 0) {
-            int mainColor = color;
-            int highlightColor = money ? ToolkitTheme.MONEY_HIGHLIGHT : ToolkitTheme.XP_HIGHLIGHT;
-            int shadowColor = money ? ToolkitTheme.MONEY_SHADOW : ToolkitTheme.XP_SHADOW;
-
-            // Core fill
-            extractor.fill(barX, barY, barX + fillWidth, barY + height, mainColor);
-            // Top highlight line
-            extractor.fill(barX, barY, barX + fillWidth, barY + 1, highlightColor);
-            // Bottom shadow line
-            extractor.fill(barX, barY + height - 1, barX + fillWidth, barY + height, shadowColor);
-        }
-
-        // Segment notches (dividers at 1/4, 2/4, 3/4)
-        for (int i = 1; i <= 3; i++) {
-            int notchX = barX + (width * i) / 4;
-            extractor.fill(notchX, barY, notchX + 1, barY + height, 0x80000000);
-        }
-        if (reminder) {
-            // A slow, low-opacity outline; no sound, full-screen flash or chat spam.
-            int alpha = 28 + (int)(16 * (1 + Math.sin(System.currentTimeMillis() / 500.0)));
-            extractor.outline(barX - 2, barY - 2, width + 4, height + 4, (alpha << 24) | (color & 0xFFFFFF));
-        }
-    }
-
-    public static void renderRateTestHud(GuiGraphicsExtractor extractor, Minecraft mc, int anchorX, int y) {
+    public static void renderRateTestHud(GuiGraphicsExtractor g, Minecraft mc, int anchorX, int y) {
         String label;
-        if (RateTracker.isPreparing()) {
-            int count = RateTracker.getPrepCountdownSeconds();
-            label = "§eStarting in §c§l" + count + "s...";
-        } else if (RateTracker.isRunning()) {
-            String rateStr = " §7(" + RateTracker.formatDisplayedRate() + "/h)";
-
-            if (RateTracker.getSelectedDuration().seconds > 0) {
-                long rem = RateTracker.getRemainingSeconds();
-                String timeStr = rem >= 60 ? String.format("%02d:%02d", rem / 60, rem % 60) : (rem + "s");
-                label = (RateTracker.isXpSelected() ? "§eXP Test: §f" : "§eRate Test: §f") + timeStr + rateStr;
-            } else {
-                long el = RateTracker.getElapsedSeconds();
-                String timeStr = String.format("%02d:%02d", el / 60, el % 60);
-                label = (RateTracker.isXpSelected() ? "§eXP Test: §f" : "§eRate Test: §f") + timeStr + rateStr;
-            }
-        } else if (RateTracker.isCompleted()) {
-            label = (RateTracker.isSettling() && !RateTracker.isXpSelected() ? "§eSettling: " : "§aTest Done: §a§l") + RateTracker.formatDisplayedRate() + "/h";
-        } else {
-            return;
-        }
-
-        Font font = mc.font;
-        float scaledTextW = font.width(label) * RATE_TEST_TEXT_SCALE;
-        int pillW = (int) scaledTextW + 8;
-        int pillH = 10;
-        int pillX = anchorX + (ToolkitAppearance.hud().timerWidth() - pillW) / 2;
-
-        // Subtle obsidian glass pill background
-        drawGlassPill(extractor, pillX, y, pillW, pillH, 0xB00B0D12, HUD_GLASS_BORDER);
-
-        // Scaled text inside pill
-        extractor.pose().pushMatrix();
-        extractor.pose().translate(pillX + 4, y + 1.5f);
-        extractor.pose().scale(RATE_TEST_TEXT_SCALE, RATE_TEST_TEXT_SCALE);
-        extractor.text(font, label, 0, 0, 0xFFFFFFFF, true);
-        extractor.pose().popMatrix();
+        if (RateTracker.isPreparing()) label = "§eStarting in §c§l" + RateTracker.getPrepCountdownSeconds() + "s...";
+        else if (RateTracker.isRunning()) {
+            String rate = " §7(" + RateTracker.formatDisplayedRate() + "/h)";
+            long sec = RateTracker.getSelectedDuration().seconds > 0 ? RateTracker.getRemainingSeconds() : RateTracker.getElapsedSeconds();
+            String ts = RateTracker.getSelectedDuration().seconds > 0 && sec < 60 ? sec + "s" : String.format("%02d:%02d", sec / 60, sec % 60);
+            label = (RateTracker.isXpSelected() ? "§eXP Test: §f" : "§eRate Test: §f") + ts + rate;
+        } else if (RateTracker.isCompleted()) label = (RateTracker.isSettling() && !RateTracker.isXpSelected() ? "§eSettling: " : "§aTest Done: §a§l") + RateTracker.formatDisplayedRate() + "/h";
+        else return;
+        int pw = (int) (mc.font.width(label) * 0.75f) + 8, px = anchorX + (ToolkitAppearance.hud().timerWidth() - pw) / 2;
+        drawGlassPill(g, px, y, pw, 10, 0xB00B0D12, HUD_GLASS_BORDER);
+        ToolkitTheme.drawText(g, mc.font, label, px + 4, y + 1.5f, 0xFFFFFFFF, 0.75f, true);
     }
-
-    private static final Identifier SHARD_ICON = Identifier.withDefaultNamespace("textures/item/gold_nugget.png");
-    private static final Identifier KEY_ICON = Identifier.withDefaultNamespace("textures/block/tripwire_hook.png");
-    private static final Identifier HOE_ICON = Identifier.withDefaultNamespace("textures/item/golden_hoe.png");
-    private static final Identifier CASH_ICON = Identifier.withDefaultNamespace("textures/item/emerald.png");
-    private static final Identifier BOOSTER_ICON = Identifier.withDefaultNamespace("textures/item/blaze_powder.png");
-    private static final Identifier WHEAT_ICON = Identifier.withDefaultNamespace("textures/item/wheat.png");
-    private static final int EARNINGS_ICON_STEP = 10;
 
     public static boolean isCropMoneyRegistered() {
-        return BoosterStatsManager.isCashReady()
-                || (ToolkitConfig.get().realmCropIncome && com.skyblocktoolkit.CropHarvestTracker.realmCropHourlyValue() > 0);
-    }
-
-    private static boolean showVoteKeyIcon() {
-        return BoosterStatsManager.voteKeyHourlyValue(System.currentTimeMillis()) > 0;
+        return BoosterStatsManager.isCashReady() || (ToolkitConfig.get().realmCropIncome && CropHarvestTracker.realmCropHourlyValue() > 0);
     }
 
     public static int averageWidth(Minecraft mc, String label) {
-        return averageWidth(mc, label, isCropMoneyRegistered(), showVoteKeyIcon());
+        var c = ToolkitConfig.get();
+        return mc.font.width(label) + (!isCropMoneyRegistered() ? 10 : 0) + (c.includeGoldShards ? 10 : 0)
+            + (BoosterStatsManager.voteKeyHourlyValue(System.currentTimeMillis()) > 0 ? 10 : 0) + (c.realmCropIncome ? 10 : 0);
     }
 
-    private static int averageWidth(Minecraft mc, String label, boolean cropRegistered, boolean keyVisible) {
-        var config = ToolkitConfig.get();
-        return mc.font.width(label)
-                + (!cropRegistered ? EARNINGS_ICON_STEP : 0)
-                + (config.includeGoldShards ? EARNINGS_ICON_STEP : 0)
-                + (keyVisible ? EARNINGS_ICON_STEP : 0)
-                + (config.realmCropIncome ? EARNINGS_ICON_STEP : 0);
+    public static int boneLeggingsX(Minecraft mc, String label) {
+        int w = mc.getWindow().getGuiScaledWidth(), cfg = ToolkitConfig.get().boneLeggingsHudX, pw = BoneLeggingsTracker.getWidth(mc);
+        return cfg < 0 ? Math.max(2, w - pw - 8) : Math.clamp(cfg, 2, Math.max(2, w - pw - 2));
     }
-
-    public static int averageX(Minecraft mc,String label) { return Math.max(2,Math.min(mc.getWindow().getGuiScaledWidth()-averageWidth(mc,label)-2,ModConfig.getInstance().averageX())); }
-    public static int averageY(Minecraft mc) { return Math.max(2,Math.min(mc.getWindow().getGuiScaledHeight()-11,ModConfig.getInstance().averageY())); }
-    public static int fishX(Minecraft mc,String label){return Math.max(2,Math.min(mc.getWindow().getGuiScaledWidth()-mc.font.width(label)-2,com.skyblocktoolkit.ToolkitConfig.get().fishHudX));}
-    public static int fishY(Minecraft mc){return Math.max(2,Math.min(mc.getWindow().getGuiScaledHeight()-11,com.skyblocktoolkit.ToolkitConfig.get().fishHudY));}
-    public static int xpX(Minecraft mc,String label){return Math.max(2,Math.min(mc.getWindow().getGuiScaledWidth()-mc.font.width(label)-2,com.skyblocktoolkit.ToolkitConfig.get().xpHudX));}
-    public static int xpY(Minecraft mc){return Math.max(2,Math.min(mc.getWindow().getGuiScaledHeight()-11,com.skyblocktoolkit.ToolkitConfig.get().xpHudY));}
-    public static int cropHarvestX(Minecraft mc,String label){return Math.max(2,Math.min(mc.getWindow().getGuiScaledWidth()-mc.font.width(label)-2,com.skyblocktoolkit.ToolkitConfig.get().cropHarvestHudX));}
-    public static int cropHarvestY(Minecraft mc){return Math.max(2,Math.min(mc.getWindow().getGuiScaledHeight()-11,com.skyblocktoolkit.ToolkitConfig.get().cropHarvestHudY));}
-    public static int boneLeggingsX(Minecraft mc,String label){
-        int w=mc.getWindow().getGuiScaledWidth();int configured=com.skyblocktoolkit.ToolkitConfig.get().boneLeggingsHudX;
-        int pillW=com.skyblocktoolkit.BoneLeggingsTracker.getWidth(mc);
-        if(configured<0)return Math.max(2,w-pillW-8);
-        return Math.max(2,Math.min(w-pillW-2,configured));
-    }
-    public static int boneLeggingsY(Minecraft mc){return Math.max(2,Math.min(mc.getWindow().getGuiScaledHeight()-com.skyblocktoolkit.BoneLeggingsTracker.getHeight()-2,com.skyblocktoolkit.ToolkitConfig.get().boneLeggingsHudY));}
-    public static void renderAverage(GuiGraphicsExtractor g, Minecraft mc) {
-        renderAverage(g, mc, false, null);
-    }
-
-    private record PendingDetails(BoosterStatsManager.CropIncome income, int x, int y, ScreenRectangle bounds) {}
-    private static PendingDetails pendingDetails;
+    public static int boneLeggingsY(Minecraft mc) { return Math.clamp(ToolkitConfig.get().boneLeggingsHudY, 2, Math.max(2, mc.getWindow().getGuiScaledHeight() - BoneLeggingsTracker.getHeight() - 2)); }
 
     public static void renderPendingDetails(GuiGraphicsExtractor g, Minecraft mc) {
-        PendingDetails pending = pendingDetails;
-        pendingDetails = null;
-        if (pending == null || mc.player == null || mc.level == null) return;
-        if (mc.gui != null && mc.gui.hud != null && mc.gui.hud.isHidden()) return;
-        renderIncomeDetails(g, mc.font, pending.income(), pending.x(), pending.y(), pending.bounds());
+        PendingDetails p = pendingDetails; pendingDetails = null;
+        if (p == null || mc.player == null || mc.level == null || (mc.gui != null && mc.gui.hud != null && mc.gui.hud.isHidden())) return;
+        renderIncomeDetails(g, mc.font, p.income(), p.x(), p.y(), p.bounds());
     }
 
     public static void renderCropHud(GuiGraphicsExtractor g, Minecraft mc, boolean showEarnings, boolean expanded) {
         renderEarningsStack(g, mc, System.currentTimeMillis(), showEarnings, "", false, CropHarvestTracker.shouldShowHud(), expanded, false);
     }
-
-    public static void renderEarningsStack(GuiGraphicsExtractor g, Minecraft mc, long now,
-                                           boolean showCropMoney, String fishLabel,
-                                           boolean showXp, boolean showHarvest, boolean expanded) {
+    public static void renderEarningsStack(GuiGraphicsExtractor g, Minecraft mc, long now, boolean showCropMoney, String fishLabel, boolean showXp, boolean showHarvest, boolean expanded) {
         renderEarningsStack(g, mc, now, showCropMoney, fishLabel, showXp, showHarvest, expanded, false);
     }
 
-    private static void renderEarningsStack(GuiGraphicsExtractor g, Minecraft mc, long now,
-                                            boolean showCropMoney, String fishLabel,
-                                            boolean showXp, boolean showHarvest, boolean expanded, boolean deferDetails) {
-        boolean showFishMoney = fishLabel != null && !fishLabel.isEmpty();
-        boolean showMoney = showCropMoney || showFishMoney;
-        var toolkit = ToolkitConfig.get();
-        var active = EarningsHudStack.activeRows(toolkit.earningsHudOrder(), showMoney, showXp, showHarvest);
+    private static void renderEarningsStack(GuiGraphicsExtractor g, Minecraft mc, long now, boolean showCropMoney, String fishLabel, boolean showXp, boolean showHarvest, boolean expanded, boolean defer) {
+        boolean showMoney = showCropMoney || (fishLabel != null && !fishLabel.isEmpty());
+        var active = EarningsHudStack.activeRows(ToolkitConfig.get().earningsHudOrder(), showMoney, showXp, showHarvest);
         if (active.isEmpty()) return;
-
         BoosterStatsManager.CropIncome cropIncome = null;
-        var rows = new ArrayList<com.skyblocktoolkit.EarningsHud.StatRow>(active.size());
+        var rows = new ArrayList<EarningsHud.StatRow>(active.size());
         for (var row : active) {
             switch (row) {
                 case MONEY -> {
-                    if (showCropMoney) {
-                        var income = BoosterStatsManager.cropIncome(now);
-                        boolean cropRegistered = income.cashReady() || income.realmCrops() > 0;
-                        boolean keyVisible = income.keys() > 0;
-                        rows.add(com.skyblocktoolkit.EarningsHud.cropMoneyRow(income.label(), cropRegistered, keyVisible));
-                        cropIncome = income;
-                    } else {
-                        rows.add(com.skyblocktoolkit.EarningsHud.fishMoneyRow(fishLabel));
-                    }
+                    if (showCropMoney) { cropIncome = BoosterStatsManager.cropIncome(now); rows.add(EarningsHud.cropMoneyRow(cropIncome.label(), cropIncome.cashReady() || cropIncome.realmCrops() > 0, cropIncome.keys() > 0)); }
+                    else rows.add(EarningsHud.fishMoneyRow(fishLabel));
                 }
-                case XP -> rows.add(com.skyblocktoolkit.EarningsHud.xpRow(XpTracker.averageLabel()));
-                case HARVEST -> rows.add(com.skyblocktoolkit.EarningsHud.harvestRow(CropHarvestTracker.averageLabel()));
+                case XP -> rows.add(EarningsHud.xpRow(XpTracker.averageLabel()));
+                case HARVEST -> rows.add(EarningsHud.harvestRow(CropHarvestTracker.averageLabel()));
             }
         }
-        ScreenRectangle stackBounds = com.skyblocktoolkit.EarningsHud.renderStack(g, mc, rows);
-        if (expanded && cropIncome != null && stackBounds != null) {
-            if (deferDetails) {
-                pendingDetails = new PendingDetails(cropIncome, stackBounds.left(), stackBounds.top(), stackBounds);
-            } else {
-                renderIncomeDetails(g, mc.font, cropIncome, stackBounds.left(), stackBounds.top(), stackBounds);
-            }
+        ScreenRectangle bounds = EarningsHud.renderStack(g, mc, rows);
+        if (expanded && cropIncome != null && bounds != null) {
+            if (defer) pendingDetails = new PendingDetails(cropIncome, bounds.left(), bounds.top(), bounds);
+            else renderIncomeDetails(g, mc.font, cropIncome, bounds.left(), bounds.top(), bounds);
         }
     }
 
-    private static void renderAverage(GuiGraphicsExtractor g, Minecraft mc, boolean expanded, ScreenRectangle harvestBounds) {
-        var income = BoosterStatsManager.cropIncome(System.currentTimeMillis());
-        String label = income.label();
-        boolean cropRegistered = income.cashReady() || income.realmCrops() > 0;
-        boolean keyVisible = income.keys() > 0;
-        int width = averageWidth(mc, label, cropRegistered, keyVisible);
-        int x = Math.clamp(ModConfig.getInstance().averageX(), 2, Math.max(2, g.guiWidth() - width - 2));
-        int y = averageY(mc);
-        renderAverage(g, mc, label, x, y, cropRegistered, keyVisible);
-        if (expanded) renderIncomeDetails(g, mc.font, income, x, y, harvestBounds);
+    private static void renderIncomeDetails(GuiGraphicsExtractor g, Font font, BoosterStatsManager.CropIncome in, int x, int y, ScreenRectangle bounds) {
+        var c = ToolkitConfig.get(); var lines = new ArrayList<EarningsHud.IncomeDetail>(5);
+        if (in.cashReady()) {
+            lines.add(new EarningsHud.IncomeDetail(EarningsHud.emerald(), EarningsHud.moneyAccent(), "Base cash", BoosterStatsManager.formatMoney(in.baseCash()) + "/h", "", in.baseCash()));
+            double bonus = in.cash() - in.baseCash();
+            if (bonus > 0) lines.add(new EarningsHud.IncomeDetail(EarningsHud.blaze(), EarningsHud.boosterAccent(), "Booster estimate", BoosterStatsManager.formatMoney(bonus) + "/h", "", bonus));
+        }
+        if (in.shards() > 0 && c.goldShardIgm() > 0) lines.add(detail(EarningsHud.shard(), EarningsHud.shardAccent(), "Gold shards", in.shards(), c.goldShardIgm(), c.prices.batchSize(Item.GOLD_SHARD)));
+        if (in.keys() > 0) lines.add(detail(EarningsHud.key(), EarningsHud.keyAccent(), "Vote Keys", in.keys(), c.voteKeyIgm(), c.prices.batchSize(Item.VOTE_KEY)));
+        if (in.realmCrops() > 0) lines.add(detail(EarningsHud.hoe(), EarningsHud.realmAccent(), "Realm payment", in.realmCrops(), c.realmIgmPerMillion() / 1_000_000, c.prices.realmBatch()));
+        EarningsHud.renderDetails(g, font, lines, x, y, bounds);
     }
 
-    public static void renderAverage(GuiGraphicsExtractor g, Minecraft mc, String label, int x, int y) {
-        renderAverage(g, mc, label, x, y, isCropMoneyRegistered(), showVoteKeyIcon());
+    private static EarningsHud.IncomeDetail detail(ItemStack icon, int accent, String label, double rate, double unit, int per) {
+        String f = CropHarvestTracker.format(rate / unit) + "/h × " + BoosterStatsManager.formatMoney(unit * per) + (per == 1 ? "" : " / " + CompactMoney.price(per));
+        return new EarningsHud.IncomeDetail(icon, accent, label, BoosterStatsManager.formatMoney(rate) + "/h", f, rate);
     }
 
-    private static void renderAverage(GuiGraphicsExtractor g, Minecraft mc, String label, int x, int y,
-                                      boolean cropRegistered, boolean keyVisible) {
-        int pillW = averageWidth(mc, label, cropRegistered, keyVisible);
-        drawGlassPill(g, x - 3, y - 2, pillW + 6, 13, HUD_GLASS_BG, HUD_GLASS_BORDER);
-        g.text(mc.font, label, x, y, ToolkitAppearance.hud().readoutColorOr(0xFFFFFFFF), true);
-        var config = ToolkitConfig.get();
-        int iconX = x + mc.font.width(label) + 2;
-        if (!cropRegistered) {
-            renderUnregisteredCropIcon(g, iconX, y);
-            iconX += EARNINGS_ICON_STEP;
-        }
-        if (config.includeGoldShards) {
-            renderEarningsIcon(g, SHARD_ICON, iconX, y);
-            iconX += EARNINGS_ICON_STEP;
-        }
-        if (keyVisible) {
-            renderEarningsIcon(g, KEY_ICON, iconX, y);
-            iconX += EARNINGS_ICON_STEP;
-        }
-        if (config.realmCropIncome) renderEarningsIcon(g, HOE_ICON, iconX, y);
-    }
-
-    private static void renderIncomeDetails(GuiGraphicsExtractor g, Font font, BoosterStatsManager.CropIncome income,
-                                            int x, int y, ScreenRectangle harvestBounds) {
-        var config = ToolkitConfig.get();
-        var lines = new ArrayList<com.skyblocktoolkit.EarningsHud.IncomeDetail>(5);
-        if (income.cashReady()) {
-            lines.add(new com.skyblocktoolkit.EarningsHud.IncomeDetail(
-                    com.skyblocktoolkit.EarningsHud.emerald(), com.skyblocktoolkit.EarningsHud.moneyAccent(),
-                    "Base cash", BoosterStatsManager.formatMoney(income.baseCash()) + "/h", "", income.baseCash()));
-            double bonus = income.cash() - income.baseCash();
-            if (bonus > 0) {
-                lines.add(new com.skyblocktoolkit.EarningsHud.IncomeDetail(
-                        com.skyblocktoolkit.EarningsHud.blaze(), com.skyblocktoolkit.EarningsHud.boosterAccent(),
-                        "Booster estimate", BoosterStatsManager.formatMoney(bonus) + "/h", "", bonus));
-            }
-        }
-        if (income.shards() > 0 && config.goldShardIgm() > 0) {
-            lines.add(itemIncomeDetail(com.skyblocktoolkit.EarningsHud.shard(), com.skyblocktoolkit.EarningsHud.shardAccent(),
-                    "Gold shards", income.shards(), config.goldShardIgm(), config.prices.batchSize(Item.GOLD_SHARD)));
-        }
-        if (income.keys() > 0) {
-            lines.add(itemIncomeDetail(com.skyblocktoolkit.EarningsHud.key(), com.skyblocktoolkit.EarningsHud.keyAccent(),
-                    "Vote Keys", income.keys(), config.voteKeyIgm(), config.prices.batchSize(Item.VOTE_KEY)));
-        }
-        if (income.realmCrops() > 0) {
-            lines.add(itemIncomeDetail(com.skyblocktoolkit.EarningsHud.hoe(), com.skyblocktoolkit.EarningsHud.realmAccent(),
-                    "Realm payment", income.realmCrops(), config.realmIgmPerMillion() / 1_000_000, config.prices.realmBatch()));
-        }
-        com.skyblocktoolkit.EarningsHud.renderDetails(g, font, lines, x, y, harvestBounds);
-    }
-
-    private static com.skyblocktoolkit.EarningsHud.IncomeDetail itemIncomeDetail(
-            net.minecraft.world.item.ItemStack icon, int accent, String label, double rate, double unitPrice, int per) {
-        double quantity = rate / unitPrice;
-        String formula = CropHarvestTracker.format(quantity) + "/h × " + BoosterStatsManager.formatMoney(unitPrice * per)
-                + (per == 1 ? "" : " / " + CompactMoney.price(per));
-        return new com.skyblocktoolkit.EarningsHud.IncomeDetail(
-                icon, accent, label, BoosterStatsManager.formatMoney(rate) + "/h", formula, rate);
-    }
-
-    private static void renderUnregisteredCropIcon(GuiGraphicsExtractor g, int x, int y) {
-        renderEarningsIcon(g, WHEAT_ICON, x, y);
-        int red = 0xFFE5254A;
-        for (int i = 1; i <= 6; i++) {
-            g.fill(x + i, y + i, x + i + 1, y + i + 1, red);
-            g.fill(x + 7 - i, y + i, x + 8 - i, y + i + 1, red);
-        }
-    }
-
-    private static void renderEarningsIcon(GuiGraphicsExtractor g, Identifier texture, int x, int y) {
-        g.pose().pushMatrix();
-        g.pose().translate(x, y);
-        g.pose().scale(0.5f, 0.5f);
-        g.blit(RenderPipelines.GUI_TEXTURED, texture, 0, 0, 0f, 0f, 16, 16, 16, 16, 16, 16, 0xA0D6DAE2);
-        g.pose().popMatrix();
-    }
     @Override
-    public void extractRenderState(GuiGraphicsExtractor extractor, DeltaTracker deltaTracker) {
-        var toolkit=com.skyblocktoolkit.ToolkitConfig.get();
-        var appearance = ToolkitAppearance.hud();
-        int readoutColor = appearance.readoutColorOr(0xFFFFFFFF);
-        long now = System.currentTimeMillis();
-        Minecraft mc = Minecraft.getInstance();
-        pendingDetails = null;
-        if (mc.player == null || mc.level == null) return;
-        if (mc.gui != null && mc.gui.hud != null && mc.gui.hud.isHidden()) {
-            return;
+    public void extractRenderState(GuiGraphicsExtractor g, DeltaTracker dt) {
+        var tk = ToolkitConfig.get(); var app = ToolkitAppearance.hud(); long now = System.currentTimeMillis();
+        Minecraft mc = Minecraft.getInstance(); pendingDetails = null;
+        if (mc.player == null || mc.level == null || (mc.gui != null && mc.gui.hud != null && mc.gui.hud.isHidden())) return;
+        var timers = BoosterManager.timers.visible(now, tk.boosterHud, tk.xpBoosterHud);
+        boolean rateActive = tk.rateTestHud && RateTracker.shouldShowHud();
+        var fishing = ToolkitMod.FISHING; boolean oni = fishing.holdingOniRod(mc); var fs = fishing.settings();
+        boolean fishActive = tk.fishEarningsHud && (oni ? fs.hasOniPrices() : fs.hasPrices());
+        boolean boneActive = tk.boneLeggingsHud && BoneLeggingsTracker.shouldShow(mc);
+        if (timers.isEmpty() && !rateActive && !tk.cropEarningsHud && !fishActive && !tk.xpEarningsHud && !tk.cropHarvestHud && !boneActive) return;
+        if (boneActive) BoneLeggingsTracker.render(g, mc);
+
+        boolean holdingRod = mc.player.getMainHandItem().is(Items.FISHING_ROD) || mc.player.getOffhandItem().is(Items.FISHING_ROD);
+        var earnings = BoosterStatsManager.earningsActivity.select(now, tk.cropEarningsHud, fishActive, mc.player.fishing != null, holdingRod,
+            oni ? fishing.recentOniActivity(now) : ToolkitMod.FISHING_EARNINGS.recent(now, 5));
+        boolean showCrop = earnings == EarningsActivity.Tracker.CROPS;
+        String fishLbl = earnings == EarningsActivity.Tracker.FISHING && fishActive ? (oni ? fishing.oniLabel(now) : ToolkitMod.fishingLabel()) : "";
+        renderEarningsStack(g, mc, now, showCrop, fishLbl, tk.xpEarningsHud && XpTracker.shouldShowHud(), tk.cropHarvestHud && CropHarvestTracker.shouldShowHud(), showCrop && ToolkitMod.earningsDetailsHeld(mc), true);
+
+        int bx = getBarX(g.guiWidth()), by = getBarY(mc, timers.size());
+        for (int i = 0; i < timers.size(); i++) {
+            var t = timers.get(i); var cl = BoosterManager.timers.clock(t); boolean rem = BoosterManager.timers.reminding(t, now, tk.boosterReminder);
+            String lbl = (t == BoosterTimers.Type.MONEY ? app.moneyLabel() : app.xpLabel()) + " +" + BoosterManager.timers.percentage(t) + "%: §f" + BoosterTimers.formatTime(cl.remaining(now), cl.hasTimer(now)) + (rem ? " §7· ending" : "");
+            renderTimerBar(g, mc, bx, by + i * app.timerSpacing(), lbl, cl.progress(now), t, rem);
         }
-
-        var timerRows = BoosterManager.timers.visible(now, toolkit.boosterHud, toolkit.xpBoosterHud);
-        boolean rateActive = toolkit.rateTestHud && RateTracker.shouldShowHud();
-
-        var fishing = com.skyblocktoolkit.ToolkitMod.FISHING;
-        boolean oni = fishing.holdingOniRod(mc);
-        var fishSettings = fishing.settings();
-        boolean fishActive = toolkit.fishEarningsHud && (oni ? fishSettings.hasOniPrices() : fishSettings.hasPrices());
-        boolean boneActive = toolkit.boneLeggingsHud && com.skyblocktoolkit.BoneLeggingsTracker.shouldShow(mc);
-        if (timerRows.isEmpty() && !rateActive && !toolkit.cropEarningsHud && !fishActive && !toolkit.xpEarningsHud && !toolkit.cropHarvestHud && !boneActive) {
-            return;
-        }
-        if (boneActive) com.skyblocktoolkit.BoneLeggingsTracker.render(extractor, mc);
-
-        boolean holdingRod = mc.player.getMainHandItem().is(Items.FISHING_ROD)
-                || mc.player.getOffhandItem().is(Items.FISHING_ROD);
-        var earnings = BoosterStatsManager.earningsActivity.select(now,
-                toolkit.cropEarningsHud, fishActive,
-                mc.player.fishing != null, holdingRod,
-                oni ? fishing.recentOniActivity(now) : com.skyblocktoolkit.ToolkitMod.FISHING_EARNINGS.recent(now, 5));
-        boolean showCropEarnings = earnings == EarningsActivity.Tracker.CROPS;
-        String fishLabel = earnings == EarningsActivity.Tracker.FISHING && fishActive
-                ? (oni ? fishing.oniLabel(now) : com.skyblocktoolkit.ToolkitMod.fishingLabel())
-                : "";
-        boolean showXp = toolkit.xpEarningsHud && XpTracker.shouldShowHud();
-        boolean showHarvest = toolkit.cropHarvestHud && CropHarvestTracker.shouldShowHud();
-        renderEarningsStack(extractor, mc, now, showCropEarnings, fishLabel, showXp, showHarvest,
-                showCropEarnings && ToolkitMod.earningsDetailsHeld(mc), true);
-        int barX = getBarX(extractor.guiWidth());
-        int barY = getBarY(mc, timerRows.size());
-
-        // Pack active, enabled timers into consecutive rows: money first, then XP.
-        for (int row = 0; row < timerRows.size(); row++) {
-            var type = timerRows.get(row);
-            var clock = BoosterManager.timers.clock(type);
-            boolean reminder = BoosterManager.timers.reminding(type, now, toolkit.boosterReminder);
-            String name = type == BoosterTimers.Type.MONEY ? appearance.moneyLabel() : appearance.xpLabel();
-            String label = name + " +" + BoosterManager.timers.percentage(type) + "%: §f"
-                + BoosterTimers.formatTime(clock.remaining(now), clock.hasTimer(now)) + (reminder ? " §7· ending" : "");
-            renderTimerBar(extractor, mc, barX, barY + row * appearance.timerSpacing(), label, clock.progress(now), type, reminder);
-        }
-
-        // 2. Render Rate Test countdown indicator if running, preparing, or recently finished
         if (rateActive) {
-            int rateY = timerRows.isEmpty() ? barY : barY + (timerRows.size() - 1) * appearance.timerSpacing() + appearance.timerHeight() + 4;
-            renderRateTestHud(extractor, mc, barX, rateY);
-
-            // Center-screen 3-2-1 Countdown Banner during prep
-            if (RateTracker.isPreparing()) {
-                int count = RateTracker.getPrepCountdownSeconds();
-                if (count > 0) {
-                    String centerMsg = "§eStarting in §c§l" + count + "...";
-                    float scale = 1.6f;
-                    float textW = mc.font.width(centerMsg) * scale;
-                    float cx = (extractor.guiWidth() - textW) / 2.0f;
-                    float cy = extractor.guiHeight() / 2.0f - 30.0f;
-
-                    extractor.pose().pushMatrix();
-                    extractor.pose().translate(cx, cy);
-                    extractor.pose().scale(scale, scale);
-                    extractor.text(mc.font, centerMsg, 0, 0, 0xFFFFFFFF, true);
-                    extractor.pose().popMatrix();
-                }
+            renderRateTestHud(g, mc, bx, timers.isEmpty() ? by : by + (timers.size() - 1) * app.timerSpacing() + app.timerHeight() + 4);
+            if (RateTracker.isPreparing() && RateTracker.getPrepCountdownSeconds() > 0) {
+                String msg = "§eStarting in §c§l" + RateTracker.getPrepCountdownSeconds() + "...";
+                ToolkitTheme.drawText(g, mc.font, msg, (g.guiWidth() - mc.font.width(msg) * 1.6f) / 2f, g.guiHeight() / 2f - 30f, 0xFFFFFFFF, 1.6f, true);
             }
         }
     }

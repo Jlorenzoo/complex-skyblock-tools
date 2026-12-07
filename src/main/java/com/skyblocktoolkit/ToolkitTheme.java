@@ -2,6 +2,7 @@ package com.skyblocktoolkit;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
 /** Restrained shared colors and small native-pixel corner radii. */
 public final class ToolkitTheme {
     public static ToolkitPalette palette(){
@@ -16,11 +17,42 @@ public final class ToolkitTheme {
     public static int textWidth(Font font,String text){return (int)Math.ceil(font.width(text)*MENU_TEXT_SCALE);}
     public static String clipText(Font font,Component text,int width){return font.substrByWidth(text,(int)(width/MENU_TEXT_SCALE)).getString();}
     public static void text(GuiGraphicsExtractor g,Font font,String text,int x,int y,int color){
-        text(g,font,text,x,y,color,MENU_TEXT_SCALE);
+        drawText(g,font,text,x,y,color,MENU_TEXT_SCALE,false);
     }
     static void text(GuiGraphicsExtractor g,Font font,String text,int x,int y,int color,float scale){
+        drawText(g,font,text,x,y,color,scale,false);
+    }
+    public static void drawText(GuiGraphicsExtractor g,Font font,String text,float x,float y,int color,float scale,boolean shadow){
         g.pose().pushMatrix();g.pose().translate(x,y);g.pose().scale(scale,scale);
-        g.text(font,text,0,0,color,false);g.pose().popMatrix();
+        g.text(font,text,0,0,color,shadow);g.pose().popMatrix();
+    }
+    public static void drawItem(GuiGraphicsExtractor g,ItemStack stack,float x,float y,int size){
+        if(stack==null||stack.isEmpty())return;
+        float f=size/16f;
+        g.pose().pushMatrix();g.pose().translate(x,y);g.pose().scale(f,f);
+        g.item(stack,0,0);g.pose().popMatrix();
+    }
+    public static void previewStage(GuiGraphicsExtractor g,int x,int y,int w,int h,float baseW,float baseH,float minScale,float maxScale,Runnable draw){
+        float fit=Math.clamp(Math.min((w-8f)/baseW,(h-6f)/baseH),minScale,maxScale);
+        g.pose().pushMatrix();
+        g.pose().translate(x+(w-baseW*fit)/2f,y+(h-baseH*fit)/2f);
+        g.pose().scale(fit,fit);
+        draw.run();
+        g.pose().popMatrix();
+    }
+    public static void progressBar(GuiGraphicsExtractor g,int x,int y,int w,int h,int r,float progress,int track,int fill){
+        if(r>0)fillRound(g,x,y,w,h,r,track);else g.fill(x,y,x+w,y+h,track);
+        int fw=Math.clamp(Math.round(w*progress),0,w);
+        if(fw>0){if(r>0)fillRound(g,x,y,fw,h,r,fill);else g.fill(x,y,x+fw,y+h,fill);}
+    }
+    public static String stripFormatting(String s){
+        if(s==null)return "";
+        var out=new StringBuilder(s.length());
+        for(int i=0;i<s.length();i++){
+            if(s.charAt(i)=='§'&&i+1<s.length()){i++;continue;}
+            out.append(s.charAt(i));
+        }
+        return out.toString();
     }
     /** Quiet helper text, aligned with its owning control rather than the section edge. */
     public static void hint(GuiGraphicsExtractor g,Font font,String text,int x,int y,int width){

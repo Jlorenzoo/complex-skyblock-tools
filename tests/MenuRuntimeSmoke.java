@@ -1961,7 +1961,8 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     for(String invalid:new String[]{"", "-1", "100001", "abc"}){
                         threshold.setValue(invalid);check(ToolkitConfig.get().coconutSoundThreshold==61,"Invalid threshold preserves last valid value");
                     }
-                    threshold.setValue("61");press(mc,"Preview sound");
+                    threshold.setValue("61");press(mc,"Sound & previews");press(mc,"Preview sound");
+                    mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE,0,0));
                     var ctor=ToolkitConfig.class.getDeclaredConstructor();ctor.setAccessible(true);var saved=ctor.newInstance();
                     check(saved.coconutSoundThreshold==61&&saved.coconutSoundEnabled==ToolkitConfig.get().coconutSoundEnabled,"Coconut preferences persist");
                     stage++;return;
@@ -2059,7 +2060,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 if(stage==51){
                     mc.getWindow().setWindowed(1280,800);mc.options.guiScale().set(2);mc.resizeGui();
                     mc.setScreenAndShow(new ToolkitScreen(null,6));
-                    pressTopic(mc,"Sounds");
+                    pressTopic(mc,"Chat & Sounds");
                     var slider=mc.gui.screen().children().stream().filter(c->c instanceof net.minecraft.client.gui.components.AbstractSliderButton)
                         .map(c->(net.minecraft.client.gui.components.AbstractSliderButton)c).filter(c->c.getMessage().getString().startsWith("Volume:")).findFirst().orElseThrow();
                     check(slider.visible,"Volume slider is visible");
@@ -2095,20 +2096,20 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     }
                     if(stage==81){
                         capture(mc,"seasonals-overview-dark");assertControls(mc);
-                        pressTopic(mc,"Bone Leggings");assertControls(mc);
+                        pressTopic(mc,"Runes & Gear");assertControls(mc);
                         stage++;return;
                     }
                     if(stage==82){
                         capture(mc,"seasonals-bone-pants-expanded");assertControls(mc);
                         ToolkitConfig.get().lightMode=true;
-                        mc.setScreenAndShow(new ToolkitScreen(null,4));pressTopic(mc,"Bone Leggings");scrollBottom(mc);
+                        mc.setScreenAndShow(new ToolkitScreen(null,4));pressTopic(mc,"Runes & Gear");scrollBottom(mc);
                         stage++;return;
                     }
                     if(stage==83 || stage==84 || stage==85){
                         capture(mc,"bone-settings-"+stage);assertControls(mc);
                         if(stage==83){mc.getWindow().setWindowed(1000,800);mc.options.guiScale().set(3);mc.resizeGui();}
                         ToolkitConfig.get().lightMode=stage==83;
-                        mc.setScreenAndShow(new ToolkitScreen(null,4));pressTopic(mc,"Bone Leggings");scrollBottom(mc);
+                        mc.setScreenAndShow(new ToolkitScreen(null,4));pressTopic(mc,"Runes & Gear");scrollBottom(mc);
                         stage++;return;
                     }
                     if(stage==86){
@@ -2241,8 +2242,8 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         {"3","Regular"},{"3","Void Rod"},{"3","Oni Rod"},{"15","Current Haul"},
                         {"13","Item stats"},{"13","Rate tests"},{"13","XP & Mining"},
                         {"14","Farming & GC"},{"14","Fish (/pw)"},{"14","Fish (/sell)"},{"14","Shared"},
-                        {"4","All HUDs"},{"4","Bone Pants"},{"4","Cooldowns"},{"4","Treasure"},{"4","Voice"},
-                        {"6","Keybinds"},{"6","Display & AFK"},{"6","Chat & tooltips"},{"6","Sounds"},{"6","Updates"}
+                        {"4","All HUDs"},{"4","Earnings & Voice"},{"4","Runes & Gear"},{"4","Treasure"},
+                        {"6","Keybinds"},{"6","Display & AFK"},{"6","Chat & Sounds"},{"6","Updates"}
                     };
                     int index=topicTestIndex;
                     if(index>0){capture(mc,"topic-"+(index-1));assertControls(mc);scrollBottom(mc);assertControls(mc);}
@@ -2285,13 +2286,14 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     }else if(step==1){
                         capture(mc,"focused-farming-"+sample);assertControls(mc);
                         check(mc.gui.screen().children().stream().noneMatch(c->c instanceof Button b&&matchesSetting(b,"Money alert")),"Secondary alert toggles start hidden");
-                        pressTopic(mc,"Banners, flashes & previews");
-                        check(mc.gui.screen().getFocused() instanceof Button b&&b.getMessage().getString().startsWith("Banners, flashes & previews:"),"Disclosure retains keyboard focus after expanding");
+                        pressTopic(mc,"Banners & flashes");
+                        check(mc.gui.screen().children().stream().anyMatch(c->c instanceof Button b&&b.getMessage().getString().equals("< Timers & alerts / Banners & flashes")),"Sub-page shows fixed breadcrumb");
                         pressTopic(mc,"Preview money");pressTopic(mc,"Preview XP");pressTopic(mc,"Preview ending");
                         VisualAlertOverlay.reset();
                     }else if(step==2){
                         capture(mc,"focused-shards-"+sample);assertControls(mc);
                         var screen=mc.gui.screen();
+                        screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE,0,0));
                         pressTopic(mc,"Coconuts");
                         check(screen.children().stream().noneMatch(c->c instanceof Button b
                             &&matchesSetting(b,"Money alert")),"Switching section hides unrelated controls");
@@ -2302,19 +2304,20 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         mc.options.chatOpacity().set(opacity);
                     }else if(step==3){
                         capture(mc,"focused-chat-"+sample);assertControls(mc);
-                        search(mc,"");press(mc,"Util");pressTopic(mc,"Chat & tooltips");
-                        check(mc.gui.screen().children().stream().noneMatch(c->c instanceof net.minecraft.client.gui.components.AbstractSliderButton),"Searching leaves the appearance group collapsed");
+                        search(mc,"");press(mc,"Util");pressTopic(mc,"Chat & Sounds");
+                        check(mc.gui.screen().children().stream().noneMatch(c->c instanceof net.minecraft.client.gui.components.AbstractSliderButton s&&matchesSetting(s,"Chat opacity")),"Searching leaves Chat appearance sub-page closed");
                         pressTopic(mc,"Chat appearance");
-                        pressTopic(mc,"Chat appearance");
-                        check(mc.gui.screen().children().stream().noneMatch(c->c instanceof net.minecraft.client.gui.components.AbstractSliderButton),"Closing appearance removes hidden sliders from keyboard navigation");
+                        check(mc.gui.screen().children().stream().anyMatch(c->c instanceof net.minecraft.client.gui.components.AbstractSliderButton s&&matchesSetting(s,"Chat opacity")),"Opening Chat appearance reveals sliders");
+                        mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE,0,0));
+                        check(mc.gui.screen().children().stream().noneMatch(c->c instanceof net.minecraft.client.gui.components.AbstractSliderButton s&&matchesSetting(s,"Chat opacity")),"Escape returns from Chat appearance sub-page");
                         switchTheme(mc);
-                        check(mc.gui.screen().children().stream().noneMatch(c->c instanceof net.minecraft.client.gui.components.AbstractSliderButton),"Theme retains disclosure state");
+                        check(mc.gui.screen().children().stream().noneMatch(c->c instanceof net.minecraft.client.gui.components.AbstractSliderButton s&&matchesSetting(s,"Chat opacity")),"Theme retains sub-page state");
                         switchTheme(mc);
-                        press(mc,"HUD");pressTopic(mc,"Bone Leggings");
-                        pressTopic(mc,"Display appearance");
+                        press(mc,"HUD");pressTopic(mc,"Runes & Gear");
+                        pressTopic(mc,"Bone Leggings style");
                     }else{
                         capture(mc,"focused-seasonal-"+sample);assertControls(mc);scrollBottom(mc);assertControls(mc);
-                        check(mc.gui.screen().children().stream().anyMatch(c->c instanceof Button b&&b.visible&&b.getMessage().getString().equals("Bone Leggings")),"Bone Leggings tab stays visible");
+                        check(mc.gui.screen().children().stream().anyMatch(c->c instanceof Button b&&b.visible&&b.getMessage().getString().equals("< Runes & Gear / Bone Leggings style")),"Bone Leggings style breadcrumb stays visible");
                         mc.setScreenAndShow(new ToolkitScreen(null,3));pressTopic(mc,"Regular");pressTopic(mc,"Edit fish prices");
                         check(mc.gui.screen().children().stream().anyMatch(c->c instanceof AbstractWidget row&&matchesSetting(row,"Cod · 60%")),"Fishing links directly to the Prices tab");
                     }
@@ -2442,9 +2445,11 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         var fishingConfig=ToolkitMod.FISHING.settings();
                         boolean chimeEnabled=fishingConfig.oniEnergyAlert;
                         fishingConfig.oniEnergyAlert=false;
+                        pressTopic(mc,"Chime sounds & previews");
                         pressTopic(mc,"Preview two away");
                         pressTopic(mc,"Preview one away");
                         pressTopic(mc,"Preview full energy");
+                        mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE,0,0));
                         check(!fishingConfig.oniEnergyAlert,"Oni previews leave automatic cues disabled");
                         fishingConfig.oniEnergyAlert=chimeEnabled;
                         check(mc.gui.screen().children().stream().noneMatch(c->c instanceof net.minecraft.client.gui.components.EditBox e&&e.getMessage().getString().endsWith("price")),"Seasonal settings have no price fields");
@@ -2466,7 +2471,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         config.voteKeyPrice=keyPrice;config.goldShardPrice=shardPrice;
                         config.codPrice=codPrice;
                         config.liveFishPrices=livePrices;config.save();
-                        mc.setScreenAndShow(new ToolkitScreen(null,3));pressTopic(mc,"Regular");
+                        mc.setScreenAndShow(new ToolkitScreen(null,3));pressTopic(mc,"Regular");pressTopic(mc,"Sounds & volume");
                     }else{
                         capture(mc,"fishing-bite-sound-"+sample);assertControls(mc);
                         if(sample==0){
@@ -2514,6 +2519,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                                 check(result==net.minecraft.client.sounds.SoundEngine.PlayResult.STARTED,"Toolkit cue starts through the sound engine: "+name);
                             }
                         }
+                        mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE,0,0));
                         pressTopic(mc,"Oni Rod");
                         check(mc.gui.screen().children().stream().anyMatch(c->c instanceof AbstractWidget w&&matchesSetting(w,"Oni Rod full-energy chime")),"Fishing shortcut opens Oni Rod settings");
                     }
@@ -2526,7 +2532,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         ToolkitConfig.get().lightMode=sample%2==1;
                         mc.getWindow().setWindowed(sample>=2?1000:1280,800);
                         mc.options.guiScale().set(sample>=2?3:2);mc.resizeGui();
-                        mc.setScreenAndShow(new ToolkitScreen(null,6));pressTopic(mc,"Sounds");
+                        mc.setScreenAndShow(new ToolkitScreen(null,6));pressTopic(mc,"Chat & Sounds");pressTopic(mc,"Sound Library & alerts");
                     }else if(step==1){
                         // The window resize can reinitialize the screen before the next frame.
                         selectDropdown(mc,"Alert event",ToolkitAudio.Cue.READY.ordinal());
@@ -2564,7 +2570,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                             check(cfg.audioChoice(auction)==auction.choices.getFirst(),"Mouse selects the first auction option");
                             cfg.selectAudio(auction,originalAuction);
                             cfg.save();
-                            press(mc,"HUD");pressTopic(mc,"Cooldowns");
+                            press(mc,"HUD");pressTopic(mc,"Runes & Gear");pressTopic(mc,"Cooldown sounds");
                             pressTopic(mc,"Soulmate");pressTopic(mc,"Shuffle Deck");pressTopic(mc,"Other seasonal abilities");
                             var cooldownCue=ToolkitAudio.Cue.SEASONAL_COOLDOWN;
                             var originalCooldownSample=cfg.audioChoice(cooldownCue);
