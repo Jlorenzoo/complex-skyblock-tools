@@ -73,6 +73,10 @@ public final class ToolkitLayoutTest {
    throw new AssertionError("Catch popup settings must be searchable in Fishing (page 3) and All HUDs (page 4)");
   if(ToolkitSearch.find("treasure chest timer").stream().noneMatch(e->e.page()==4&&e.section().equals("Treasure")))
    throw new AssertionError("Treasure chest timer must be searchable in HUD & Overlays (page 4)");
+  if(ToolkitSearch.find("chef timer").stream().noneMatch(e->e.page()==4&&e.section().equals("All HUDs"))
+     ||ToolkitSearch.find("chef timer").stream().noneMatch(e->e.page()==4&&e.section().equals("Chef"))
+     ||ToolkitSearch.find("timer duration").stream().noneMatch(e->e.page()==4&&e.section().equals("Chef")))
+   throw new AssertionError("Chef timer settings must be searchable in HUD & Overlays (page 4)");
   if(ToolkitSearch.find("chat appearance").size()!=5)throw new AssertionError("Appearance group is discoverable by name");
   var minimum=ToolkitSearch.find("  MiNiMuM   boost ");
   if(minimum.size()!=1||!minimum.getFirst().setting().equals("Minimum boost (%)"))throw new AssertionError("Individual setting terms");

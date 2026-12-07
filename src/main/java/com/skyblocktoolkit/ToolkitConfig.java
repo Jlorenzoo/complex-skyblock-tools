@@ -93,6 +93,8 @@ public final class ToolkitConfig {
     public boolean treasureChestHud=false,treasureLastThirtySeconds=false,treasureShowChests=true,treasureInferOpens=true,treasureBackground=true;
     public int treasureDetailsSeconds=120,treasureHudX=-1,treasureHudY=48;
     public double treasureScale=1;
+    public boolean chefTimerEnabled=true,chefTimerHud=true,chefTimerPopup=true,chefTimerFlash=false,chefTimerSound=true;
+    public int chefTimerSeconds=ChefTimerState.DEFAULT_DURATION_SECONDS,chefHudX=-1,chefHudY=122;
     public boolean fullBright=false;
     public boolean showStatusEffects=true;
     public static ToolkitConfig get(){return INSTANCE;}
@@ -191,6 +193,9 @@ public final class ToolkitConfig {
             if(j.has("treasureHudX"))treasureHudX=Math.clamp(j.get("treasureHudX").getAsInt(),-1,10000);
             if(j.has("treasureHudY"))treasureHudY=Math.clamp(j.get("treasureHudY").getAsInt(),0,10000);
             if(j.has("treasureScale")){double v=j.get("treasureScale").getAsDouble();if(Double.isFinite(v))treasureScale=Math.clamp(v,.6,1.5);}
+            if(j.has("chefTimerSeconds"))chefTimerSeconds=Math.clamp(j.get("chefTimerSeconds").getAsInt(),ChefTimerState.MIN_DURATION_SECONDS,ChefTimerState.MAX_DURATION_SECONDS);
+            if(j.has("chefHudX"))chefHudX=Math.clamp(j.get("chefHudX").getAsInt(),-1,10000);
+            if(j.has("chefHudY"))chefHudY=Math.clamp(j.get("chefHudY").getAsInt(),0,10000);
             if(j.has("startupServer")&&!j.get("startupServer").isJsonNull())startupServer=j.get("startupServer").getAsString().trim();
         }catch(Exception e){System.err.println("[SkyblockToolkit] Settings could not be read: "+e.getMessage());}
         if(path!=null&&(!sharedPricesSaved||!fishPricesSaved)){
@@ -371,6 +376,8 @@ public final class ToolkitConfig {
             j.addProperty("boneLeggingsHudStyle",boneLeggingsHudStyle);
             j.addProperty("treasureDetailsSeconds",treasureDetailsSeconds);j.addProperty("treasureScale",treasureScale);
             j.addProperty("treasureHudX",treasureHudX);j.addProperty("treasureHudY",treasureHudY);
+            j.addProperty("chefTimerSeconds",chefTimerSeconds);
+            j.addProperty("chefHudX",chefHudX);j.addProperty("chefHudY",chefHudY);
             String json=GSON.toJson(j)+"\n";
             if(json.equals(lastSavedJson)&&Files.exists(path))return;
             Files.createDirectories(path.getParent());temp=Files.createTempFile(path.getParent(),"toolkit-",".tmp");

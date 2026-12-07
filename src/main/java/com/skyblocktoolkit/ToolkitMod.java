@@ -72,18 +72,21 @@ public final class ToolkitMod implements ClientModInitializer {
         fullBrightKey=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.skyblocktoolkit.fullbright",GLFW.GLFW_KEY_B,CATEGORY));
         earningsDetailsKey=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.skyblocktoolkit.earnings_details",GLFW.GLFW_KEY_GRAVE_ACCENT,CATEGORY));
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message,overlay)->{
-            var mc=net.minecraft.client.Minecraft.getInstance();if(!overlay&&mc.level!=null&&mc.player!=null){
-                if(mc.level!=previousLevel){FISHING_EARNINGS.reset();previousLevel=mc.level;}
+            var mc=net.minecraft.client.Minecraft.getInstance();if(mc.level!=null&&mc.player!=null){
                 String text=message.getString();
-                if(!FISHING.holdingOniRod(mc)&&FISHING_EARNINGS.accept(text,System.currentTimeMillis())){
-                    long count=com.fishingpings.FishingEarnings.caught(text);
-                    ItemStatsTracker.fish(count,count*FISHING.settings().averageFishPrice(),System.currentTimeMillis());
+                ChefTimerTracker.chat(mc,text);
+                if(!overlay){
+                    if(mc.level!=previousLevel){FISHING_EARNINGS.reset();previousLevel=mc.level;}
+                    if(!FISHING.holdingOniRod(mc)&&FISHING_EARNINGS.accept(text,System.currentTimeMillis())){
+                        long count=com.fishingpings.FishingEarnings.caught(text);
+                        ItemStatsTracker.fish(count,count*FISHING.settings().averageFishPrice(),System.currentTimeMillis());
+                    }
+                    AhSaleNotifier.onChatMessage(text);
+                    BoneLeggingsTracker.chat(mc,text);
+                    SeasonalCooldownAlerts.chat(mc,text);
+                    TreasureChestTracker.connection(mc.getConnection());TreasureChestTracker.chat(message);
+                    CatchPopupHud.chat(mc,text);
                 }
-                AhSaleNotifier.onChatMessage(text);
-                BoneLeggingsTracker.chat(mc,text);
-                SeasonalCooldownAlerts.chat(mc,text);
-                TreasureChestTracker.connection(mc.getConnection());TreasureChestTracker.chat(message);
-                CatchPopupHud.chat(mc,text);
             }
         });
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.CHAT.register((message,signed,sender,type,time)->{
@@ -93,6 +96,7 @@ public final class ToolkitMod implements ClientModInitializer {
                 String text=message.getString();
                 SeasonalCooldownAlerts.chat(mc,text);
                 CatchPopupHud.chat(mc,text);
+                ChefTimerTracker.chat(mc,text);
             }
         });
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.attachElementBefore(
@@ -124,6 +128,11 @@ public final class ToolkitMod implements ClientModInitializer {
                 if(ToolkitConfig.get().treasureChestHud&&mc.player!=null&&mc.gui.screen()==null&&!mc.gui.hud.isHidden()&&!BlackoutManager.isActive())TreasureChestTracker.render(g,mc,false);
             });
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+            net.minecraft.resources.Identifier.fromNamespaceAndPath("skyblocktoolkit","chef_timer"),
+            (g,delta)->{var mc=net.minecraft.client.Minecraft.getInstance();var cfg=ToolkitConfig.get();
+                if(cfg.chefTimerEnabled&&cfg.chefTimerHud&&mc.player!=null&&mc.gui.screen()==null&&!mc.gui.hud.isHidden()&&!BlackoutManager.isActive())ChefTimerTracker.render(g,mc,false);
+            });
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
             net.minecraft.resources.Identifier.fromNamespaceAndPath("skyblocktoolkit","voice_music"),
             (g,delta)->{var mc=net.minecraft.client.Minecraft.getInstance();
                 if(ToolkitConfig.get().voiceMusicHud&&net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("voicechat")&&mc.player!=null&&mc.gui.screen()==null&&!mc.gui.hud.isHidden()&&!BlackoutManager.isActive())VoiceMusicHud.render(g,mc,false);
@@ -148,6 +157,7 @@ public final class ToolkitMod implements ClientModInitializer {
             VoiceMusicHud.tick();
             TreasureChestTracker.tick(mc);
             CatchPopupHud.tick(mc);
+            ChefTimerTracker.tick(mc);
             SeasonalCooldownAlerts.tick(mc);
             BoneLeggingsTracker.connection(mc.getConnection());
             UpdateManager.tick();
@@ -220,6 +230,7 @@ public final class ToolkitMod implements ClientModInitializer {
                     new CommandRoute("boneleggings",4,"Bone Leggings"),
                     new CommandRoute("cooldowns",4,"Cooldowns"),
                     new CommandRoute("treasure",4,"Treasure"),
+                    new CommandRoute("chef",4,"Chef"),
                     new CommandRoute("voice",4,"Voice"),
                     new CommandRoute("layout",5,null),
                     new CommandRoute("utilities",6,null),
@@ -244,6 +255,13 @@ public final class ToolkitMod implements ClientModInitializer {
             }
         });
         ScreenEvents.AFTER_INIT.register((mc,screen,width,height)->{
+            if(!(screen instanceof ToolkitScreen)){
+                ScreenEvents.afterRender(screen).register((s,graphics,mx,my,tick)->{
+                    if(!BlackoutManager.isActive()&&VisualAlertOverlay.isActive()){
+                        VisualAlertOverlay.render(graphics,s.width,s.height);
+                    }
+                });
+            }
             if(screen instanceof AbstractContainerScreen<?> container){
                 ((ChestHaul.ContainerAccess) container).toolkit$registerHaul(mc);
                 ItemTooltipSelection.register(mc,container);

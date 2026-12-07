@@ -106,6 +106,25 @@ public final class VisualAlertTest {
         check(VisualAlertOverlay.isActive(System.currentTimeMillis()), "preview xp active");
         check(VisualAlertOverlay.getAccentColor() == 0x9D9AEB, "preview xp has amethyst color");
 
+        // 7. Chef timer start & completion popups
+        VisualAlertOverlay.reset();
+        VisualAlertOverlay.triggerChefStarted(900, 10, "Mythical Lvl. 9 Chef");
+        check(VisualAlertOverlay.isActive(System.currentTimeMillis()), "active after chef start");
+        check(VisualAlertOverlay.getTitle().equals("Chef timer started"), "chef start title");
+        check(VisualAlertOverlay.getSubtitle().contains("15m") && VisualAlertOverlay.getSubtitle().contains("Mythical Lvl. 9 Chef"), "chef start subtitle");
+        check(VisualAlertOverlay.getAccentColor() == (ToolkitTheme.CHEF_TIMER & 0xFFFFFF), "chef amber accent");
+
+        VisualAlertOverlay.reset();
+        VisualAlertOverlay.triggerChefDone("Mythical Lvl. 9 Chef", 10);
+        long chefDoneNow = System.currentTimeMillis();
+        check(VisualAlertOverlay.isActive(chefDoneNow + VisualAlertOverlay.DURATION_MS + 500), "chef done popup stays visible longer than 1.8s");
+        check(!VisualAlertOverlay.isActive(chefDoneNow + VisualAlertOverlay.CHEF_DONE_DURATION_MS + 100), "chef done popup expires after 5s");
+        check(VisualAlertOverlay.getTitle().equals("Chef timer ready"), "chef done title");
+        check(VisualAlertOverlay.getSubtitle().contains("Mythical Lvl. 9 Chef"), "chef done subtitle");
+
+        VisualAlertOverlay.previewChefAlert();
+        check(VisualAlertOverlay.isActive(System.currentTimeMillis()), "preview chef active");
+
         VisualAlertOverlay.reset();
         System.out.println("PASS: VisualAlertOverlay coconut hit, money & XP activation, expiring countdown, single-trigger and preview logic");
     }

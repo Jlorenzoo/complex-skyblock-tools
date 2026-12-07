@@ -25,7 +25,7 @@ public final class ToolkitScreen extends Screen {
     private static final DateTimeFormatter HISTORY_DATE = DateTimeFormatter.ofPattern("dd MMM HH:mm:ss");
     private static final DateTimeFormatter STATS_DATE = DateTimeFormatter.ofPattern("dd MMM HH:mm");
     static final int PRICES_PAGE = 14, HAUL_PAGE = 15;
-    private static final int OPTION_H = 16, RUNE_HUD_ID = 9, CATCH_HUD_ID = 10, HAUL_ROW_H = 16, HAUL_ROW_STEP = 13;
+    private static final int OPTION_H = 16, RUNE_HUD_ID = 9, CATCH_HUD_ID = 10, CHEF_HUD_ID = 11, HAUL_ROW_H = 16, HAUL_ROW_STEP = 13;
     private static final int DOCK_PILL_W = 56, DOCK_PILL_H = 18, DOCK_GAP = 6, DOCK_PAD = 4;
     private static final int DOCK_W = DOCK_PILL_W * 2 + DOCK_GAP + DOCK_PAD * 2, DOCK_H = DOCK_PILL_H + 6;
 
@@ -102,7 +102,8 @@ public final class ToolkitScreen extends Screen {
             new SubTab("All HUDs", "All", "Visibility, styles & positions"),
             new SubTab("Earnings & Voice", "Stats", "Earnings HUD appearance & Voice/Music status"),
             new SubTab("Runes & Gear", "Runes", "Rune cooldowns, sounds & Bone Leggings HUD"),
-            new SubTab("Treasure", "Chest", "Treasure chest timer, discoveries & appearance")),
+            new SubTab("Treasure", "Chest", "Treasure chest timer, discoveries & appearance"),
+            new SubTab("Chef", "Chef", "Auto-start timer when depositing Chef ingredients")),
         6, List.of(
             new SubTab("Keybinds", "Keys", "Global keybinds & tooltip copy"),
             new SubTab("Display & AFK", "AFK", "Fullbright, potion icons & AFK blackout screen"),
@@ -210,6 +211,7 @@ public final class ToolkitScreen extends Screen {
             case "Earnings", "Voice", "Voice & music" -> "Earnings & Voice";
             case "Cooldowns", "Seasonal cooldowns", "Bone Leggings", "Bone Pants" -> "Runes & Gear";
             case "Treasure chests" -> "Treasure";
+            case "Chef timer" -> "Chef";
             case "Display & Blackout (AFK)" -> "Display & AFK";
             case "Chat & tooltips", "Sounds", "Auction & sounds" -> "Chat & Sounds";
             case "Startup & updates" -> "Updates";
@@ -676,6 +678,7 @@ public final class ToolkitScreen extends Screen {
             toggleCell("Rate test info", 212, 1, () -> cfg.rateTestHud, () -> cfg.rateTestHud = !cfg.rateTestHud);
             toggleCell("Potion icons", 236, 0, () -> cfg.showStatusEffects, () -> cfg.showStatusEffects = !cfg.showStatusEffects);
             toggleCell("Catch popup", 236, 1, () -> cfg.catchPopupHud, () -> cfg.catchPopupHud = !cfg.catchPopupHud);
+            toggleCell("Chef timer", 260, 0, () -> cfg.chefTimerEnabled, () -> { cfg.chefTimerEnabled = !cfg.chefTimerEnabled; if (!cfg.chefTimerEnabled) ChefTimerTracker.clear(); });
         }
         if (topic("Earnings & Voice")) {
             if (inMain()) {
@@ -762,6 +765,26 @@ public final class ToolkitScreen extends Screen {
                     cardText(() -> "Reward matches estimate how many opens are left.", options + 120, ToolkitTheme.palette().muted(), 1, 8);
                     cardText(() -> "Unassigned rewards may belong to unseen chests.", options + 134, ToolkitTheme.palette().muted(), 1, 8);
                 }
+            }
+        }
+        if (topic("Chef")) {
+            if (inMain()) {
+                toggle("Chef timer", "Auto-starts when you deposit ingredients in a Chef menu.", 16,
+                    () -> cfg.chefTimerEnabled, () -> { cfg.chefTimerEnabled = !cfg.chefTimerEnabled; if (!cfg.chefTimerEnabled) ChefTimerTracker.clear(); });
+                chefDurationField(48);
+                hintFor("Timer duration", () -> "Accepts 15m, 1h 30m, 90s or mm:ss (number = minutes)", 68);
+                if (searchTopic == null) {
+                    addPanel(84, 22);
+                    cardText(() -> ChefTimerTracker.STATE.menuStatus(System.currentTimeMillis(), cfg.chefTimerEnabled, cfg.chefTimerSeconds), 90, ToolkitTheme.palette().text(), 1, 8);
+                }
+                toggle("Show countdown HUD", 112, () -> cfg.chefTimerHud, () -> cfg.chefTimerHud = !cfg.chefTimerHud);
+                toggle("On-screen popup", 136, () -> cfg.chefTimerPopup, () -> cfg.chefTimerPopup = !cfg.chefTimerPopup);
+                toggle("Screen border flash", 160, () -> cfg.chefTimerFlash, () -> cfg.chefTimerFlash = !cfg.chefTimerFlash);
+                toggle("Sound alert", 184, () -> cfg.chefTimerSound, () -> cfg.chefTimerSound = !cfg.chefTimerSound);
+                var cue = ToolkitAudio.Cue.CHEF_TIMER;
+                dropdown("Chef alert sound", 208, () -> cfg.audioChoice(cue).label, a -> openAudioSamples(a, cue));
+                pair(() -> "Preview popup", VisualAlertOverlay::previewChefAlert, () -> "Preview sound", () -> ToolkitAudio.preview(cue), 234);
+                pair(() -> "Edit HUD positions", () -> { go(5); selectedHudId = CHEF_HUD_ID; }, () -> "Clear timer", ChefTimerTracker::clear, 258);
             }
         }
     }
@@ -1295,6 +1318,37 @@ public final class ToolkitScreen extends Screen {
         settingFields.add(field); controls.add(new Control(field, rt + 5, 14)); contentHeight = Math.max(contentHeight, rt + 22);
     }
 
+    private void chefDurationField(int top) {
+        int rt = settingTop("Timer duration", top, 20); if (rt < 0) return;
+        var cfg = ToolkitConfig.get();
+        labels.add(new Label(() -> "Timer duration", rt + 5, ToolkitTheme.palette().text(), 1, 6));
+        var field = addRenderableWidget(new EditBox(font, layout.bodyX() + layout.bodyWidth() - 86, layout.bodyY() + rt + 5 - scroll, 80, 14, Component.literal("Timer duration")) {
+            @Override public void setFocused(boolean focused) {
+                boolean lostFocus = isFocused() && !focused;
+                super.setFocused(focused);
+                if (lostFocus) {
+                    int parsed = ChefTimerState.parseDurationSeconds(getValue());
+                    if (parsed > 0) {
+                        cfg.chefTimerSeconds = parsed;
+                        String canonical = ChefTimerState.formatDurationSetting(parsed);
+                        if (!canonical.equals(getValue())) setValue(canonical);
+                        persist();
+                    }
+                }
+            }
+        });
+        field.setBordered(false); field.setTextShadow(false); field.setMaxLength(16);
+        field.setValue(ChefTimerState.formatDurationSetting(cfg.chefTimerSeconds));
+        field.setTextColor(ToolkitTheme.palette().text());
+        field.setTooltip(Tooltip.create(Component.literal("Chef timer length · e.g. 15m, 1h 30m, 90s or 15:00")));
+        field.setResponder(t -> {
+            int parsed = ChefTimerState.parseDurationSeconds(t);
+            if (parsed > 0) { cfg.chefTimerSeconds = parsed; field.setTextColor(ToolkitTheme.palette().text()); }
+            else field.setTextColor(ToolkitTheme.palette().error());
+        });
+        settingFields.add(field); controls.add(new Control(field, rt + 5, 14)); contentHeight = Math.max(contentHeight, rt + 22);
+    }
+
     private void currentItemButton(int rawTop) {
         int rt = settingTop("Current item", rawTop, 20); if (rt < 0) return;
         var b = addAction(() -> "Current item", rt, 0, searchTopic == null ? (layout.bodyWidth() - 8) / 2 : layout.bodyWidth(), () -> {
@@ -1563,12 +1617,13 @@ public final class ToolkitScreen extends Screen {
             new HudPart(7, "Treasure chests", TreasureChestTracker.x(mc, true), TreasureChestTracker.y(mc, true), c.treasureChestHud),
             new HudPart(8, "Voice & music", VoiceMusicHud.x(mc, true), VoiceMusicHud.y(mc), c.voiceMusicHud),
             new HudPart(RUNE_HUD_ID, "Rune cooldowns", RuneCooldownHud.x(width), RuneCooldownHud.previewY(height), c.runeCooldownHudVisible),
-            new HudPart(CATCH_HUD_ID, "Catch popup", CatchPopupHud.x(mc), CatchPopupHud.y(mc), c.catchPopupHud));
+            new HudPart(CATCH_HUD_ID, "Catch popup", CatchPopupHud.x(mc), CatchPopupHud.y(mc), c.catchPopupHud),
+            new HudPart(CHEF_HUD_ID, "Chef timer", ChefTimerTracker.x(mc, true), ChefTimerTracker.y(mc), c.chefTimerEnabled && c.chefTimerHud));
     }
-    private int partW(HudPart p, Minecraft mc) { return switch (p.id()) { case CATCH_HUD_ID -> CatchPopupHud.width(mc); case RUNE_HUD_ID -> RuneCooldownHud.width(); case 8 -> VoiceMusicHud.width(mc, true); case 7 -> TreasureChestTracker.width(mc, true); case 6 -> BoneLeggingsTracker.getWidth(mc); case 2 -> EarningsHud.editorWidth(mc); default -> font.width(p.text()); }; }
-    private int partH(HudPart p) { return switch (p.id()) { case CATCH_HUD_ID -> CatchPopupHud.height(); case RUNE_HUD_ID -> RuneCooldownHud.previewHeight(); case 8 -> VoiceMusicHud.height(); case 7 -> TreasureChestTracker.height(true); case 6 -> BoneLeggingsTracker.getHeight(); case 2 -> EarningsHud.editorHeight(); default -> 11; }; }
-    private static String hudName(int id) { return switch (id) { case 1 -> "Booster timers"; case 2 -> "Earnings"; case 6 -> "Bone Leggings"; case 7 -> "Treasure chests"; case 8 -> "Voice & music"; case RUNE_HUD_ID -> "Rune cooldowns"; case CATCH_HUD_ID -> "Catch popup"; default -> "HUD element"; }; }
-    private static boolean hudVis(int id) { var c = ToolkitConfig.get(); return switch (id) { case 1 -> c.boosterHud || c.xpBoosterHud; case 2 -> c.cropEarningsHud || c.fishEarningsHud || c.xpEarningsHud || c.cropHarvestHud; case 6 -> c.boneLeggingsHud; case 7 -> c.treasureChestHud; case 8 -> c.voiceMusicHud; case RUNE_HUD_ID -> c.runeCooldownHudVisible; case CATCH_HUD_ID -> c.catchPopupHud; default -> true; }; }
+    private int partW(HudPart p, Minecraft mc) { return switch (p.id()) { case CHEF_HUD_ID -> ChefTimerTracker.width(mc, true); case CATCH_HUD_ID -> CatchPopupHud.width(mc); case RUNE_HUD_ID -> RuneCooldownHud.width(); case 8 -> VoiceMusicHud.width(mc, true); case 7 -> TreasureChestTracker.width(mc, true); case 6 -> BoneLeggingsTracker.getWidth(mc); case 2 -> EarningsHud.editorWidth(mc); default -> font.width(p.text()); }; }
+    private int partH(HudPart p) { return switch (p.id()) { case CHEF_HUD_ID -> ChefTimerTracker.height(); case CATCH_HUD_ID -> CatchPopupHud.height(); case RUNE_HUD_ID -> RuneCooldownHud.previewHeight(); case 8 -> VoiceMusicHud.height(); case 7 -> TreasureChestTracker.height(true); case 6 -> BoneLeggingsTracker.getHeight(); case 2 -> EarningsHud.editorHeight(); default -> 11; }; }
+    private static String hudName(int id) { return switch (id) { case 1 -> "Booster timers"; case 2 -> "Earnings"; case 6 -> "Bone Leggings"; case 7 -> "Treasure chests"; case 8 -> "Voice & music"; case RUNE_HUD_ID -> "Rune cooldowns"; case CATCH_HUD_ID -> "Catch popup"; case CHEF_HUD_ID -> "Chef timer"; default -> "HUD element"; }; }
+    private static boolean hudVis(int id) { var c = ToolkitConfig.get(); return switch (id) { case 1 -> c.boosterHud || c.xpBoosterHud; case 2 -> c.cropEarningsHud || c.fishEarningsHud || c.xpEarningsHud || c.cropHarvestHud; case 6 -> c.boneLeggingsHud; case 7 -> c.treasureChestHud; case 8 -> c.voiceMusicHud; case RUNE_HUD_ID -> c.runeCooldownHudVisible; case CATCH_HUD_ID -> c.catchPopupHud; case CHEF_HUD_ID -> c.chefTimerEnabled && c.chefTimerHud; default -> true; }; }
 
     private int hoveredHudId(double mx, double my, Minecraft mc, int bx, int by, List<HudPart> parts) {
         if (hitBox(mx, my, dockX(), dockY(), DOCK_W, DOCK_H)) return 0;
@@ -1623,7 +1678,7 @@ public final class ToolkitScreen extends Screen {
                     BoosterHudOverlay.renderArrowPill(g, cx + 24, py, false, dn, dn && hitEye(mx, my, cx + 24, py));
                 }
             } else {
-                switch (p.id()) { case CATCH_HUD_ID -> CatchPopupHud.render(g, mc, true); case RUNE_HUD_ID -> RuneCooldownHud.preview(g, mc); case 8 -> VoiceMusicHud.render(g, mc, true); case 7 -> TreasureChestTracker.render(g, mc, true); case 6 -> BoneLeggingsTracker.renderWidget(g, mc, p.x(), p.y(), true); }
+                switch (p.id()) { case CHEF_HUD_ID -> ChefTimerTracker.render(g, mc, true); case CATCH_HUD_ID -> CatchPopupHud.render(g, mc, true); case RUNE_HUD_ID -> RuneCooldownHud.preview(g, mc); case 8 -> VoiceMusicHud.render(g, mc, true); case 7 -> TreasureChestTracker.render(g, mc, true); case 6 -> BoneLeggingsTracker.renderWidget(g, mc, p.x(), p.y(), true); }
                 BoosterHudOverlay.renderEditFrame(g, font, p.x() - 2, p.y() - 2, pw + 4, ph + 4, p.visible(), pa, badge);
                 int ex = eyeX(p.x(), pw); BoosterHudOverlay.renderEyePill(g, ex, p.y() - 2, p.visible(), hitEye(mx, my, ex, p.y() - 2));
             }
@@ -1660,6 +1715,7 @@ public final class ToolkitScreen extends Screen {
         cfg.fishHudX = 12; cfg.fishHudY = 58; cfg.xpHudX = 12; cfg.xpHudY = 74; cfg.cropHarvestHudX = 12; cfg.cropHarvestHudY = 90;
         cfg.boneLeggingsHudX = -1; cfg.boneLeggingsHudY = 12; cfg.treasureHudX = -1; cfg.treasureHudY = 48; cfg.voiceHudX = 12; cfg.voiceHudY = 110;
         cfg.catchPopupPosition = CatchPopupState.Position.ABOVE_HOTBAR; cfg.catchPopupHudX = -1; cfg.catchPopupHudY = -1;
+        cfg.chefHudX = -1; cfg.chefHudY = 122;
         RuneCooldownHud.resetPosition(cfg); persist();
     }
 
@@ -1764,6 +1820,7 @@ public final class ToolkitScreen extends Screen {
                     if (p.id() == 6) cfg.boneLeggingsHud = !cfg.boneLeggingsHud; else if (p.id() == 7) cfg.treasureChestHud = !cfg.treasureChestHud;
                     else if (p.id() == 8) cfg.voiceMusicHud = !cfg.voiceMusicHud; else if (p.id() == RUNE_HUD_ID) cfg.runeCooldownHudVisible = !cfg.runeCooldownHudVisible;
                     else if (p.id() == CATCH_HUD_ID) cfg.catchPopupHud = !cfg.catchPopupHud;
+                    else if (p.id() == CHEF_HUD_ID) { if (!cfg.chefTimerEnabled) { cfg.chefTimerEnabled = true; cfg.chefTimerHud = true; } else cfg.chefTimerHud = !cfg.chefTimerHud; }
                     persist(); return true;
                 }
             }
@@ -1816,6 +1873,7 @@ public final class ToolkitScreen extends Screen {
         var mc = Minecraft.getInstance(); var cfg = ToolkitConfig.get();
         switch (id) {
             case CATCH_HUD_ID -> { int pw = CatchPopupHud.width(mc), ph = CatchPopupHud.height(); cfg.catchPopupPosition = CatchPopupState.Position.CUSTOM; cfg.catchPopupHudX = clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap); cfg.catchPopupHudY = clampSnapY(ry, ph, 2, Math.max(2, height - ph - 2), snap); return true; }
+            case CHEF_HUD_ID -> { int pw = ChefTimerTracker.width(mc, true), ph = ChefTimerTracker.height(); cfg.chefHudX = clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap); cfg.chefHudY = clampSnapY(ry, ph, 2, Math.max(2, height - ph - 2), snap); return true; }
             case RUNE_HUD_ID -> { int pw = RuneCooldownHud.width(), ph = RuneCooldownHud.previewHeight(); cfg.runeCooldownHudX = clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap); cfg.runeCooldownHudY = clampSnapY(ry, ph, 2, Math.max(2, height - ph - 2), snap); if (!cfg.runeCooldownHudStyle.isCustom()) cfg.runeCooldownHudStyle = RuneCooldownHud.Style.COMPACT; return true; }
             case 8 -> { int pw = VoiceMusicHud.width(mc, true), ph = VoiceMusicHud.height(); cfg.voiceHudX = clampSnapX(rx, pw, 4, Math.max(4, width - pw - 4), snap); cfg.voiceHudY = clampSnapY(ry, ph, 4, Math.max(4, height - ph - 4), snap); return true; }
             case 7 -> { int pw = TreasureChestTracker.width(mc, true), ph = TreasureChestTracker.height(true); cfg.treasureHudX = clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap); cfg.treasureHudY = clampSnapY(ry, ph, 2, Math.max(2, height - ph - 2), snap); return true; }

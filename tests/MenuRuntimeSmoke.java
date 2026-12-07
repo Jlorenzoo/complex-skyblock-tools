@@ -2301,7 +2301,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         {"3","Regular"},{"3","Void Rod"},{"3","Oni Rod"},{"15","Current Haul"},
                         {"13","Item stats"},{"13","Rate tests"},{"13","XP & Mining"},
                         {"14","Farming & GC"},{"14","Fish (/pw)"},{"14","Fish (/sell)"},{"14","Shared"},
-                        {"4","All HUDs"},{"4","Earnings & Voice"},{"4","Runes & Gear"},{"4","Treasure"},
+                        {"4","All HUDs"},{"4","Earnings & Voice"},{"4","Runes & Gear"},{"4","Treasure"},{"4","Chef"},
                         {"6","Keybinds"},{"6","Display & AFK"},{"6","Chat & Sounds"},{"6","Updates"}
                     };
                     int index=topicTestIndex;

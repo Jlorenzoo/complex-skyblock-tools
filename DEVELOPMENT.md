@@ -388,3 +388,16 @@ VoiceMusicStateTest covers source/mute/PTT states, stale data and loopback URL
 validation. -Dtoolkit.voicePreviewOnly=true runs the configured-pack private Xvfb
 check for the real optional bridge, setting/search/persistence, dragging, all four
 source states and input/connection warnings in both themes and compact layouts.
+
+## Chef timer
+
+**HUD & Overlays → Chef** (also `/toolkit chef`) provides an automatic countdown timer
+for Chef minions of any rarity or level. Opening a Chef menu (such as `[Mythical] [Lvl. 9] Chef`)
+and depositing ingredients in **Chef Kitchen** (`✔ Deposited <N> ingredients.`) automatically
+starts the timer using the user-configured duration (15m default; accepts formats like `15m`,
+`1h 30m`, `90s`, `15:00`, or plain minutes from 1 second to 24 hours). When the timer finishes,
+Complexify displays a 5-second on-screen popup (over gameplay and open container screens), plays
+the configurable **Chef timer ready** sound from the Sound Library, optionally flashes the screen
+border, and highlights `Chef · Ready!` on the draggable countdown HUD. Disconnecting or toggling
+the feature off clears active timers. `ChefTimerStateTest` and `VisualAlertTest` cover menu
+detection, deposit parsing, spoof rejection, duration formats, completion alerts and reset.

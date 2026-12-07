@@ -114,7 +114,7 @@ def regressionClasses = [
     'com.skyblocktoolkit.UpdateChannelTest', 'com.skyblocktoolkit.StartupJoinTest',
     'LevelRendererResizeTest', 'com.skyblocktoolkit.CropHarvestTrackerTest',
     'com.skyblocktoolkit.VisualAlertTest',
-    'com.skyblocktoolkit.BoneLeggingsTrackerTest', 'com.skyblocktoolkit.SeasonalCooldownsTest', 'com.skyblocktoolkit.GoldShardEarningsTest', 'com.skyblocktoolkit.TreasureChestStateTest',
+    'com.skyblocktoolkit.BoneLeggingsTrackerTest', 'com.skyblocktoolkit.SeasonalCooldownsTest', 'com.skyblocktoolkit.GoldShardEarningsTest', 'com.skyblocktoolkit.TreasureChestStateTest', 'com.skyblocktoolkit.ChefTimerStateTest',
     'com.skyblocktoolkit.ItemStatsHistoryTest', 'com.skyblocktoolkit.ItemStatsAutomationTest', 'com.skyblocktoolkit.ItemStatsLocationTest',
     'com.skyblocktoolkit.ItemStatsVisibilityTest', 'com.skyblocktoolkit.VoiceMusicStateTest'
 ]

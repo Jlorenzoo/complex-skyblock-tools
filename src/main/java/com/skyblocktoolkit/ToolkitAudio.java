@@ -51,7 +51,8 @@ public final class ToolkitAudio {
         AUCTION("Auction sale", Sample.COINS, Sample.REWARD, Sample.GLASS,
             Sample.PLING, Sample.LEVEL_UP, Sample.ORB, Sample.AMETHYST, Sample.BELL),
         SPEED("Bone Leggings speed", Sample.RISE, Sample.GLASS, Sample.SOFT, Sample.CLASSIC),
-        SEASONAL_COOLDOWN("Seasonal cooldown ready", Sample.AMETHYST, Sample.RISE, Sample.PLUCK, Sample.ORB);
+        SEASONAL_COOLDOWN("Seasonal cooldown ready", Sample.AMETHYST, Sample.RISE, Sample.PLUCK, Sample.ORB),
+        CHEF_TIMER("Chef timer ready", Sample.REWARD, Sample.BELL, Sample.AMETHYST, Sample.RISE, Sample.PLING, Sample.LEVEL_UP, Sample.GLASS);
 
         public final String label;
         final List<Sample> choices;
@@ -106,6 +107,10 @@ public final class ToolkitAudio {
         playSelected(Cue.SEASONAL_COOLDOWN, mc, 0.9f, 1.9);
     }
 
+    public static void playChefTimer(Minecraft mc) {
+        playSelected(Cue.CHEF_TIMER, mc, 0.85f, 1.9);
+    }
+
     public static void preview(Cue cue) {
         var fishing = ToolkitMod.FISHING;
         switch (cue) {
@@ -120,6 +125,7 @@ public final class ToolkitAudio {
             case AUCTION -> AhSaleNotifier.playPreviewSound();
             case SPEED -> playSpeed(Minecraft.getInstance());
             case SEASONAL_COOLDOWN -> playSeasonalCooldown(Minecraft.getInstance());
+            case CHEF_TIMER -> playChefTimer(Minecraft.getInstance());
         }
     }
 }

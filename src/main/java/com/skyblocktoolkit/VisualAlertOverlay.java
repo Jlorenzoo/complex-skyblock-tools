@@ -10,7 +10,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
  * qualifying coconut hits, general boosters, and expiring booster timers.
  */
 public final class VisualAlertOverlay {
-    public enum AlertKind { COCONUT, MONEY, XP, EXPIRING }
+    public enum AlertKind { COCONUT, MONEY, XP, EXPIRING, CHEF_STARTED, CHEF_DONE }
 
     private static AlertKind currentKind = AlertKind.COCONUT;
     private static String title = "";
@@ -19,6 +19,7 @@ public final class VisualAlertOverlay {
     private static long startTime = 0;
     private static boolean isPreview = false;
     public static final long DURATION_MS = 1800;
+    public static final long CHEF_DONE_DURATION_MS = 5000;
     public static final long FADE_DURATION_MS = 500;
 
     private static boolean alertedMoney = false;
@@ -85,9 +86,47 @@ public final class VisualAlertOverlay {
         isPreview = true;
     }
 
+    public static void triggerChefStarted(int durationSeconds, int ingredients, String chefLabel) {
+        currentKind = AlertKind.CHEF_STARTED;
+        isPreview = false;
+        title = "Chef timer started";
+        String duration = ChefTimerState.formatDurationSetting(durationSeconds);
+        if (chefLabel != null && !chefLabel.isEmpty()) {
+            subtitle = duration + " · " + chefLabel;
+        } else if (ingredients > 0) {
+            subtitle = duration + " · " + ingredients + (ingredients == 1 ? " ingredient" : " ingredients");
+        } else {
+            subtitle = duration + " countdown active";
+        }
+        accentColor = ToolkitTheme.CHEF_TIMER & 0xFFFFFF;
+        startTime = System.currentTimeMillis();
+    }
+
+    public static void triggerChefDone(String chefLabel, int ingredients) {
+        currentKind = AlertKind.CHEF_DONE;
+        isPreview = false;
+        title = "Chef timer ready";
+        if (chefLabel != null && !chefLabel.isEmpty()) {
+            subtitle = "Check " + chefLabel;
+        } else {
+            subtitle = "Time to check your Chef";
+        }
+        accentColor = ToolkitTheme.CHEF_TIMER & 0xFFFFFF;
+        startTime = System.currentTimeMillis();
+    }
+
+    public static void previewChefAlert() {
+        triggerChefDone("Mythical Lvl. 9 Chef", 10);
+        isPreview = true;
+    }
+
     public static void previewXpAlert() {
         triggerXpBooster(100, "Experience booster", 300);
         isPreview = true;
+    }
+
+    private static long currentDurationMs() {
+        return currentKind == AlertKind.CHEF_DONE ? CHEF_DONE_DURATION_MS : DURATION_MS;
     }
 
     public static boolean isActive() {
@@ -95,7 +134,7 @@ public final class VisualAlertOverlay {
     }
 
     public static boolean isActive(long now) {
-        return startTime > 0 && now - startTime < DURATION_MS;
+        return startTime > 0 && now - startTime < currentDurationMs();
     }
 
     public static void reset() {
@@ -160,8 +199,9 @@ public final class VisualAlertOverlay {
     public static void render(GuiGraphicsExtractor g, int width, int height) {
         long now = System.currentTimeMillis();
         if (!isActive(now)) return;
+        long durationMs = currentDurationMs();
         long elapsed = now - startTime;
-        if (elapsed >= DURATION_MS) return;
+        if (elapsed >= durationMs) return;
 
         boolean showBanner = true;
         boolean showFlash = false;
@@ -169,7 +209,10 @@ public final class VisualAlertOverlay {
             var cfg = ToolkitConfig.get();
             if (isPreview) {
                 showBanner = true;
-                showFlash = (currentKind == AlertKind.COCONUT) ? cfg.coconutFlash : (currentKind == AlertKind.EXPIRING ? cfg.expiringFlash : true);
+                showFlash = (currentKind == AlertKind.COCONUT) ? cfg.coconutFlash
+                        : (currentKind == AlertKind.EXPIRING ? cfg.expiringFlash
+                        : (currentKind == AlertKind.CHEF_DONE ? cfg.chefTimerFlash
+                        : currentKind != AlertKind.CHEF_STARTED));
             } else if (currentKind == AlertKind.COCONUT) {
                 showBanner = cfg.coconutVisualAlert;
                 showFlash = cfg.coconutFlash;
@@ -187,6 +230,12 @@ public final class VisualAlertOverlay {
             } else if (currentKind == AlertKind.XP) {
                 showBanner = cfg.xpVisualAlert;
                 showFlash = false;
+            } else if (currentKind == AlertKind.CHEF_STARTED) {
+                showBanner = cfg.chefTimerPopup;
+                showFlash = false;
+            } else if (currentKind == AlertKind.CHEF_DONE) {
+                showBanner = cfg.chefTimerPopup;
+                showFlash = cfg.chefTimerFlash;
             }
         } catch (Throwable ignored) {}
 
@@ -195,10 +244,10 @@ public final class VisualAlertOverlay {
         float alpha;
         if (elapsed < 100) {
             alpha = elapsed / 100.0f;
-        } else if (elapsed < (DURATION_MS - FADE_DURATION_MS)) {
+        } else if (elapsed < (durationMs - FADE_DURATION_MS)) {
             alpha = 1.0f;
         } else {
-            alpha = 1.0f - (float) (elapsed - (DURATION_MS - FADE_DURATION_MS)) / FADE_DURATION_MS;
+            alpha = 1.0f - (float) (elapsed - (durationMs - FADE_DURATION_MS)) / FADE_DURATION_MS;
         }
         alpha = Math.clamp(alpha, 0.0f, 1.0f);
 
