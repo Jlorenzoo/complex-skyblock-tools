@@ -30,8 +30,9 @@ public final class TreasureChestTracker {
     private static Object connection, menu;
     private static long lastSeconds = -1;
     private static int ticks;
-    private static final List<String> PREVIEW = List.of("Treasure · 0:55:37", "Epic · Tomb · ~1/2 observed",
-        "Mythic · Realm · 0/2 observed", "150 shards · Epic Tomb");
+    private static final String POSSIBLE_REWARD = "Possible:";
+    private static final List<String> PREVIEW = List.of("Treasure · 0:55:37", "Epic · Tomb · 1 or 2 left",
+        "Rare · Realm · 1 or 2 left", "Mythic · Realm · 1 left", "150 shards", "Possible: Epic Tomb / Rare Realm");
     private static final int BG_CARD = 0xC20C0F15, BG_STRIP = 0xA80C0F15, BORDER_GLASS = 0x26FFFFFF, DIVIDER = 0x1EFFFFFF,
         COLOR_GOLD = 0xFFF2C14E, COLOR_MYTHIC = 0xFFC084FC, COLOR_EPIC = 0xFFA78BFA, COLOR_RARE = 0xFF56CCF2,
         COLOR_COMMON = 0xFFD0D5DD, COLOR_MUTED = 0xFF9BA3B5, COLOR_VALUE = 0xFFF5F7FB;
@@ -149,7 +150,7 @@ public final class TreasureChestTracker {
                 String line = rows.get(i); int cy = 21 + (i - 1) * 12, tx = 11;
                 g.fill(6, cy + 1, 8, cy + 10, lineAccent(line));
                 if (icons) { ToolkitTheme.drawItem(g, lineIcon(line), tx, cy, 10); tx += 13; }
-                drawClip(g, f, line, tx, cy + 1.5f, w - tx - 5, line.startsWith("Matches:") ? COLOR_MUTED : COLOR_VALUE, 0.80f, false);
+                drawClip(g, f, line, tx, cy + 1.5f, w - tx - 5, line.startsWith(POSSIBLE_REWARD) ? COLOR_MUTED : COLOR_VALUE, 0.80f, false);
             }
             return;
         }
@@ -168,7 +169,7 @@ public final class TreasureChestTracker {
             if (icons) { ToolkitTheme.drawItem(g, i == 0 ? chestIcon() : lineIcon(line), tx, top + 1, 10); tx += 13; }
             int maxW = w - tx - (clean ? 0 : 5);
             if (i == 0) drawHeader(g, f, line, tx, top + (clean ? 2f : 2.5f), maxW, 0.88f, clean);
-            else drawClip(g, f, line, tx, top + (clean ? 2f : 3f), maxW, clean ? lineAccent(line) : (line.startsWith("Matches:") ? COLOR_MUTED : COLOR_VALUE), 0.80f, clean);
+            else drawClip(g, f, line, tx, top + (clean ? 2f : 3f), maxW, clean ? lineAccent(line) : (line.startsWith(POSSIBLE_REWARD) ? COLOR_MUTED : COLOR_VALUE), 0.80f, clean);
         }
     }
 
@@ -189,14 +190,14 @@ public final class TreasureChestTracker {
         if (s.startsWith("mythic")) return COLOR_MYTHIC;
         if (s.startsWith("legendary") || s.contains("shard")) return COLOR_GOLD;
         if (s.startsWith("epic")) return COLOR_EPIC;
-        if (s.startsWith("rare") || s.startsWith("matches:")) return COLOR_RARE;
+        if (s.startsWith("rare") || l.startsWith(POSSIBLE_REWARD)) return COLOR_RARE;
         return COLOR_COMMON;
     }
 
     private static ItemStack lineIcon(String l) {
         String s = l.toLowerCase(Locale.ROOT);
         if (s.contains("shard")) return shardIcon();
-        if (s.startsWith("matches:")) return poolIcon();
+        if (l.startsWith(POSSIBLE_REWARD)) return poolIcon();
         if (s.startsWith("mythic") || s.startsWith("legendary") || s.startsWith("epic")) return enderChestIcon();
         return chestIcon();
     }

@@ -53,7 +53,7 @@ public final class TreasureChestState {
         }
         var open=OPEN.matcher(text);if(!open.matches())return;
         EnumSet<Rarity> pools=EnumSet.allOf(Rarity.class);var shards=SHARDS.matcher(open.group(4));
-        String detail="Item reward";
+        String detail=open.group(4);
         if(shards.find()){
             int amount;try{amount=Integer.parseInt(shards.group(1));}catch(NumberFormatException e){return;}
             pools.removeIf(r->amount<r.min||amount>r.max);detail=amount+" shards";
@@ -75,8 +75,8 @@ public final class TreasureChestState {
         reward = switch (candidates.size()) {
             case 0 -> List.of(detail + " · no matching chest");
             case 1 -> List.of(detail + " · " + candidates.getFirst().label());
-            default -> List.of(detail + " · unassigned",
-                    "Matches: " + String.join(" / ", candidates.stream().map(Chest::label).toList()));
+            default -> List.of(detail,
+                    "Possible: " + String.join(" / ", candidates.stream().map(Chest::label).distinct().toList()));
         };
         rewardAt = now;
     }
@@ -91,11 +91,14 @@ public final class TreasureChestState {
         int timerRows=result.size();
         if(showChests){
             for(var c:chests)if(now-c.at<seconds*1000L){
-                int opens = infer ? c.matched : c.confirmed;
-                String count = Integer.toString(opens);
-                if (infer && c.possible > opens) count += "–" + c.possible;
-                if (opens > c.confirmed) count = "~" + count;
-                result.add(c.rarity.label+" · "+c.location+" · "+count+"/2 observed");
+                int mostLeft = 2 - (infer ? c.matched : c.confirmed);
+                int fewestLeft = 2 - (infer ? c.possible : c.confirmed);
+                String count = switch (mostLeft - fewestLeft) {
+                    case 1 -> fewestLeft + " or " + mostLeft;
+                    case 2 -> "0, 1 or 2";
+                    default -> Integer.toString(mostLeft);
+                };
+                result.add(c.rarity.label + " · " + c.location + " · " + count + " left");
             }
             if(infer&&now-rewardAt<seconds*1000L&&result.size()>timerRows)result.addAll(reward);
         }

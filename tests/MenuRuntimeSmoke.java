@@ -1026,7 +1026,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         TreasureChestTracker.chat("An Epic Treasure Chest was discovered in PHARAOH'S TOMB");
         TreasureChestTracker.chat("Pilot opened the Treasure Chest and received: Gold Shard 150x");
         var rewardRows = TreasureChestTracker.STATE.lines(rewardTime, 120, true, true, true);
-        check(rewardRows.equals(java.util.List.of("Epic · Tomb · ~1/2 observed", "150 shards · Epic Tomb")),
+        check(rewardRows.equals(java.util.List.of("Epic · Tomb · 1 left", "150 shards · Epic Tomb")),
             "A chat reward matches the only compatible discovered chest");
         TreasureChestTracker.STATE.reset();
         cfg.treasureHudX=180;cfg.treasureHudY=140;cfg.treasureScale=1;
