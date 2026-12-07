@@ -67,6 +67,10 @@ public final class ToolkitLayoutTest {
    throw new AssertionError("Sound Library merged into Utilities / Chat & Sounds (page 6)");
   if(ToolkitSearch.find("fishing alert volume").stream().noneMatch(e->e.page()==3&&e.section().equals("Regular")))
    throw new AssertionError("Fishing alert volume must be searchable in Fishing (page 3)");
+  if(ToolkitSearch.find("catch popup").stream().noneMatch(e->e.page()==3&&e.section().equals("Regular")&&e.setting().equals("Catch popup"))
+     ||ToolkitSearch.find("catch popup").stream().noneMatch(e->e.page()==4&&e.section().equals("All HUDs")&&e.setting().equals("Catch popup"))
+     ||ToolkitSearch.find("catch popup position").stream().noneMatch(e->e.page()==3&&e.section().equals("Regular")&&"Catch popup options".equals(e.subPage())))
+   throw new AssertionError("Catch popup settings must be searchable in Fishing (page 3) and All HUDs (page 4)");
   if(ToolkitSearch.find("treasure chest timer").stream().noneMatch(e->e.page()==4&&e.section().equals("Treasure")))
    throw new AssertionError("Treasure chest timer must be searchable in HUD & Overlays (page 4)");
   if(ToolkitSearch.find("chat appearance").size()!=5)throw new AssertionError("Appearance group is discoverable by name");

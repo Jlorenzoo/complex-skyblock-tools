@@ -104,7 +104,7 @@ tasks.named('test') { enabled = false } // Suites use standalone main methods.
 def regressionClasses = [
     'com.moneybooster.BoosterClockTest', 'com.moneybooster.BoosterHistoryTest',
     'com.moneybooster.BoosterTimersTest', 'com.moneybooster.CoconutAlertTest',
-    'FishingEarningsTest', 'com.fishingpings.FishingSignalsTest',
+    'FishingEarningsTest', 'com.fishingpings.FishingSignalsTest', 'com.fishingpings.CatchPopupStateTest',
     'com.moneybooster.MoneyLedgerTest',
     'com.moneybooster.RollingEarningsTest', 'com.moneybooster.XpEarningsTest',
     'com.moneybooster.EarningsActivityTest', 'EarningsHudStackTest', 'ToolkitLayoutTest',

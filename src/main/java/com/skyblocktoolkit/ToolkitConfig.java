@@ -57,6 +57,9 @@ public final class ToolkitConfig {
     public boolean fishEarningsHud=com.moneybooster.ModConfig.getInstance().isAverageEnabled(),rateTestHud=true;
     public boolean clearHarvest=true;
     public int fishHudX=12,fishHudY=58;
+    public boolean catchPopupHud=true;
+    public com.fishingpings.CatchPopupState.Position catchPopupPosition=com.fishingpings.CatchPopupState.Position.ABOVE_HOTBAR;
+    public int catchPopupHudX=-1,catchPopupHudY=-1;
     private List<EarningsHudStack.Row> earningsHudOrder=EarningsHudStack.DEFAULT_ORDER;
     public EarningsHud.Style earningsHudStyle=EarningsHud.Style.CLEAN;
     public boolean earningsShowIcons=true;
@@ -149,6 +152,13 @@ public final class ToolkitConfig {
             if(j.has("cropHarvestHudY"))cropHarvestHudY=Math.clamp(j.get("cropHarvestHudY").getAsInt(),0,10000);
             if(j.has("fishHudX"))fishHudX=Math.clamp(j.get("fishHudX").getAsInt(),0,10000);
             if(j.has("fishHudY"))fishHudY=Math.clamp(j.get("fishHudY").getAsInt(),0,10000);
+            if(j.has("catchPopupHud"))catchPopupHud=j.get("catchPopupHud").getAsBoolean();
+            if(j.get("catchPopupPosition") instanceof JsonPrimitive pos&&pos.isString()){
+                try{catchPopupPosition=com.fishingpings.CatchPopupState.Position.valueOf(pos.getAsString());}
+                catch(IllegalArgumentException ignored){}
+            }
+            if(j.has("catchPopupHudX"))catchPopupHudX=Math.clamp(j.get("catchPopupHudX").getAsInt(),-1,10000);
+            if(j.has("catchPopupHudY"))catchPopupHudY=Math.clamp(j.get("catchPopupHudY").getAsInt(),-1,10000);
             if(j.get("earningsHudOrder") instanceof JsonArray orderArr){
                 var names=new ArrayList<String>(orderArr.size());
                 for(var el:orderArr)if(el.isJsonPrimitive()&&el.getAsJsonPrimitive().isString())names.add(el.getAsString());
@@ -333,6 +343,9 @@ public final class ToolkitConfig {
             j.addProperty("cropHarvestHudX",cropHarvestHudX);
             j.addProperty("cropHarvestHudY",cropHarvestHudY);
             j.addProperty("fishHudX",fishHudX);j.addProperty("fishHudY",fishHudY);
+            j.addProperty("catchPopupHud",catchPopupHud);
+            j.addProperty("catchPopupPosition",catchPopupPosition.name());
+            j.addProperty("catchPopupHudX",catchPopupHudX);j.addProperty("catchPopupHudY",catchPopupHudY);
             var orderArr=new JsonArray();
             for(var row:earningsHudOrder)orderArr.add(row.name());
             j.add("earningsHudOrder",orderArr);

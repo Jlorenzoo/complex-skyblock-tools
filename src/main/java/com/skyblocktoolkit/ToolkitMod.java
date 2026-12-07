@@ -83,11 +83,17 @@ public final class ToolkitMod implements ClientModInitializer {
                 BoneLeggingsTracker.chat(mc,text);
                 SeasonalCooldownAlerts.chat(mc,text);
                 TreasureChestTracker.connection(mc.getConnection());TreasureChestTracker.chat(message);
+                CatchPopupHud.chat(mc,text);
             }
         });
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.CHAT.register((message,signed,sender,type,time)->{
             // Fabric also reports server messages delivered as profileless chat here.
-            if(signed==null&&sender==null)SeasonalCooldownAlerts.chat(Minecraft.getInstance(),message.getString());
+            if(signed==null&&sender==null){
+                var mc=Minecraft.getInstance();
+                String text=message.getString();
+                SeasonalCooldownAlerts.chat(mc,text);
+                CatchPopupHud.chat(mc,text);
+            }
         });
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.attachElementBefore(
             net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.CHAT,
@@ -126,6 +132,11 @@ public final class ToolkitMod implements ClientModInitializer {
             net.minecraft.resources.Identifier.fromNamespaceAndPath("skyblocktoolkit","rune_cooldowns"),
             (g,delta)->RuneCooldownHud.render(g,net.minecraft.client.Minecraft.getInstance()));
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+            net.minecraft.resources.Identifier.fromNamespaceAndPath("skyblocktoolkit","catch_popup"),
+            (g,delta)->{var mc=net.minecraft.client.Minecraft.getInstance();
+                if(ToolkitConfig.get().catchPopupHud&&mc.player!=null&&mc.gui.screen()==null&&!mc.gui.hud.isHidden()&&!BlackoutManager.isActive())CatchPopupHud.render(g,mc,false);
+            });
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
             net.minecraft.resources.Identifier.fromNamespaceAndPath("skyblocktoolkit","earnings_details"),
             (g,delta)->{
                 if(!BlackoutManager.isActive())
@@ -136,6 +147,7 @@ public final class ToolkitMod implements ClientModInitializer {
             optimizeOptions(mc);
             VoiceMusicHud.tick();
             TreasureChestTracker.tick(mc);
+            CatchPopupHud.tick(mc);
             SeasonalCooldownAlerts.tick(mc);
             BoneLeggingsTracker.connection(mc.getConnection());
             UpdateManager.tick();
