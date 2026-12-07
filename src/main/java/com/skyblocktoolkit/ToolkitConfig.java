@@ -59,6 +59,7 @@ public final class ToolkitConfig {
     public boolean boneLeggingsSpeedAlert=true;
     public boolean soulmateCooldownSound,shuffleDeckCooldownSound,otherSeasonalCooldownSounds;
     RuneCooldownHud.Style runeCooldownHudStyle=RuneCooldownHud.Style.SERVER;
+    boolean runeCooldownHudVisible=true;
     int runeCooldownHudX=RuneCooldownHud.DEFAULT_X,runeCooldownHudY=RuneCooldownHud.DEFAULT_Y;
     int runeCooldownHudSize=RuneCooldownHud.DEFAULT_SIZE;
     public boolean boneLeggingsHud=true,boneLeggingsAlwaysVisible=false;
@@ -167,7 +168,12 @@ public final class ToolkitConfig {
             if(j.has("soulmateCooldownSound"))soulmateCooldownSound=j.get("soulmateCooldownSound").getAsBoolean();
             if(j.has("shuffleDeckCooldownSound"))shuffleDeckCooldownSound=j.get("shuffleDeckCooldownSound").getAsBoolean();
             if(j.has("otherSeasonalCooldownSounds"))otherSeasonalCooldownSounds=j.get("otherSeasonalCooldownSounds").getAsBoolean();
-            if(j.has("runeCooldownHudStyle"))runeCooldownHudStyle=RuneCooldownHud.Style.fromConfig(j.get("runeCooldownHudStyle").getAsString());
+            if(j.has("runeCooldownHudStyle")){
+                String style=j.get("runeCooldownHudStyle").getAsString();
+                runeCooldownHudStyle=RuneCooldownHud.Style.fromConfig(style);
+                runeCooldownHudVisible=!"HIDDEN".equals(style);
+            }
+            if(j.has("runeCooldownHudVisible"))runeCooldownHudVisible=j.get("runeCooldownHudVisible").getAsBoolean();
             if(j.has("runeCooldownHudX"))runeCooldownHudX=Math.clamp(j.get("runeCooldownHudX").getAsInt(),2,10000);
             if(j.has("runeCooldownHudY"))runeCooldownHudY=Math.clamp(j.get("runeCooldownHudY").getAsInt(),2,10000);
             if(j.has("runeCooldownHudSize"))runeCooldownHudSize=RuneCooldownHud.clampSize(j.get("runeCooldownHudSize").getAsInt());
@@ -355,6 +361,7 @@ public final class ToolkitConfig {
             j.addProperty("shuffleDeckCooldownSound",shuffleDeckCooldownSound);
             j.addProperty("otherSeasonalCooldownSounds",otherSeasonalCooldownSounds);
             j.addProperty("runeCooldownHudStyle",runeCooldownHudStyle.name());
+            j.addProperty("runeCooldownHudVisible",runeCooldownHudVisible);
             j.addProperty("runeCooldownHudX",runeCooldownHudX);
             j.addProperty("runeCooldownHudY",runeCooldownHudY);
             j.addProperty("runeCooldownHudSize",runeCooldownHudSize);

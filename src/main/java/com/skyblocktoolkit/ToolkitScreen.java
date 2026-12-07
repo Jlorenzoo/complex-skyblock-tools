@@ -1642,22 +1642,23 @@ public final class ToolkitScreen extends Screen {
             buildBoneLeggingsSettings(16);
         }
         if(topic("Cooldowns",0)){
-            dropdown("Rune cooldown display",16,()->cfg.runeCooldownHudStyle.label,
+            toggle("Show rune cooldowns",16,()->cfg.runeCooldownHudVisible,()->cfg.runeCooldownHudVisible=!cfg.runeCooldownHudVisible);
+            dropdown("Rune cooldown display",40,()->cfg.runeCooldownHudStyle.label,
                 anchor->openDropdown(anchor,List.of(RuneCooldownHud.Style.values()),cfg.runeCooldownHudStyle,style->style.label,
                     style->cfg.runeCooldownHudStyle=style));
-            dropdown("Rune cooldown size",40,()->cfg.runeCooldownHudSize+"%",
+            dropdown("Rune cooldown size",64,()->cfg.runeCooldownHudSize+"%",
                 anchor->openDropdown(anchor,RuneCooldownHud.SIZES,cfg.runeCooldownHudSize,size->size+"%",size->{
                     cfg.runeCooldownHudSize=size;
                     cfg.runeCooldownHudStyle=RuneCooldownHud.Style.CUSTOM;
                 }));
-            button("Move rune cooldowns",64,()->{go(5);selectedHudId=RUNE_HUD_ID;});
-            toggle("Soulmate","Play a sound when the ability is ready again.",96,
+            button("Move rune cooldowns",88,()->{go(5);selectedHudId=RUNE_HUD_ID;});
+            toggle("Soulmate","Play a sound when the ability is ready again.",120,
                 ()->cfg.soulmateCooldownSound,()->cfg.soulmateCooldownSound=!cfg.soulmateCooldownSound);
-            toggle("Shuffle Deck",128,()->cfg.shuffleDeckCooldownSound,()->cfg.shuffleDeckCooldownSound=!cfg.shuffleDeckCooldownSound);
-            toggle("Other seasonal abilities",152,()->cfg.otherSeasonalCooldownSounds,()->cfg.otherSeasonalCooldownSounds=!cfg.otherSeasonalCooldownSounds);
+            toggle("Shuffle Deck",152,()->cfg.shuffleDeckCooldownSound,()->cfg.shuffleDeckCooldownSound=!cfg.shuffleDeckCooldownSound);
+            toggle("Other seasonal abilities",176,()->cfg.otherSeasonalCooldownSounds,()->cfg.otherSeasonalCooldownSounds=!cfg.otherSeasonalCooldownSounds);
             var cue=ToolkitAudio.Cue.SEASONAL_COOLDOWN;
-            dropdown("Cooldown sound",184,()->cfg.audioChoice(cue).label,anchor->openAudioSamples(anchor,cue));
-            button("Preview cooldown sound",208,()->ToolkitAudio.preview(cue));
+            dropdown("Cooldown sound",208,()->cfg.audioChoice(cue).label,anchor->openAudioSamples(anchor,cue));
+            button("Preview cooldown sound",232,()->ToolkitAudio.preview(cue));
         }
         if(topic("Treasure",0)){
             toggle("Treasure chest timer","Open the treasure menu to sync the countdown.",16,()->cfg.treasureChestHud,()->cfg.treasureChestHud=!cfg.treasureChestHud);
@@ -2315,7 +2316,7 @@ public final class ToolkitScreen extends Screen {
             case 5->cfg.cropHarvestHud;
             case 6->cfg.boneLeggingsHud;
             case 7->cfg.treasureChestHud;
-            case RUNE_HUD_ID->cfg.runeCooldownHudStyle!=RuneCooldownHud.Style.HIDDEN;
+            case RUNE_HUD_ID->cfg.runeCooldownHudVisible;
             case 8->cfg.voiceMusicHud;
             default->true;
         };
@@ -2555,7 +2556,7 @@ public final class ToolkitScreen extends Screen {
                     else if(part.id()==6)cfg.boneLeggingsHud=!cfg.boneLeggingsHud;
                     else if(part.id()==7)cfg.treasureChestHud=!cfg.treasureChestHud;
                     else if(part.id()==8)cfg.voiceMusicHud=!cfg.voiceMusicHud;
-                    else if(part.id()==RUNE_HUD_ID)cfg.runeCooldownHudStyle=part.visible()?RuneCooldownHud.Style.HIDDEN:RuneCooldownHud.Style.CUSTOM;
+                    else if(part.id()==RUNE_HUD_ID)cfg.runeCooldownHudVisible=!cfg.runeCooldownHudVisible;
                     persist();return true;
                 }
             }

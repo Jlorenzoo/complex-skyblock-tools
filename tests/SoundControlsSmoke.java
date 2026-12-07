@@ -28,6 +28,12 @@ public final class SoundControlsSmoke implements PreLaunchEntrypoint {
             check(Arrays.stream(packets.getDeclaredMethods()).anyMatch(m -> m.getName().contains("toolkit$experienceSync")),"XP synchronization injection");
             var textDisplay=Class.forName("net.minecraft.world.entity.Display$TextDisplay",false,getClass().getClassLoader());
             check(Arrays.stream(textDisplay.getDeclaredMethods()).anyMatch(m -> m.getName().contains("toolkit$observeAbilityText")),"Seasonal cooldown TextDisplay injection");
+            var displayRenderer=Class.forName("net.minecraft.client.renderer.entity.DisplayRenderer",false,getClass().getClassLoader());
+            check(Arrays.stream(displayRenderer.getDeclaredMethods()).anyMatch(m -> m.getName().contains("toolkit$collectRuneHudLayers")),
+                "Rune cooldown artwork submission injection");
+            var levelRenderer=Class.forName("net.minecraft.client.renderer.LevelRenderer",false,getClass().getClassLoader());
+            check(Arrays.stream(levelRenderer.getDeclaredMethods()).anyMatch(m -> m.getName().contains("toolkit$finishRuneHudDisplayBatch")),
+                "Rune cooldown layer batching injection");
 
             var configDir = FabricLoader.getInstance().getConfigDir();
             Files.createDirectories(configDir);

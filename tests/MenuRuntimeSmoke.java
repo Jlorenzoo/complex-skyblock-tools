@@ -1200,6 +1200,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             case 0 -> {
                 cfg.lightMode = sample % 2 == 1;
                 cfg.runeCooldownHudStyle = RuneCooldownHud.Style.SERVER;
+                cfg.runeCooldownHudVisible = true;
                 cfg.runeCooldownHudSize = RuneCooldownHud.DEFAULT_SIZE;
                 RuneCooldownHud.resetPosition(cfg);
                 mc.getWindow().setWindowed(sample >= 2 ? 1000 : 1280, 800);
@@ -1243,8 +1244,19 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             case 2 -> capture(mc, "rune-hud-editor-" + sample);
             case 3 -> {
                 mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE, 0, 0));
-                selectDropdown(mc, "Rune cooldown display", RuneCooldownHud.Style.HIDDEN.ordinal());
-                check(cfg.runeCooldownHudStyle == RuneCooldownHud.Style.HIDDEN, "Hide rune cards");
+                search(mc, "show rune cooldowns");
+                pressTopic(mc, "Show rune cooldowns");
+                check(!cfg.runeCooldownHudVisible && cfg.runeCooldownHudStyle == RuneCooldownHud.Style.CUSTOM,
+                    "The off switch hides the cards and remembers Custom");
+                var constructor = ToolkitConfig.class.getDeclaredConstructor();
+                constructor.setAccessible(true);
+                var reloaded = constructor.newInstance();
+                check(!reloaded.runeCooldownHudVisible && reloaded.runeCooldownHudStyle == RuneCooldownHud.Style.CUSTOM,
+                    "The display visibility and style persist separately");
+                pressTopic(mc, "Show rune cooldowns");
+                check(cfg.runeCooldownHudVisible && cfg.runeCooldownHudStyle == RuneCooldownHud.Style.CUSTOM,
+                    "Turning the cards back on restores Custom");
+                search(mc, "");
                 selectDropdown(mc, "Rune cooldown display", RuneCooldownHud.Style.SERVER.ordinal());
                 check(cfg.runeCooldownHudStyle == RuneCooldownHud.Style.SERVER, "Restore the original server cards");
             }
@@ -1305,18 +1317,16 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
     }
 
     private static void checkRuneDisplayRenderer(Minecraft mc) throws Exception {
-        var state = new net.minecraft.client.renderer.entity.state.TextDisplayEntityRenderState();
-        state.entityType = net.minecraft.world.entity.EntityType.TEXT_DISPLAY;
-        var text = Component.literal("Shuffle Deck V\nCooldown: 2m 29s");
-        state.textRenderState = new net.minecraft.world.entity.Display.TextDisplay.TextRenderState(text, 200,
-            progress -> 255, progress -> 0, (byte)0);
-        state.cachedInfo = new net.minecraft.world.entity.Display.TextDisplay.CachedInfo(java.util.List.of(
-            new net.minecraft.world.entity.Display.TextDisplay.CachedLine(text.getVisualOrderText(), mc.font.width(text))), mc.font.width(text));
+        var shuffle = runeTextDisplay(mc, "Shuffle Deck V\nCooldown: 38s");
+        var soulmate = runeTextDisplay(mc, "Soulmate III\nCooldown: 39s");
+        var frame = runeTextDisplay(mc, Component.literal("\uE100")
+            .append(Component.literal("width alignment").withStyle(style -> style.withColor(0x040609))));
+        var progress = runeTextDisplay(mc, "\uE101");
+        var otherText = runeTextDisplay(mc, "Farming leaderboard");
+        var item = new net.minecraft.client.renderer.entity.state.ItemDisplayEntityRenderState();
         var renderer = (net.minecraft.client.renderer.entity.DisplayRenderer.TextDisplayRenderer)
-            mc.getEntityRenderDispatcher().getRenderer(state);
+            mc.getEntityRenderDispatcher().getRenderer(shuffle);
         var nodes = new net.minecraft.client.renderer.SubmitNodeStorage();
-        var pose = new com.mojang.blaze3d.vertex.PoseStack();
-        pose.translate(0, 600, 0);
         var view = com.mojang.blaze3d.systems.RenderSystem.getModelViewStack();
         view.pushMatrix();
         view.identity();
@@ -1325,35 +1335,68 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         var config = ToolkitConfig.get();
         try {
             RuneCooldownHud.beginWorldFrame(mc);
-            renderer.submitInner(state, pose, nodes, 0, 0);
-            check(!nodes.getSubmitsPerOrder().isEmpty(), "Vanilla renders the original card in Server mode");
-            nodes.clear();
-            config.runeCooldownHudStyle = RuneCooldownHud.Style.CUSTOM;
-            enabled.setBoolean(null, true); // Emulate the Complex connection with offline display data.
-            renderer.submitInner(state, pose, nodes, 0, 0);
-            check(nodes.getSubmitsPerOrder().values().stream().allMatch(batch -> batch.getTextSubmits().isEmpty()),
-                "Custom mode suppresses the recognized original card");
-            config.runeCooldownHudStyle = RuneCooldownHud.Style.HIDDEN;
-            renderer.submitInner(state, pose, nodes, 0, 0);
-            check(nodes.getSubmitsPerOrder().values().stream().allMatch(batch -> batch.getTextSubmits().isEmpty()),
-                "Hidden mode suppresses the recognized original card");
-            var runeText = state.textRenderState;
-            state.textRenderState = new net.minecraft.world.entity.Display.TextDisplay.TextRenderState(
-                Component.literal("Farming leaderboard"), 200, progress -> 255, progress -> 0, (byte)0);
-            renderer.submitInner(state, pose, nodes, 0, 0);
-            check(nodes.getSubmitsPerOrder().values().stream().anyMatch(batch -> !batch.getTextSubmits().isEmpty()),
-                "Other Complex overlay text stays visible");
-            nodes.clear();
-            state.textRenderState = runeText;
-            pose.setIdentity();
-            renderer.submitInner(state, pose, nodes, 0, 0);
-            check(nodes.getSubmitsPerOrder().values().stream().anyMatch(batch -> !batch.getTextSubmits().isEmpty()),
-                "World-space text with rune wording is kept");
+            RuneCooldownHud.beginDisplayBatch();
+            renderer.submit(shuffle, runePose(-125, 689), nodes, null);
+            renderer.submit(frame, runePose(-97, 688), nodes, null);
+            RuneCooldownHud.finishDisplayBatch();
+            check(runeTextCount(nodes) == 2, "Server mode renders the original label and artwork");
+
+            for (boolean customVisible : new boolean[]{true, false}) {
+                config.runeCooldownHudStyle = customVisible ? RuneCooldownHud.Style.CUSTOM : RuneCooldownHud.Style.SERVER;
+                config.runeCooldownHudVisible = customVisible;
+                nodes.clear();
+                int[] itemSubmits = {0, 0};
+                enabled.setBoolean(null, true); // Emulate the Complex connection with offline display data.
+                RuneCooldownHud.beginDisplayBatch();
+                renderer.submit(frame, runePose(-97, 688), nodes, null);
+                renderer.submit(progress, runePose(-95, 671), nodes, null);
+                check(RuneCooldownHud.deferDisplay(item, runePose(-150, 687), 0x300000, pose -> itemSubmits[0]++),
+                    "The native Adorn icon is staged even before its label");
+                check(RuneCooldownHud.deferDisplay(item, runePose(135, 688), 0xC00000, pose -> itemSubmits[1]++),
+                    "A separate Adorn icon is eligible for association");
+                renderer.submit(frame, runePose(145, 689), nodes, null);
+                renderer.submit(otherText, runePose(-130, 689), nodes, null);
+                renderer.submit(shuffle, runePose(0, 2), nodes, null);
+                renderer.submit(shuffle, runePose(-125, 689), nodes, null);
+                renderer.submit(soulmate, runePose(-125, 678), nodes, null);
+                RuneCooldownHud.finishDisplayBatch();
+                check(runeTextCount(nodes) == 3, "Only unrelated Adorn artwork, ordinary overlay text and world text remain");
+                check(itemSubmits[0] == 0 && itemSubmits[1] == 1, "Only the rune icon is suppressed");
+            }
         } finally {
             config.runeCooldownHudStyle = RuneCooldownHud.Style.SERVER;
+            config.runeCooldownHudVisible = true;
             RuneCooldownHud.beginWorldFrame(mc);
             view.popMatrix();
         }
+    }
+
+    private static net.minecraft.client.renderer.entity.state.TextDisplayEntityRenderState runeTextDisplay(Minecraft mc, String label) {
+        return runeTextDisplay(mc, Component.literal(label));
+    }
+
+    private static net.minecraft.client.renderer.entity.state.TextDisplayEntityRenderState runeTextDisplay(Minecraft mc, Component text) {
+        var state = new net.minecraft.client.renderer.entity.state.TextDisplayEntityRenderState();
+        state.entityType = net.minecraft.world.entity.EntityType.TEXT_DISPLAY;
+        state.renderState = new net.minecraft.world.entity.Display.RenderState(progress -> com.mojang.math.Transformation.identity(),
+            net.minecraft.world.entity.Display.BillboardConstraints.FIXED, 0x300000, progress -> 0, progress -> 0, -1);
+        state.lightCoords = 0x300000;
+        state.textRenderState = new net.minecraft.world.entity.Display.TextDisplay.TextRenderState(text, 200,
+            progress -> 255, progress -> 0, (byte)0);
+        int width = mc.font.width(text);
+        state.cachedInfo = new net.minecraft.world.entity.Display.TextDisplay.CachedInfo(java.util.List.of(
+            new net.minecraft.world.entity.Display.TextDisplay.CachedLine(text.getVisualOrderText(), width)), width);
+        return state;
+    }
+
+    private static com.mojang.blaze3d.vertex.PoseStack runePose(float x, float y) {
+        var pose = new com.mojang.blaze3d.vertex.PoseStack();
+        pose.translate(x, y, 0);
+        return pose;
+    }
+
+    private static int runeTextCount(net.minecraft.client.renderer.SubmitNodeStorage nodes) {
+        return nodes.getSubmitsPerOrder().values().stream().mapToInt(batch -> batch.getTextSubmits().size()).sum();
     }
 
     @Override public void onInitializeClient(){
@@ -1369,7 +1412,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     mc.setWindowActive(true);
                     if (stage < 16) runeHudPreview(mc, stage++);
                     else if (Files.exists(output.resolve("screenshots/rune-hud-editor-3.png"))) {
-                        Files.writeString(output.resolve("PASS.txt"), "PASS: single Shuffle Deck chime and matching preview, renderer interception, display modes, resizing, drag, persistence, search and four rune HUD layouts\n");
+                        Files.writeString(output.resolve("PASS.txt"), "PASS: single Shuffle Deck chime and matching preview, layered rune cards, visibility switch, resizing, drag, persistence, search and four rune HUD layouts\n");
                         System.exit(0);
                     }
                     return;

@@ -181,7 +181,10 @@ public final class SeasonalCooldownsTest {
                 "Search finds the rune HUD size control");
         check(ToolkitSearch.find("reposition rune").stream().anyMatch(result -> "Move rune cooldowns".equals(result.setting())),
                 "Search finds the rune HUD placement shortcut");
-        check(cfg.runeCooldownHudStyle == RuneCooldownHud.Style.SERVER, "Existing profiles default to server cards");
+        check(cfg.runeCooldownHudVisible && cfg.runeCooldownHudStyle == RuneCooldownHud.Style.SERVER,
+            "Existing profiles default to visible server cards");
+        check(RuneCooldownHud.Style.fromConfig("HIDDEN") == RuneCooldownHud.Style.CUSTOM,
+            "A legacy Hidden style recovers Custom as its selectable layout");
         check(RuneCooldownHud.clampSize(Integer.MIN_VALUE) == 60 && RuneCooldownHud.clampSize(Integer.MAX_VALUE) == 150,
                 "Out-of-range saved sizes clamp before rounding");
     }
