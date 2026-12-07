@@ -79,9 +79,10 @@ public final class EarningsHud {
     private static final int BG_PANEL = 0xB80C0F15;
     private static final int BG_STRIP = 0xA40C0F15;
     private static final int BG_BAR = 0xAC0C0F15;
-    private static final int BG_DETAIL_CLEAN = 0x8C0C0F15;
-    private static final int BG_DETAIL_CARD = 0xC20C0F15;
-    private static final int DIVIDER = 0x1EFFFFFF;
+    private static final int BG_DETAIL_CLEAN = 0xE60B0E14;
+    private static final int BG_DETAIL_CARD = 0xF20B0E14;
+    private static final int DETAIL_SHADOW = 0x55000000;
+    private static final int DIVIDER = 0x24FFFFFF;
 
     private static final float CLEAN_LABEL_SCALE = 0.80f;
     private static final float CLEAN_VALUE_SCALE = 0.90f;
@@ -613,13 +614,14 @@ public final class EarningsHud {
         g.pose().scale(s, s);
 
         if (style == Style.CLASSIC) {
-            BoosterHudOverlay.drawGlassCard(g, 0, 0, baseW, baseH, 0xCC0B0D12, BoosterHudOverlay.HUD_CARD_BORDER);
+            BoosterHudOverlay.drawGlassCard(g, 0, 0, baseW, baseH, 0xEC0B0D12, BoosterHudOverlay.HUD_CARD_BORDER);
         } else {
+            ToolkitTheme.fillRound(g, 1, 2, baseW, baseH, 4, DETAIL_SHADOW);
             ToolkitTheme.fillRound(g, 0, 0, baseW, baseH, 4, style == Style.CLEAN ? BG_DETAIL_CLEAN : BG_DETAIL_CARD);
         }
 
         if (lines.isEmpty()) {
-            drawScaledText(g, font, "Waiting for income data", DETAIL_PAD_X, DETAIL_PAD_Y, COLOR_MUTED, DETAIL_LABEL_SCALE, shadow);
+            drawScaledText(g, font, "Waiting for income data", DETAIL_PAD_X, DETAIL_PAD_Y, COLOR_LABEL, DETAIL_LABEL_SCALE, shadow);
             g.pose().popMatrix();
             return;
         }

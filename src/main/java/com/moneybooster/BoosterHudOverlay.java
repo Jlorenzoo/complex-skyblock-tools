@@ -318,13 +318,30 @@ public class BoosterHudOverlay implements HudElement {
         renderAverage(g, mc, false, null);
     }
 
+    private record PendingDetails(BoosterStatsManager.CropIncome income, int x, int y, ScreenRectangle bounds) {}
+    private static PendingDetails pendingDetails;
+
+    public static void renderPendingDetails(GuiGraphicsExtractor g, Minecraft mc) {
+        PendingDetails pending = pendingDetails;
+        pendingDetails = null;
+        if (pending == null || mc.player == null || mc.level == null) return;
+        if (mc.gui != null && mc.gui.hud != null && mc.gui.hud.isHidden()) return;
+        renderIncomeDetails(g, mc.font, pending.income(), pending.x(), pending.y(), pending.bounds());
+    }
+
     public static void renderCropHud(GuiGraphicsExtractor g, Minecraft mc, boolean showEarnings, boolean expanded) {
-        renderEarningsStack(g, mc, System.currentTimeMillis(), showEarnings, "", false, CropHarvestTracker.shouldShowHud(), expanded);
+        renderEarningsStack(g, mc, System.currentTimeMillis(), showEarnings, "", false, CropHarvestTracker.shouldShowHud(), expanded, false);
     }
 
     public static void renderEarningsStack(GuiGraphicsExtractor g, Minecraft mc, long now,
                                            boolean showCropMoney, String fishLabel,
                                            boolean showXp, boolean showHarvest, boolean expanded) {
+        renderEarningsStack(g, mc, now, showCropMoney, fishLabel, showXp, showHarvest, expanded, false);
+    }
+
+    private static void renderEarningsStack(GuiGraphicsExtractor g, Minecraft mc, long now,
+                                            boolean showCropMoney, String fishLabel,
+                                            boolean showXp, boolean showHarvest, boolean expanded, boolean deferDetails) {
         boolean showFishMoney = fishLabel != null && !fishLabel.isEmpty();
         boolean showMoney = showCropMoney || showFishMoney;
         var toolkit = ToolkitConfig.get();
@@ -352,7 +369,11 @@ public class BoosterHudOverlay implements HudElement {
         }
         ScreenRectangle stackBounds = com.skyblocktoolkit.EarningsHud.renderStack(g, mc, rows);
         if (expanded && cropIncome != null && stackBounds != null) {
-            renderIncomeDetails(g, mc.font, cropIncome, stackBounds.left(), stackBounds.top(), stackBounds);
+            if (deferDetails) {
+                pendingDetails = new PendingDetails(cropIncome, stackBounds.left(), stackBounds.top(), stackBounds);
+            } else {
+                renderIncomeDetails(g, mc.font, cropIncome, stackBounds.left(), stackBounds.top(), stackBounds);
+            }
         }
     }
 
@@ -456,6 +477,7 @@ public class BoosterHudOverlay implements HudElement {
         int readoutColor = appearance.readoutColorOr(0xFFFFFFFF);
         long now = System.currentTimeMillis();
         Minecraft mc = Minecraft.getInstance();
+        pendingDetails = null;
         if (mc.player == null || mc.level == null) return;
         if (mc.gui != null && mc.gui.hud != null && mc.gui.hud.isHidden()) {
             return;
@@ -487,7 +509,7 @@ public class BoosterHudOverlay implements HudElement {
         boolean showXp = toolkit.xpEarningsHud && XpTracker.shouldShowHud();
         boolean showHarvest = toolkit.cropHarvestHud && CropHarvestTracker.shouldShowHud();
         renderEarningsStack(extractor, mc, now, showCropEarnings, fishLabel, showXp, showHarvest,
-                showCropEarnings && ToolkitMod.earningsDetailsHeld(mc));
+                showCropEarnings && ToolkitMod.earningsDetailsHeld(mc), true);
         int barX = getBarX(extractor.guiWidth());
         int barY = getBarY(mc, timerRows.size());
 

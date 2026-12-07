@@ -125,6 +125,12 @@ public final class ToolkitMod implements ClientModInitializer {
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
             net.minecraft.resources.Identifier.fromNamespaceAndPath("skyblocktoolkit","rune_cooldowns"),
             (g,delta)->RuneCooldownHud.render(g,net.minecraft.client.Minecraft.getInstance()));
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+            net.minecraft.resources.Identifier.fromNamespaceAndPath("skyblocktoolkit","earnings_details"),
+            (g,delta)->{
+                if(!BlackoutManager.isActive())
+                    com.moneybooster.BoosterHudOverlay.renderPendingDetails(g,net.minecraft.client.Minecraft.getInstance());
+            });
         ClientTickEvents.END_CLIENT_TICK.register(mc->{
             ToolkitAppearance.tick(appearanceFile);
             optimizeOptions(mc);
