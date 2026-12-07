@@ -53,6 +53,8 @@ def portSource = { String source ->
         '.outline(': '.renderOutline(',
         '.item(': '.renderItem('
     ].each { from, to -> source = source.replace(from, to) }
+    source = source.replace('hover.renderItem().create()', 'hover.item()')
+    source = source.replace('net.minecraft.world.item.ItemStackTemplate.fromNonEmptyStack(linkedStack)', 'linkedStack')
     source = source.replaceAll(/\b(g|graphics|extractor)\.text\(/, '$1.drawString(')
     source = source.replaceAll(/(\b(?:mc|m)\.player|\bplayer)\.sendSystemMessage\(/, 'com.skyblocktoolkit.ClientMessages.system($1, ')
     source = source.replaceAll(/(\bmc\.player)\.sendOverlayMessage\(/, 'com.skyblocktoolkit.ClientMessages.overlay($1, ')

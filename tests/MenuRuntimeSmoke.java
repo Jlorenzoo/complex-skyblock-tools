@@ -21,6 +21,8 @@ import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
@@ -1023,18 +1025,38 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         check(TreasureChestTracker.STATE.timer(3000).contains("0:55:35"),"Frozen menu lore cannot extend timer");
         TreasureChestTracker.connection(null);check(TreasureChestTracker.STATE.timer(3000).contains("sync"),"Connection resets tracker");
         long rewardTime = System.currentTimeMillis();
-        TreasureChestTracker.chat("An Epic Treasure Chest was discovered in PHARAOH'S TOMB");
-        TreasureChestTracker.chat("Pilot opened the Treasure Chest and received: Gold Shard 150x");
+        TreasureChestTracker.chat(Component.literal("An Epic Treasure Chest was discovered in PHARAOH'S TOMB"));
+        TreasureChestTracker.chat(Component.literal("Pilot opened the Treasure Chest and received: Gold Shard 150x"));
         var rewardRows = TreasureChestTracker.STATE.lines(rewardTime, 120, true, true, true);
         check(rewardRows.equals(java.util.List.of("Epic · Tomb · 2 left", "150 shards (epic)")),
             "A chat reward matches the only compatible discovered chest");
-        TreasureChestTracker.chat("A Rare Treasure Chest was discovered in PHARAOH'S REALM");
-        TreasureChestTracker.chat("Pilot opened the Treasure Chest and received: Gold Shard 110x");
-        TreasureChestTracker.chat("Pilot opened the Treasure Chest and received: Pharaoh Sword");
+        TreasureChestTracker.chat(Component.literal("A Rare Treasure Chest was discovered in PHARAOH'S REALM"));
+        TreasureChestTracker.chat(Component.literal("Pilot opened the Treasure Chest and received: Gold Shard 110x"));
+        TreasureChestTracker.chat(linkedTreasureSword());
         rewardRows = TreasureChestTracker.STATE.lines(System.currentTimeMillis(), 120, true, true, true);
         check(rewardRows.subList(2, rewardRows.size()).equals(java.util.List.of("150 shards (epic)", "110 shards (rare/epic)", "Pharaoh Sword (all)")),
             "The reward list keeps multiple chat finds with inline sources");
-        TreasureChestTracker.STATE.reset();
+        var hudRows = TreasureChestTracker.STATE.hudRows(System.currentTimeMillis(), 120, true, true, true);
+        var sword = TreasureChestTracker.lineIcon(hudRows.getLast());
+        check(sword.is(Items.NETHERITE_SWORD)&&sword.getCount()==1&&Identifier.withDefaultNamespace("diamond_sword").equals(sword.get(DataComponents.ITEM_MODEL)),
+            "The linked reward keeps the received model on a copied stack");
+        var shards = new ItemStack(Items.GOLD_NUGGET, 4);
+        shards.set(DataComponents.CUSTOM_NAME, Component.literal("Gold Shard"));
+        shards.set(DataComponents.ITEM_MODEL, Identifier.withDefaultNamespace("amethyst_shard"));
+        TreasureChestTracker.readRewardItems(java.util.List.of(shards), System.currentTimeMillis());
+        var shardIcon = TreasureChestTracker.lineIcon(hudRows.get(3));
+        check(shardIcon.getCount()==1&&Identifier.withDefaultNamespace("amethyst_shard").equals(shardIcon.get(DataComponents.ITEM_MODEL)),
+            "A text-only reward can use a matching observed item's model");
+        var hoe = new ItemStack(Items.NETHERITE_HOE);
+        hoe.set(DataComponents.CUSTOM_NAME, Component.literal("Pharaoh’s Hoe"));
+        hoe.set(DataComponents.ITEM_MODEL, Identifier.withDefaultNamespace("diamond_hoe"));
+        TreasureChestTracker.readMenu(java.util.List.of(hoe), System.currentTimeMillis());
+        TreasureChestTracker.chat(Component.literal("Pilot opened the Treasure Chest and received: Pharaoh's Hoe"));
+        var hoeRow = TreasureChestTracker.STATE.hudRows(System.currentTimeMillis(), 120, true, true, true).getLast();
+        check(Identifier.withDefaultNamespace("diamond_hoe").equals(TreasureChestTracker.lineIcon(hoeRow).get(DataComponents.ITEM_MODEL)),
+            "A named stack from an earlier treasure menu supplies its model to a later reward");
+        TreasureChestTracker.connection(new Object());TreasureChestTracker.connection(null);
+        check(TreasureChestTracker.lineIcon(hudRows.getLast()).is(Items.CHEST), "Disconnect clears received reward models");
         cfg.treasureHudX=180;cfg.treasureHudY=140;cfg.treasureScale=1;
         mc.setScreenAndShow(new ToolkitScreen(null,5));var layoutScreen=(ToolkitScreen)mc.gui.screen();
         layoutScreen.mouseClicked(new MouseButtonEvent(185,145,new MouseButtonInfo(0,0)),false);
@@ -1042,7 +1064,16 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         layoutScreen.mouseReleased(new MouseButtonEvent(205,165,new MouseButtonInfo(0,0)));
         check(cfg.treasureHudX==200&&cfg.treasureHudY==160,"Treasure HUD drags on isolated canvas");
         cfg.treasureHudX=-1;cfg.treasureHudY=48;cfg.treasureScale=1;cfg.treasureChestHud=enabled;cfg.save();
-        Files.writeString(outputPath().resolve("treasure-settings.txt"),"PASS: actual clock item lore, frozen lore, connection reset, chat reward matching, settings widgets and saved preferences\n");
+        Files.writeString(outputPath().resolve("treasure-settings.txt"),"PASS: clock lore, frozen lore, connection reset, chat reward matching, linked item models, observed item models, settings and persistence\n");
+    }
+
+    private static Component linkedTreasureSword() {
+        var linkedStack = new ItemStack(Items.NETHERITE_SWORD, 3);
+        linkedStack.set(DataComponents.CUSTOM_NAME, Component.literal("Pharaoh Sword"));
+        linkedStack.set(DataComponents.ITEM_MODEL, Identifier.withDefaultNamespace("diamond_sword"));
+        var link = new HoverEvent.ShowItem(net.minecraft.world.item.ItemStackTemplate.fromNonEmptyStack(linkedStack));
+        return Component.literal("Pilot opened the Treasure Chest and received: ")
+            .append(Component.literal("Pharaoh Sword").withStyle(style -> style.withHoverEvent(link)));
     }
 
     private void checkShardSettings(net.minecraft.client.Minecraft mc) throws Exception {
@@ -2245,14 +2276,21 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 }
                 if(stage>=156&&stage<=160){
                     if(stage>156)capture(mc,"treasure-hud-"+(stage-157));
-                    if(stage==160){topicTestIndex=0;stage=161;return;}
+                    if(stage==160){TreasureChestTracker.connection(new Object());TreasureChestTracker.connection(null);topicTestIndex=0;stage=161;return;}
                     int sample=stage-156;ToolkitConfig.get().lightMode=sample%2==1;
                     mc.getWindow().setWindowed(sample>=2?1000:1280,800);mc.options.guiScale().set(sample>=2?3:2);mc.resizeGui();
+                    TreasureChestTracker.connection(new Object());TreasureChestTracker.connection(null);
+                    TreasureChestTracker.STATE.sync(25,System.currentTimeMillis());
+                    for (String rarity : java.util.List.of("Rare", "Epic", "Legendary", "Mythical")) {
+                        TreasureChestTracker.chat(Component.literal("A " + rarity + " Treasure Chest was discovered in PHARAOH'S TOMB"));
+                    }
+                    TreasureChestTracker.chat(Component.literal("Pilot opened the Treasure Chest and received: Gold Shard 110x"));
+                    TreasureChestTracker.chat(linkedTreasureSword());
                     mc.setScreenAndShow(new net.minecraft.client.gui.screens.Screen(net.minecraft.network.chat.Component.literal("Treasure HUD preview")){
                         @Override public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor g,int mx,int my,float tick){
                             g.fill(0,0,width,height,ToolkitTheme.palette().panel());
                             for(int x=0;x<width;x+=24)g.fill(x,0,x+12,height,ToolkitTheme.palette().surface());
-                            TreasureChestTracker.render(g,mc,true);
+                            TreasureChestTracker.render(g,mc,false);
                         }
                     });stage++;return;
                 }

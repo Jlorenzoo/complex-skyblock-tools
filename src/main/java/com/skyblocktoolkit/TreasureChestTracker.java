@@ -9,10 +9,13 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import java.util.*;
+import java.util.regex.Pattern;
 
 /** Reads only received chat and the open server menu. Never sends commands or clicks. */
 public final class TreasureChestTracker {
@@ -48,30 +51,103 @@ public final class TreasureChestTracker {
         COLOR_GOLD = 0xFFF2C14E, COLOR_MYTHIC = 0xFFC084FC, COLOR_LEGENDARY = 0xFFFFA34B, COLOR_EPIC = 0xFF9AB950, COLOR_RARE = 0xFF56CCF2,
         COLOR_COMMON = 0xFFD0D5DD, COLOR_MUTED = 0xFF9BA3B5, COLOR_VALUE = 0xFFF5F7FB;
     private static final Map<Rarity, ItemStack> SHULKER_ICONS = new EnumMap<>(Rarity.class);
+    private static final Map<HudRow, ItemStack> REWARD_ICONS = new IdentityHashMap<>();
+    private static final LinkedHashMap<String, ItemStack> TREASURE_MENU_ITEMS = new LinkedHashMap<>();
+    private static final Pattern REWARD_QUANTITY = Pattern.compile("^\\d+ shards$");
+    private static final Pattern ITEM_QUANTITY = Pattern.compile("\\s+\\d+[x×]$");
     private static ItemStack chestIcon, shardIcon;
 
     private static ItemStack chestIcon() { return chestIcon != null ? chestIcon : (chestIcon = new ItemStack(Items.CHEST)); }
     private static ItemStack shardIcon() { return shardIcon != null ? shardIcon : (shardIcon = new ItemStack(Items.GOLD_NUGGET)); }
 
     public static void connection(Object current) {
-        if (current != connection) { connection = current; STATE.reset(); menu = null; lastSeconds = -1; }
+        if (current != connection) {
+            connection = current;
+            STATE.reset();
+            REWARD_ICONS.clear();
+            TREASURE_MENU_ITEMS.clear();
+            menu = null;
+            lastSeconds = -1;
+        }
     }
-    public static void chat(String text) { STATE.accept(text, System.currentTimeMillis()); }
+
+    public static void chat(Component message) {
+        var reward = STATE.accept(message.getString(), System.currentTimeMillis());
+        if (reward == null) return;
+        String name = rewardName(reward.text());
+        Optional<ItemStack> linked = message.visit((style, text) -> {
+            if (style.getHoverEvent() instanceof HoverEvent.ShowItem hover) {
+                var stack = hover.item().create();
+                if (!stack.isEmpty() && rewardName(stack.getHoverName().getString()).equals(name)) {
+                    return Optional.of(stack.copyWithCount(1));
+                }
+            }
+            return Optional.empty();
+        }, net.minecraft.network.chat.Style.EMPTY);
+        REWARD_ICONS.keySet().removeIf(row -> !STATE.retainsReward(row));
+        REWARD_ICONS.put(reward, linked.orElseGet(() -> TREASURE_MENU_ITEMS.getOrDefault(name, ItemStack.EMPTY)));
+    }
+
+    private static String rewardName(String text) {
+        String cleaned = TreasureChestState.clean(text.replace('’', '\'')).toLowerCase(Locale.ROOT);
+        String name = ITEM_QUANTITY.matcher(cleaned).replaceFirst("");
+        if (REWARD_QUANTITY.matcher(name).matches() || name.equals("gold shards")) return "gold shard";
+        return name;
+    }
 
     public static void tick(Minecraft mc) {
         connection(mc.getConnection());
         if (++ticks % 10 != 0) return;
-        if (mc.player == null || !(mc.gui.screen() instanceof AbstractContainerScreen<?> screen)
-                || !screen.getTitle().getString().toLowerCase(Locale.ROOT).contains("treasure")) {
-            menu = null; lastSeconds = -1; return;
+        long now = System.currentTimeMillis();
+        if (mc.player == null) {
+            menu = null;
+            lastSeconds = -1;
+            return;
         }
-        if (menu != screen) { menu = screen; lastSeconds = -1; }
-        readMenu(mc.player.containerMenu.slots.stream().filter(s -> s.container != mc.player.getInventory()).map(s -> s.getItem()).toList(), System.currentTimeMillis());
+        if (mc.gui.screen() instanceof AbstractContainerScreen<?> screen
+                && screen.getTitle().getString().toLowerCase(Locale.ROOT).contains("treasure")) {
+            if (menu != screen) { menu = screen; lastSeconds = -1; }
+            var stacks = mc.player.containerMenu.slots.stream().filter(s -> s.container != mc.player.getInventory()).map(s -> s.getItem()).toList();
+            readMenu(stacks, now);
+            if (REWARD_ICONS.containsValue(ItemStack.EMPTY)) readRewardItems(stacks, now);
+        } else {
+            menu = null;
+            lastSeconds = -1;
+        }
+        if (REWARD_ICONS.containsValue(ItemStack.EMPTY)) readRewardItems(mc.player.getInventory().getNonEquipmentItems(), now);
+    }
+
+    static void readRewardItems(Iterable<ItemStack> stacks, long now) {
+        var visible = STATE.hudRows(now, ToolkitConfig.get().treasureDetailsSeconds, true, true, true);
+        var missing = new HashMap<String, List<HudRow>>();
+        for (var row : visible) {
+            if (row.reward() && REWARD_ICONS.get(row) == ItemStack.EMPTY) {
+                missing.computeIfAbsent(rewardName(row.text()), name -> new ArrayList<>()).add(row);
+            }
+        }
+        if (missing.isEmpty()) return;
+        for (var stack : stacks) {
+            if (stack.isEmpty()) continue;
+            var matching = missing.remove(rewardName(stack.getHoverName().getString()));
+            if (matching != null) {
+                var icon = stack.copyWithCount(1);
+                for (var row : matching) REWARD_ICONS.put(row, icon);
+            }
+            if (missing.isEmpty()) return;
+        }
     }
 
     static void readMenu(Iterable<ItemStack> stacks, long now) {
         for (var stack : stacks) {
-            if (!TreasureChestState.clean(stack.getHoverName().getString()).equalsIgnoreCase("Next Chest Spawn")) continue;
+            if (stack.isEmpty()) continue;
+            String name = rewardName(stack.getHoverName().getString());
+            if (!name.equals("next chest spawn")) {
+                if (stack.has(DataComponents.CUSTOM_NAME) && !TREASURE_MENU_ITEMS.containsKey(name)) {
+                    if (TREASURE_MENU_ITEMS.size() == 96) TREASURE_MENU_ITEMS.pollFirstEntry();
+                    TREASURE_MENU_ITEMS.put(name, stack.copyWithCount(1));
+                }
+                continue;
+            }
             var lore = stack.get(DataComponents.LORE);
             if (lore == null) continue;
             for (var line : lore.lines()) {
@@ -270,7 +346,7 @@ public final class TreasureChestTracker {
         };
     }
 
-    private static ItemStack lineIcon(HudRow row) {
+    static ItemStack lineIcon(HudRow row) {
         if (row.rarity() != null) {
             return SHULKER_ICONS.computeIfAbsent(row.rarity(), rarity -> {
                 String itemId = switch (rarity) {
@@ -282,7 +358,11 @@ public final class TreasureChestTracker {
                 return new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace(itemId)));
             });
         }
-        if (row.reward() && row.text().endsWith(" shards")) return shardIcon();
+        if (row.reward()) {
+            var icon = REWARD_ICONS.get(row);
+            if (icon != null && !icon.isEmpty()) return icon;
+            if (row.text().endsWith(" shards")) return shardIcon();
+        }
         return chestIcon();
     }
 

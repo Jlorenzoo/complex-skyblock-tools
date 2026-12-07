@@ -82,7 +82,7 @@ public final class ToolkitMod implements ClientModInitializer {
                 AhSaleNotifier.onChatMessage(text);
                 BoneLeggingsTracker.chat(mc,text);
                 SeasonalCooldownAlerts.chat(mc,text);
-                TreasureChestTracker.connection(mc.getConnection());TreasureChestTracker.chat(text);
+                TreasureChestTracker.connection(mc.getConnection());TreasureChestTracker.chat(message);
             }
         });
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.CHAT.register((message,signed,sender,type,time)->{

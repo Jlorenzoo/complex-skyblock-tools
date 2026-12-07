@@ -53,22 +53,22 @@ public final class TreasureChestState {
         long s=Math.max(0,(deadline-now+999)/1000);
         return "Treasure · "+(estimated?"~":"")+String.format(Locale.ROOT,"%d:%02d:%02d",s/3600,s/60%60,s%60)+(estimated?" estimated":"");
     }
-    public void accept(String raw,long now){
+    HudRow accept(String raw,long now){
         String text=clean(raw);var spawn=SPAWN.matcher(text);
         chests.removeIf(c->now-c.at>=PERIOD);
         if(spawn.matches()){
             Rarity rarity=Rarity.fromBroadcast(spawn.group(1));String place=spawn.group(2).toUpperCase(Locale.ROOT);
-            if(!place.equals("PHARAOH'S TOMB")&&!place.equals("PHARAOH'S REALM"))return;
+            if(!place.equals("PHARAOH'S TOMB")&&!place.equals("PHARAOH'S REALM"))return null;
             String location=place.endsWith("REALM")?"Realm":"Tomb";
             // A discovery is not proof of the global spawn clock. Only menu lore syncs it.
-            if(chests.stream().anyMatch(c->c.rarity==rarity&&c.location.equals(location)&&now-c.at<3000))return;
-            if(chests.size()==12)chests.removeFirst();chests.add(new Chest(rarity,location,now));return;
+            if(chests.stream().anyMatch(c->c.rarity==rarity&&c.location.equals(location)&&now-c.at<3000))return null;
+            if(chests.size()==12)chests.removeFirst();chests.add(new Chest(rarity,location,now));return null;
         }
-        var open=OPEN.matcher(text);if(!open.matches())return;
+        var open=OPEN.matcher(text);if(!open.matches())return null;
         EnumSet<Rarity> pools=EnumSet.allOf(Rarity.class);var shards=SHARDS.matcher(open.group(4));
         String detail=open.group(4);
         if(shards.find()){
-            int amount;try{amount=Integer.parseInt(shards.group(1));}catch(NumberFormatException e){return;}
+            int amount;try{amount=Integer.parseInt(shards.group(1));}catch(NumberFormatException e){return null;}
             pools.removeIf(r->amount<r.min||amount>r.max);detail=amount+" shards";
         }
         if(open.group(2)!=null)pools.retainAll(EnumSet.of(Rarity.fromBroadcast(open.group(2))));
@@ -92,7 +92,13 @@ public final class TreasureChestState {
         else if (matching.size() > 1 && pools.size() == Rarity.values().length && location == null) sources = "all";
         else sources = String.join("/", matching.stream().map(r -> r.label.toLowerCase(Locale.ROOT)).toList());
         if (rewards.size() == MAX_RECENT_REWARDS) rewards.removeFirst();
-        rewards.addLast(new Reward(new HudRow(detail, null, "(" + sources + ")"), now));
+        var row = new HudRow(detail, null, "(" + sources + ")");
+        rewards.addLast(new Reward(row, now));
+        return row;
+    }
+
+    boolean retainsReward(HudRow row) {
+        return rewards.stream().anyMatch(reward -> reward.row() == row);
     }
     public List<String> lines(long now,int seconds,boolean showChests,boolean infer){
         return lines(now,seconds,showChests,infer,false);
