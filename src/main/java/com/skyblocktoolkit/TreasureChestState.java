@@ -7,9 +7,14 @@ import java.util.regex.*;
 public final class TreasureChestState {
     public static final long PERIOD=2*60*60*1000L;
     public enum Rarity {
-        RARE("Rare",64,192), EPIC("Epic",96,256), LEGENDARY("Legendary",128,320), MYTHIC("Mythic",192,384);
-        public final String label; public final int min,max;
-        Rarity(String label,int min,int max){this.label=label;this.min=min;this.max=max;}
+        RARE("Rare",64,192,3), EPIC("Epic",96,256,3), LEGENDARY("Legendary",128,320,2), MYTHIC("Mythical",192,384,2);
+        public final String label; public final int min,max,capacity;
+        Rarity(String label,int min,int max,int capacity){this.label=label;this.min=min;this.max=max;this.capacity=capacity;}
+
+        static Rarity fromBroadcast(String name) {
+            String upper = name.toUpperCase(Locale.ROOT);
+            return upper.equals("MYTHICAL") ? MYTHIC : valueOf(upper);
+        }
     }
     public static final class Chest {
         public final Rarity rarity; public final String location; public final long at;
@@ -17,8 +22,14 @@ public final class TreasureChestState {
         Chest(Rarity rarity,String location,long at){this.rarity=rarity;this.location=location;this.at=at;}
         String label() { return rarity.label + " " + location; }
     }
-    private static final Pattern SPAWN=Pattern.compile("^A[n]? (Rare|Epic|Legendary|Mythic) Treasure Chest was discovered in (.+)$",Pattern.CASE_INSENSITIVE);
-    private static final Pattern OPEN=Pattern.compile("^([A-Za-z0-9_.]{1,32}) opened the (?:(Rare|Epic|Legendary|Mythic) )?Treasure Chest(?: in (PHARAOH'S (?:TOMB|REALM)))? and received: (.+)$",Pattern.CASE_INSENSITIVE);
+    record HudRow(String text, Rarity rarity, boolean reward) {
+        boolean timer() { return rarity == null && !reward; }
+    }
+
+    private static final Comparator<Chest> BY_RARITY = Comparator.comparing(chest -> chest.rarity);
+    private static final String RARITIES = "(Rare|Epic|Legendary|Mythic(?:al)?)";
+    private static final Pattern SPAWN=Pattern.compile("^A[n]? " + RARITIES + " Treasure Chest was discovered in (.+)$",Pattern.CASE_INSENSITIVE);
+    private static final Pattern OPEN=Pattern.compile("^([A-Za-z0-9_.]{1,32}) opened the (?:" + RARITIES + " )?Treasure Chest(?: in (PHARAOH'S (?:TOMB|REALM)))? and received: (.+)$",Pattern.CASE_INSENSITIVE);
     private static final Pattern SHARDS=Pattern.compile("Gold Shards?\\s+(\\d+)x",Pattern.CASE_INSENSITIVE);
     private static final Pattern TIME=Pattern.compile("Time:\\s*(?:(\\d+)h\\s*)?(?:(\\d+)m\\s*)?(?:(\\d+)s)?",Pattern.CASE_INSENSITIVE);
     private final List<Chest> chests=new ArrayList<>();
@@ -44,7 +55,7 @@ public final class TreasureChestState {
         String text=clean(raw);var spawn=SPAWN.matcher(text);
         chests.removeIf(c->now-c.at>=PERIOD);
         if(spawn.matches()){
-            Rarity rarity=Rarity.valueOf(spawn.group(1).toUpperCase(Locale.ROOT));String place=spawn.group(2).toUpperCase(Locale.ROOT);
+            Rarity rarity=Rarity.fromBroadcast(spawn.group(1));String place=spawn.group(2).toUpperCase(Locale.ROOT);
             if(!place.equals("PHARAOH'S TOMB")&&!place.equals("PHARAOH'S REALM"))return;
             String location=place.endsWith("REALM")?"Realm":"Tomb";
             // A discovery is not proof of the global spawn clock. Only menu lore syncs it.
@@ -58,25 +69,25 @@ public final class TreasureChestState {
             int amount;try{amount=Integer.parseInt(shards.group(1));}catch(NumberFormatException e){return;}
             pools.removeIf(r->amount<r.min||amount>r.max);detail=amount+" shards";
         }
-        if(open.group(2)!=null)pools.retainAll(EnumSet.of(Rarity.valueOf(open.group(2).toUpperCase(Locale.ROOT))));
+        if(open.group(2)!=null)pools.retainAll(EnumSet.of(Rarity.fromBroadcast(open.group(2))));
         String location=open.group(3)==null?null:open.group(3).toUpperCase(Locale.ROOT).endsWith("REALM")?"Realm":"Tomb";
         var candidates = chests.stream()
-                .filter(c -> c.confirmed < 2 && pools.contains(c.rarity) && (location == null || c.location.equals(location)))
+                .filter(c -> c.confirmed < c.rarity.capacity && pools.contains(c.rarity) && (location == null || c.location.equals(location)))
                 .toList();
         boolean certain = location != null && pools.size() == 1 && candidates.size() == 1;
         // Direct evidence can take a slot previously filled by a tentative match.
-        if (!certain) candidates = candidates.stream().filter(c -> c.matched < 2).toList();
+        if (!certain) candidates = candidates.stream().filter(c -> c.matched < c.rarity.capacity).toList();
         for (var chest : candidates) {
             if (certain) chest.confirmed++;
-            if (candidates.size() == 1) chest.matched = Math.min(2, chest.matched + 1);
-            chest.possible = Math.min(2, chest.possible + 1);
+            if (candidates.size() == 1) chest.matched = Math.min(chest.rarity.capacity, chest.matched + 1);
+            chest.possible = Math.min(chest.rarity.capacity, chest.possible + 1);
         }
 
         reward = switch (candidates.size()) {
             case 0 -> List.of(detail + " · no matching chest");
             case 1 -> List.of(detail + " · " + candidates.getFirst().label());
             default -> List.of(detail,
-                    "Possible: " + String.join(" / ", candidates.stream().map(Chest::label).distinct().toList()));
+                    "Possible: " + String.join(" / ", candidates.stream().sorted(BY_RARITY).map(Chest::label).distinct().toList()));
         };
         rewardAt = now;
     }
@@ -84,23 +95,29 @@ public final class TreasureChestState {
         return lines(now,seconds,showChests,infer,false);
     }
     public List<String> lines(long now,int seconds,boolean showChests,boolean infer,boolean lastThirtySeconds){
+        return hudRows(now, seconds, showChests, infer, lastThirtySeconds).stream().map(HudRow::text).toList();
+    }
+
+    List<HudRow> hudRows(long now,int seconds,boolean showChests,boolean infer,boolean lastThirtySeconds){
         // Advance estimated cycles even while the countdown is hidden.
         String countdown=timer(now);
-        List<String> result=new ArrayList<>();
-        if(!lastThirtySeconds||(deadline!=0&&deadline-now<=30_000))result.add(countdown);
+        List<HudRow> result=new ArrayList<>();
+        if(!lastThirtySeconds||(deadline!=0&&deadline-now<=30_000))result.add(new HudRow(countdown, null, false));
         int timerRows=result.size();
         if(showChests){
-            for(var c:chests)if(now-c.at<seconds*1000L){
-                int mostLeft = 2 - (infer ? c.matched : c.confirmed);
-                int fewestLeft = 2 - (infer ? c.possible : c.confirmed);
-                String count = switch (mostLeft - fewestLeft) {
-                    case 1 -> fewestLeft + " or " + mostLeft;
-                    case 2 -> "0, 1 or 2";
-                    default -> Integer.toString(mostLeft);
-                };
-                result.add(c.rarity.label + " · " + c.location + " · " + count + " left");
+            var visible = chests.stream().filter(c -> now - c.at < seconds * 1000L).sorted(BY_RARITY).toList();
+            for (var c : visible) {
+                int mostLeft = c.rarity.capacity - (infer ? c.matched : c.confirmed);
+                int fewestLeft = c.rarity.capacity - (infer ? c.possible : c.confirmed);
+                var count = new StringBuilder().append(fewestLeft);
+                for (int left = fewestLeft + 1; left <= mostLeft; left++) {
+                    count.append(left == mostLeft ? " or " : ", ").append(left);
+                }
+                result.add(new HudRow(c.rarity.label + " · " + c.location + " · " + count + " left", c.rarity, false));
             }
-            if(infer&&now-rewardAt<seconds*1000L&&result.size()>timerRows)result.addAll(reward);
+            if(infer&&now-rewardAt<seconds*1000L&&result.size()>timerRows){
+                for (String line : reward) result.add(new HudRow(line, null, true));
+            }
         }
         return result;
     }
