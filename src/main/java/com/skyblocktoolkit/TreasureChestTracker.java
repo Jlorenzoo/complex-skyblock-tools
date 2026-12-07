@@ -8,6 +8,8 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import java.util.*;
@@ -245,12 +247,15 @@ public final class TreasureChestTracker {
 
     private static ItemStack lineIcon(HudRow row) {
         if (row.rarity() != null) {
-            return SHULKER_ICONS.computeIfAbsent(row.rarity(), rarity -> new ItemStack(switch (rarity) {
-                case RARE -> Items.CYAN_SHULKER_BOX;
-                case EPIC -> Items.GREEN_SHULKER_BOX;
-                case LEGENDARY -> Items.ORANGE_SHULKER_BOX;
-                case MYTHIC -> Items.PURPLE_SHULKER_BOX;
-            }));
+            return SHULKER_ICONS.computeIfAbsent(row.rarity(), rarity -> {
+                String itemId = switch (rarity) {
+                    case RARE -> "cyan_shulker_box";
+                    case EPIC -> "green_shulker_box";
+                    case LEGENDARY -> "orange_shulker_box";
+                    case MYTHIC -> "purple_shulker_box";
+                };
+                return new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace(itemId)));
+            });
         }
         if (row.reward()) {
             if (row.text().startsWith(POSSIBLE_REWARD)) return poolIcon();
