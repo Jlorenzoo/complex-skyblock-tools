@@ -7,27 +7,14 @@ import com.skyblocktoolkit.SeasonalCooldowns.HudCard;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.entity.state.DisplayEntityRenderState;
-import net.minecraft.client.renderer.entity.state.ItemDisplayEntityRenderState;
-import net.minecraft.client.renderer.entity.state.TextDisplayEntityRenderState;
+import net.minecraft.client.renderer.entity.state.*;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.Display;
-import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
+import net.minecraft.world.entity.*;
+import net.minecraft.world.item.*;
 import org.joml.Vector3f;
-
 import java.lang.ref.WeakReference;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Optional;
-import java.util.WeakHashMap;
+import java.util.*;
 import java.util.function.Consumer;
 
 /** Reflows recognized Complex rune cards using the server's displayed readings and tool icons. */
@@ -40,88 +27,40 @@ public final class RuneCooldownHud {
         INLINE("Inline bar", "Matches earnings pill"),
         BADGES("Icon badges", "Horizontal icon tiles"),
         MINIMAL("Minimal text", "Clean borderless list");
-
-        final String label;
-        final String description;
-
-        Style(String label, String description) {
-            this.label = label;
-            this.description = description;
-        }
-
+        final String label, description;
+        Style(String label, String description) { this.label = label; this.description = description; }
         boolean isCustom() { return this != SERVER; }
         boolean matchesEarningsSize() { return this == PANEL || this == INLINE; }
-
-        static Style fromConfig(String value) {
-            if (value == null) return SERVER;
-            return switch (value) {
-                case "CUSTOM", "HIDDEN", "COMPACT" -> COMPACT;
-                case "DETAILED" -> DETAILED;
-                case "PANEL" -> PANEL;
-                case "INLINE" -> INLINE;
-                case "BADGES" -> BADGES;
-                case "MINIMAL" -> MINIMAL;
-                default -> SERVER;
-            };
+        static Style fromConfig(String v) {
+            if (v == null) return SERVER;
+            return switch (v) { case "CUSTOM", "HIDDEN", "COMPACT" -> COMPACT; case "DETAILED" -> DETAILED; case "PANEL" -> PANEL; case "INLINE" -> INLINE; case "BADGES" -> BADGES; case "MINIMAL" -> MINIMAL; default -> SERVER; };
         }
     }
 
     static final int DEFAULT_X = 12, DEFAULT_Y = 10, DEFAULT_SIZE = 80;
     static final List<Integer> SIZES = List.of(60, 70, 80, 90, 100, 110, 120, 130, 140, 150);
 
-    private static final int COMPACT_W = 136, COMPACT_ICON_W = 150, COMPACT_H = 20, COMPACT_GAP = 3;
-    private static final int DETAILED_W = 134, DETAILED_ICON_W = 158, DETAILED_H = 30, DETAILED_GAP = 3;
-    private static final int PANEL_W = 136, PANEL_ICON_W = 148, PANEL_ROW_H = 14, PANEL_PAD_Y = 3;
-    private static final int INLINE_H = 13;
-    private static final int BADGE_W = 38, BADGE_H = 35, BADGE_GAP = 4;
-    private static final int MINIMAL_W = 122, MINIMAL_ICON_W = 134, MINIMAL_H = 14, MINIMAL_GAP = 2;
-    private static final int SERVER_PREVIEW_W = 158, SERVER_PREVIEW_H = 30, SERVER_PREVIEW_GAP = 3;
-
-    private static final int PREVIEW_SHUFFLE_ACCENT = 0xFFE5485A;
-    private static final int PREVIEW_SOULMATE_ACCENT = 0xFFD06CE5;
-
-    private static final int ADORN_HIDDEN_COLOR = 0x040609;
-    private static final float ADORN_Y = 600, ADORN_CLIP_W = 100;
-    private static final float ADORN_HALF_WIDTH = 178, SIXTEEN_NINE = 9f / 16f;
-    private static final float NATIVE_ROW_SPACING = 11;
-    private static final float ART_HORIZONTAL_REACH = 58, ART_VERTICAL_ABOVE = 10, ART_VERTICAL_BELOW = 16;
-
     private record ColorSpan(int start, int end, int rgb) {}
     private record StyledCard(HudCard card, int accentRgb, ItemStack icon) {}
     private static final class VisibleCard {
-        final HudCard card;
-        final float viewX;
-        final float viewY;
-        final int accentRgb;
-        ItemStack icon = ItemStack.EMPTY;
-        float iconX = Float.MAX_VALUE;
-
-        VisibleCard(HudCard card, float viewX, float viewY, int accentRgb) {
-            this.card = card;
-            this.viewX = viewX;
-            this.viewY = viewY;
-            this.accentRgb = accentRgb;
-        }
+        final HudCard card; final float viewX, viewY; final int accentRgb;
+        ItemStack icon = ItemStack.EMPTY; float iconX = Float.MAX_VALUE;
+        VisibleCard(HudCard card, float x, float y, int rgb) { this.card = card; viewX = x; viewY = y; accentRgb = rgb; }
     }
     private record DisplayContent(List<HudCard> cards, List<Integer> accents, boolean decorative) {}
     private record CardAnchor(float x, float y, int rows) {}
     private record AdornLayer(float x, float y, ItemStack icon, Runnable submit) {
-        boolean belongsTo(CardAnchor label) {
-            if (Math.abs(x - label.x) > ART_HORIZONTAL_REACH) return false;
-            return y <= label.y + ART_VERTICAL_ABOVE
-                && y >= label.y - ART_VERTICAL_BELOW - (label.rows - 1) * NATIVE_ROW_SPACING;
-        }
+        boolean belongsTo(CardAnchor l) { return Math.abs(x - l.x) <= 58 && y <= l.y + 10 && y >= l.y - 16 - (l.rows - 1) * 11f; }
     }
 
     private static final Map<Component, DisplayContent> PARSED = new WeakHashMap<>();
     private static final Map<String, VisibleCard> VISIBLE = new HashMap<>();
-    private static final Map<String, Integer> OBSERVED_MAX_SECONDS = new HashMap<>();
-    private static final Map<String, ItemStack> EQUIPPED_ICONS = new HashMap<>();
-    private static final Map<String, ItemStack> DISPLAY_ICONS = new HashMap<>();
+    private static final Map<String, Integer> OBSERVED_MAX = new HashMap<>();
+    private static final Map<String, ItemStack> EQUIPPED_ICONS = new HashMap<>(), DISPLAY_ICONS = new HashMap<>();
     private static final Map<ItemDisplayEntityRenderState, ItemStack> ITEM_STACKS = new IdentityHashMap<>();
     private static final List<AdornLayer> LAYERS = new ArrayList<>();
     private static final List<CardAnchor> LABELS = new ArrayList<>();
-    private static final Vector3f VIEW_POSITION = new Vector3f();
+    private static final Vector3f VIEW_POS = new Vector3f();
     private static WeakReference<ClientLevel> frameLevel = new WeakReference<>(null);
     private static long equippedScanAt;
     private static boolean replaceInFrame, collectingLayers;
@@ -131,651 +70,348 @@ public final class RuneCooldownHud {
     private RuneCooldownHud() {}
 
     private static List<StyledCard> previewCards() {
-        if (previewCards == null) {
-            previewCards = List.of(
-                new StyledCard(new HudCard("Shuffle Deck V", "2m 29s", false, 149, 300),
-                    PREVIEW_SHUFFLE_ACCENT, new ItemStack(Items.GOLDEN_BOOTS)),
-                new StyledCard(new HudCard("Soulmate III", "Ready", true, 0, 300),
-                    PREVIEW_SOULMATE_ACCENT, new ItemStack(Items.DIAMOND_HOE)));
-        }
-        return previewCards;
+        return previewCards != null ? previewCards : (previewCards = List.of(
+            new StyledCard(new HudCard("Shuffle Deck V", "2m 29s", false, 149, 300), 0xFFE5485A, new ItemStack(Items.GOLDEN_BOOTS)),
+            new StyledCard(new HudCard("Soulmate III", "Ready", true, 0, 300), 0xFFD06CE5, new ItemStack(Items.DIAMOND_HOE))));
     }
 
     public static void beginWorldFrame(Minecraft mc) {
-        VISIBLE.clear();
-        LAYERS.clear();
-        LABELS.clear();
-        ITEM_STACKS.clear();
-        collectingLayers = false;
+        VISIBLE.clear(); LAYERS.clear(); LABELS.clear(); ITEM_STACKS.clear(); collectingLayers = false;
         if (frameLevel.get() != mc.level) {
-            PARSED.clear();
-            OBSERVED_MAX_SECONDS.clear();
-            EQUIPPED_ICONS.clear();
-            DISPLAY_ICONS.clear();
-            equippedScanAt = 0;
-            frameLevel = new WeakReference<>(mc.level);
+            PARSED.clear(); OBSERVED_MAX.clear(); EQUIPPED_ICONS.clear(); DISPLAY_ICONS.clear();
+            equippedScanAt = 0; frameLevel = new WeakReference<>(mc.level);
         }
-        var server = mc.getCurrentServer();
-        var config = ToolkitConfig.get();
-        replaceInFrame = (!config.runeCooldownHudVisible || config.runeCooldownHudStyle.isCustom())
+        var server = mc.getCurrentServer(); var cfg = ToolkitConfig.get();
+        replaceInFrame = (!cfg.runeCooldownHudVisible || cfg.runeCooldownHudStyle.isCustom())
             && mc.level != null && mc.getConnection() != null && server != null && ComplexPackCache.isComplexServer(server.ip);
-        viewAspect = Math.max(1, mc.getWindow().getWidth()) / (float)Math.max(1, mc.getWindow().getHeight());
+        viewAspect = Math.max(1, mc.getWindow().getWidth()) / (float) Math.max(1, mc.getWindow().getHeight());
     }
 
-    public static void recordItemDisplay(ItemDisplayEntityRenderState state, Display.ItemDisplay.ItemRenderState renderState) {
-        if (!replaceInFrame || state == null || renderState == null) return;
-        ItemStack stack = renderState.itemStack();
-        if (stack != null && !stack.isEmpty()) {
-            ITEM_STACKS.put(state, stack.copy());
-        }
+    public static void recordItemDisplay(ItemDisplayEntityRenderState state, Display.ItemDisplay.ItemRenderState rs) {
+        if (replaceInFrame && state != null && rs != null && rs.itemStack() != null && !rs.itemStack().isEmpty())
+            ITEM_STACKS.put(state, rs.itemStack().copy());
     }
 
-    public static void beginDisplayBatch() {
-        collectingLayers = replaceInFrame;
-    }
-
-    public static boolean collectingDisplayLayers() {
-        return collectingLayers;
-    }
+    public static void beginDisplayBatch() { collectingLayers = replaceInFrame; }
+    public static boolean collectingDisplayLayers() { return collectingLayers; }
 
     public static boolean deferDisplay(DisplayEntityRenderState state, PoseStack pose, int light, Consumer<PoseStack> submit) {
-        var matrix = pose.last().pose();
-        var view = RenderSystem.getModelViewStack().transformPosition(matrix.m30(), matrix.m31(), matrix.m32(), VIEW_POSITION);
-        // Adorn removes the 600-unit marker before projecting the display onto the HUD.
-        if (!(Math.abs(view.y - ADORN_Y) <= ADORN_CLIP_W + 10)) return false;
-        DisplayContent content = null;
-        ItemStack icon = ItemStack.EMPTY;
+        var m = pose.last().pose();
+        var view = RenderSystem.getModelViewStack().transformPosition(m.m30(), m.m31(), m.m32(), VIEW_POS);
+        if (!(Math.abs(view.y - 600f) <= 110f)) return false;
+        DisplayContent content = null; ItemStack icon = ItemStack.EMPTY;
         if (state instanceof TextDisplayEntityRenderState text) {
             content = PARSED.computeIfAbsent(text.textRenderState.text(), RuneCooldownHud::readDisplay);
             if (content.cards.isEmpty() && !content.decorative) return false;
         } else if (state instanceof ItemDisplayEntityRenderState itemState) {
-            ItemStack captured = ITEM_STACKS.get(itemState);
-            if (captured != null) icon = captured;
-        } else {
-            return false;
-        }
+            ItemStack cap = ITEM_STACKS.get(itemState); if (cap != null) icon = cap;
+        } else return false;
 
-        // The resource pack encodes Adorn's horizontal anchor in the packed sky light.
-        // Use the shader's projection, then express its X coordinate in the same units as Y.
         int anchor = (light >>> 20) & 15;
-        float x = view.x * SIXTEEN_NINE * viewAspect;
-        if (anchor < 15) {
-            float anchorViewX = (2 * anchor / 14f - 1) * ADORN_HALF_WIDTH;
-            x = anchorViewX * SIXTEEN_NINE * viewAspect + view.x - anchorViewX;
-        }
+        float s9 = 9f / 16f, x = view.x * s9 * viewAspect;
+        if (anchor < 15) { float ax = (2 * anchor / 14f - 1) * 178f; x = ax * s9 * viewAspect + view.x - ax; }
         if (content != null && !content.cards.isEmpty()) {
             LABELS.add(new CardAnchor(x, view.y, content.cards.size()));
             if (ToolkitConfig.get().runeCooldownHudVisible) {
                 float rowY = view.y;
                 for (int i = 0; i < content.cards.size(); i++) {
                     var card = content.cards.get(i);
-                    int accent = i < content.accents.size() ? content.accents.get(i) : 0;
                     String key = card.title().toLowerCase(Locale.ROOT);
-                    if (card.remainingSeconds() > 0) {
-                        OBSERVED_MAX_SECONDS.merge(key, card.remainingSeconds(), Math::max);
-                    }
-                    VISIBLE.put(key, new VisibleCard(card, x, rowY, accent));
-                    rowY -= NATIVE_ROW_SPACING;
+                    if (card.remainingSeconds() > 0) OBSERVED_MAX.merge(key, card.remainingSeconds(), Math::max);
+                    VISIBLE.put(key, new VisibleCard(card, x, rowY, i < content.accents.size() ? content.accents.get(i) : 0));
+                    rowY -= 11f;
                 }
             }
         } else {
-            var snapshot = new PoseStack();
-            snapshot.last().set(pose.last());
-            LAYERS.add(new AdornLayer(x, view.y, icon, () -> submit.accept(snapshot)));
+            var snap = new PoseStack(); snap.last().set(pose.last());
+            LAYERS.add(new AdornLayer(x, view.y, icon, () -> submit.accept(snap)));
         }
         return true;
     }
 
     private static DisplayContent readDisplay(Component text) {
-        var visibleText = new StringBuilder();
-        var spans = new ArrayList<ColorSpan>();
-        boolean[] hasDefaultFontWord = {false};
-        var defaultFont = net.minecraft.network.chat.Style.EMPTY.getFont();
-        text.visit((style, contents) -> {
-            var color = style.getColor();
-            // Adorn uses this colour for glyphs that reserve space without drawing.
-            if (color == null || color.getValue() != ADORN_HIDDEN_COLOR) {
-                int start = visibleText.length();
-                visibleText.append(contents);
-                if (color != null && !contents.isBlank()) {
-                    spans.add(new ColorSpan(start, visibleText.length(), 0xFF000000 | (color.getValue() & 0xFFFFFF)));
-                }
-                // Custom bitmap fonts (such as Complex's progress-bar font) map ASCII letters to art glyphs.
-                if (style.getFont().equals(defaultFont) && contents.codePoints().anyMatch(Character::isLetterOrDigit)) {
-                    hasDefaultFontWord[0] = true;
-                }
+        var vis = new StringBuilder(); var spans = new ArrayList<ColorSpan>();
+        boolean[] hasWord = {false}; var defFont = net.minecraft.network.chat.Style.EMPTY.getFont();
+        text.visit((style, s) -> {
+            var col = style.getColor();
+            if (col == null || col.getValue() != 0x040609) {
+                int st = vis.length(); vis.append(s);
+                if (col != null && !s.isBlank()) spans.add(new ColorSpan(st, vis.length(), 0xFF000000 | (col.getValue() & 0xFFFFFF)));
+                if (style.getFont().equals(defFont) && s.codePoints().anyMatch(Character::isLetterOrDigit)) hasWord[0] = true;
             }
             return Optional.empty();
         }, net.minecraft.network.chat.Style.EMPTY);
-        String raw = visibleText.toString();
+        String raw = vis.toString(), rawLow = raw.toLowerCase(Locale.ROOT);
         var cards = SeasonalCooldowns.readCards(raw);
         var accents = new ArrayList<Integer>(cards.size());
-        int searchFrom = 0;
-        for (var card : cards) {
-            int pos = raw.toLowerCase(Locale.ROOT).indexOf(card.title().toLowerCase(Locale.ROOT), searchFrom);
-            int rgb = 0;
+        int from = 0;
+        for (var c : cards) {
+            int pos = rawLow.indexOf(c.title().toLowerCase(Locale.ROOT), from), rgb = 0;
             if (pos >= 0) {
-                searchFrom = pos + card.title().length();
-                for (var span : spans) {
-                    if (span.end > pos && span.start <= pos + card.title().length()) {
-                        rgb = span.rgb;
-                        break;
-                    }
-                }
+                from = pos + c.title().length();
+                for (var sp : spans) if (sp.end > pos && sp.start <= from) { rgb = sp.rgb; break; }
             }
             if (rgb == 0 && !spans.isEmpty()) rgb = spans.getFirst().rgb;
             accents.add(rgb);
         }
-        boolean decorative = cards.isEmpty() && !hasDefaultFontWord[0];
-        return new DisplayContent(cards, accents, decorative);
+        return new DisplayContent(cards, accents, cards.isEmpty() && !hasWord[0]);
     }
 
     public static void finishDisplayBatch() {
         if (!collectingLayers) return;
         collectingLayers = false;
         try {
-            // Icons, frames and bars can reach the renderer before their rune label.
-            for (var layer : LAYERS) {
-                if (LABELS.stream().noneMatch(layer::belongsTo)) {
-                    layer.submit.run();
-                } else if (!layer.icon.isEmpty()) {
-                    attachIcon(layer);
-                }
+            for (var l : LAYERS) {
+                if (LABELS.stream().noneMatch(l::belongsTo)) l.submit.run();
+                else if (!l.icon.isEmpty()) attachIcon(l);
             }
-        } finally {
-            LAYERS.clear();
-            LABELS.clear();
-        }
+        } finally { LAYERS.clear(); LABELS.clear(); }
     }
 
-    private static void attachIcon(AdornLayer layer) {
-        VisibleCard best = null;
-        float bestDy = Float.MAX_VALUE;
-        float bestDx = Float.MAX_VALUE;
-        for (var candidate : VISIBLE.values()) {
-            float dx = Math.abs(layer.x - candidate.viewX);
-            if (dx > ART_HORIZONTAL_REACH) continue;
-            if (layer.y > candidate.viewY + ART_VERTICAL_ABOVE || layer.y < candidate.viewY - ART_VERTICAL_BELOW) continue;
-            float dy = Math.abs(layer.y - candidate.viewY);
-            if (dy < bestDy || (Math.abs(dy - bestDy) < 0.01f && dx < bestDx)) {
-                best = candidate;
-                bestDy = dy;
-                bestDx = dx;
-            }
+    private static void attachIcon(AdornLayer l) {
+        VisibleCard best = null; float bDy = Float.MAX_VALUE, bDx = Float.MAX_VALUE;
+        for (var c : VISIBLE.values()) {
+            float dx = Math.abs(l.x - c.viewX);
+            if (dx > 58 || l.y > c.viewY + 10 || l.y < c.viewY - 16) continue;
+            float dy = Math.abs(l.y - c.viewY);
+            if (dy < bDy || (Math.abs(dy - bDy) < 0.01f && dx < bDx)) { best = c; bDy = dy; bDx = dx; }
         }
-        // Prefer the leftmost ItemDisplay in the row (where Complex places the tool/armor slot).
-        if (best != null && (best.icon.isEmpty() || layer.x < best.iconX)) {
-            best.icon = layer.icon;
-            best.iconX = layer.x;
-        }
+        if (best != null && (best.icon.isEmpty() || l.x < best.iconX)) { best.icon = l.icon; best.iconX = l.x; }
     }
 
-    private static ItemStack resolveLiveIcon(Minecraft mc, VisibleCard visible) {
-        String key = visible.card.title().toLowerCase(Locale.ROOT);
-        // Prefer the player's real equipped/inventory item matching this rune:
-        // it always has a valid GUI model and never flickers as the camera moves.
+    private static ItemStack resolveLiveIcon(Minecraft mc, VisibleCard v) {
+        String key = v.card.title().toLowerCase(Locale.ROOT);
         if (mc.player != null) {
             long now = System.currentTimeMillis();
-            if (now - equippedScanAt > 1000L) {
-                EQUIPPED_ICONS.clear();
-                equippedScanAt = now;
-            }
-            ItemStack equipped = EQUIPPED_ICONS.computeIfAbsent(key, k -> findEquippedRuneItem(mc, k));
-            if (!equipped.isEmpty()) return equipped;
+            if (now - equippedScanAt > 1000L) { EQUIPPED_ICONS.clear(); equippedScanAt = now; }
+            var eq = EQUIPPED_ICONS.computeIfAbsent(key, k -> findEquippedRuneItem(mc, k));
+            if (!eq.isEmpty()) return eq;
         }
-        // Fallback to the native Adorn ItemDisplay icon (cached per rune to prevent camera-angle flicker).
-        if (!visible.icon.isEmpty()) {
-            DISPLAY_ICONS.put(key, visible.icon);
-            return visible.icon;
-        }
+        if (!v.icon.isEmpty()) { DISPLAY_ICONS.put(key, v.icon); return v.icon; }
         return DISPLAY_ICONS.getOrDefault(key, ItemStack.EMPTY);
     }
 
-    private static ItemStack findEquippedRuneItem(Minecraft mc, String runeTitleLower) {
-        String baseName = runeTitleLower.replaceAll("\\s+[ivxlcdm]{1,8}$", "").strip();
-        if (baseName.isEmpty()) return ItemStack.EMPTY;
-        EquipmentSlot[] slots = {
-            EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND,
-            EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET
-        };
-        for (var slot : slots) {
-            ItemStack stack = mc.player.getItemBySlot(slot);
-            if (itemMentionsRune(stack, runeTitleLower, baseName)) return stack.copy();
+    private static ItemStack findEquippedRuneItem(Minecraft mc, String full) {
+        String base = full.replaceAll("\\s+[ivxlcdm]{1,8}$", "").strip();
+        if (base.isEmpty()) return ItemStack.EMPTY;
+        for (var slot : new EquipmentSlot[]{EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND, EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
+            var s = mc.player.getItemBySlot(slot); if (mentionsRune(s, full, base)) return s.copy();
         }
         var inv = mc.player.getInventory();
-        int size = Math.min(36, inv.getContainerSize());
-        for (int i = 0; i < size; i++) {
-            ItemStack stack = inv.getItem(i);
-            if (itemMentionsRune(stack, runeTitleLower, baseName)) return stack.copy();
+        for (int i = 0; i < Math.min(36, inv.getContainerSize()); i++) {
+            var s = inv.getItem(i); if (mentionsRune(s, full, base)) return s.copy();
         }
         return ItemStack.EMPTY;
     }
 
-    private static boolean itemMentionsRune(ItemStack stack, String fullTitle, String baseName) {
-        if (stack == null || stack.isEmpty()) return false;
-        String name = stripFormatting(stack.getHoverName().getString());
-        if (name.contains(fullTitle) || name.contains(baseName)) return true;
-        var lore = stack.get(DataComponents.LORE);
-        if (lore == null) return false;
-        for (var line : lore.lines()) {
-            String plain = stripFormatting(line.getString());
-            if (plain.contains(fullTitle) || plain.contains(baseName)) return true;
+    private static boolean mentionsRune(ItemStack s, String full, String base) {
+        if (s == null || s.isEmpty()) return false;
+        String n = ToolkitTheme.stripFormatting(s.getHoverName().getString()).toLowerCase(Locale.ROOT);
+        if (n.contains(full) || n.contains(base)) return true;
+        var lore = s.get(DataComponents.LORE);
+        if (lore != null) for (var l : lore.lines()) {
+            String p = ToolkitTheme.stripFormatting(l.getString()).toLowerCase(Locale.ROOT);
+            if (p.contains(full) || p.contains(base)) return true;
         }
         return false;
     }
 
-    private static String stripFormatting(String text) {
-        return text.replaceAll("(?i)§[0-9a-fk-orx]", "").toLowerCase(Locale.ROOT);
-    }
-
-    static Style activeCustomStyle(ToolkitConfig config) {
-        return config.runeCooldownHudStyle.isCustom() ? config.runeCooldownHudStyle : Style.COMPACT;
-    }
-
-    static int clampSize(int size) {
-        return Math.round(Math.clamp(size, SIZES.getFirst(), SIZES.getLast()) / 10f) * 10;
-    }
-
+    static Style activeCustomStyle(ToolkitConfig c) { return c.runeCooldownHudStyle.isCustom() ? c.runeCooldownHudStyle : Style.COMPACT; }
+    static int clampSize(int sz) { return Math.round(Math.clamp(sz, SIZES.getFirst(), SIZES.getLast()) / 10f) * 10; }
     static void changeSize(int steps) {
-        var config = ToolkitConfig.get();
-        config.runeCooldownHudSize = clampSize(config.runeCooldownHudSize + steps * 10);
-        if (!config.runeCooldownHudStyle.isCustom()) config.runeCooldownHudStyle = Style.COMPACT;
+        var c = ToolkitConfig.get(); c.runeCooldownHudSize = clampSize(c.runeCooldownHudSize + steps * 10);
+        if (!c.runeCooldownHudStyle.isCustom()) c.runeCooldownHudStyle = Style.COMPACT;
     }
+    static void resetPosition(ToolkitConfig c) { c.runeCooldownHudX = DEFAULT_X; c.runeCooldownHudY = DEFAULT_Y; }
+    private static float scale(Style s) { var c = ToolkitConfig.get(); return (s.matchesEarningsSize() ? c.earningsHudSize : c.runeCooldownHudSize) / 100f; }
 
-    static void resetPosition(ToolkitConfig config) {
-        config.runeCooldownHudX = DEFAULT_X;
-        config.runeCooldownHudY = DEFAULT_Y;
-    }
-
-    private static float scale(Style style) {
-        var cfg = ToolkitConfig.get();
-        return (style.matchesEarningsSize() ? cfg.earningsHudSize : cfg.runeCooldownHudSize) / 100f;
-    }
-
-    private static int inlineWidth(Minecraft mc, List<StyledCard> cards, boolean showIcons) {
+    private static int inlineWidth(Minecraft mc, List<StyledCard> cards, boolean icons) {
         int cur = 5;
         for (int i = 0; i < cards.size(); i++) {
-            var entry = cards.get(i);
-            if (i > 0) cur += 9;
-            boolean hasIcon = showIcons && !entry.icon.isEmpty();
-            if (hasIcon) {
-                cur += 12;
-            } else {
-                cur += mc.font.width(initials(entry.card.title())) + 3;
-            }
-            cur += mc.font.width(entry.card.status());
+            var e = cards.get(i); if (i > 0) cur += 9;
+            cur += icons && !e.icon.isEmpty() ? 12 : Math.round(mc.font.width(initials(e.card.title())) * 0.78f) + 3;
+            cur += Math.round(mc.font.width(e.card.status()) * 0.86f);
         }
-        return Math.max(44, cur + 5);
+        return Math.max(40, cur + 5);
     }
 
-    private static int baseWidth(Minecraft mc, Style style, List<StyledCard> cards, boolean showIcons) {
-        return switch (style) {
-            case COMPACT -> showIcons ? COMPACT_ICON_W : COMPACT_W;
-            case DETAILED -> showIcons ? DETAILED_ICON_W : DETAILED_W;
-            case PANEL -> showIcons ? PANEL_ICON_W : PANEL_W;
-            case INLINE -> inlineWidth(mc, cards, showIcons);
-            case BADGES -> Math.max(1, cards.size()) * (BADGE_W + BADGE_GAP) - BADGE_GAP;
-            case MINIMAL -> showIcons ? MINIMAL_ICON_W : MINIMAL_W;
-            case SERVER -> SERVER_PREVIEW_W;
+    private static int baseWidth(Minecraft mc, Style s, List<StyledCard> cards, boolean icons) {
+        return switch (s) {
+            case COMPACT -> icons ? 150 : 136; case DETAILED -> icons ? 158 : 134; case PANEL -> icons ? 136 : 124;
+            case INLINE -> inlineWidth(mc, cards, icons); case BADGES -> Math.max(1, cards.size()) * 42 - 4;
+            case MINIMAL -> icons ? 134 : 122; case SERVER -> 158;
         };
     }
 
-    private static int baseHeight(Style style, int count) {
-        int rows = Math.max(1, count);
-        return switch (style) {
-            case COMPACT -> rows * (COMPACT_H + COMPACT_GAP) - COMPACT_GAP;
-            case DETAILED -> rows * (DETAILED_H + DETAILED_GAP) - DETAILED_GAP;
-            case PANEL -> rows * PANEL_ROW_H + PANEL_PAD_Y * 2;
-            case INLINE -> INLINE_H;
-            case BADGES -> BADGE_H;
-            case MINIMAL -> rows * (MINIMAL_H + MINIMAL_GAP) - MINIMAL_GAP;
-            case SERVER -> rows * (SERVER_PREVIEW_H + SERVER_PREVIEW_GAP) - SERVER_PREVIEW_GAP;
+    private static int baseHeight(Style s, int count) {
+        int r = Math.max(1, count);
+        return switch (s) {
+            case COMPACT -> r * 23 - 3; case DETAILED, SERVER -> r * 33 - 3; case PANEL -> r * 15 + 5;
+            case INLINE -> 15; case BADGES -> 35; case MINIMAL -> r * 16 - 2;
         };
     }
 
-    static int width() {
-        var cfg = ToolkitConfig.get();
-        Style style = activeCustomStyle(cfg);
-        return (int)Math.ceil(baseWidth(Minecraft.getInstance(), style, previewCards(), cfg.runeCooldownShowIcons) * scale(style));
-    }
+    static int width() { var c = ToolkitConfig.get(); Style s = activeCustomStyle(c); return (int) Math.ceil(baseWidth(Minecraft.getInstance(), s, previewCards(), c.runeCooldownShowIcons) * scale(s)); }
+    private static int height(Style s, int n) { return (int) Math.ceil(baseHeight(s, n) * scale(s)); }
+    static int previewHeight() { return height(activeCustomStyle(ToolkitConfig.get()), previewCards().size()); }
+    static int x(int vw) { return Math.clamp(ToolkitConfig.get().runeCooldownHudX, 2, Math.max(2, vw - width() - 2)); }
+    static int previewY(int vh) { return Math.clamp(ToolkitConfig.get().runeCooldownHudY, 2, Math.max(2, vh - previewHeight() - 2)); }
 
-    private static int width(Minecraft mc, Style style, List<StyledCard> cards, boolean showIcons) {
-        return (int)Math.ceil(baseWidth(mc, style, cards, showIcons) * scale(style));
-    }
-
-    private static int height(Style style, int count) {
-        return (int)Math.ceil(baseHeight(style, count) * scale(style));
-    }
-
-    static int previewHeight() {
-        return height(activeCustomStyle(ToolkitConfig.get()), previewCards().size());
-    }
-
-    static int x(int viewportWidth) {
-        return Math.clamp(ToolkitConfig.get().runeCooldownHudX, 2, Math.max(2, viewportWidth - width() - 2));
-    }
-
-    private static int x(int viewportWidth, Minecraft mc, Style style, List<StyledCard> cards, boolean showIcons) {
-        return Math.clamp(ToolkitConfig.get().runeCooldownHudX, 2, Math.max(2, viewportWidth - width(mc, style, cards, showIcons) - 2));
-    }
-
-    private static int y(int viewportHeight, Style style, int count) {
-        return Math.clamp(ToolkitConfig.get().runeCooldownHudY, 2, Math.max(2, viewportHeight - height(style, count) - 2));
-    }
-
-    static int previewY(int viewportHeight) {
-        return y(viewportHeight, activeCustomStyle(ToolkitConfig.get()), previewCards().size());
-    }
-
-    static void render(GuiGraphicsExtractor graphics, Minecraft mc) {
-        var config = ToolkitConfig.get();
-        if (frameLevel.get() != mc.level || VISIBLE.isEmpty() || !config.runeCooldownHudVisible || !config.runeCooldownHudStyle.isCustom()) return;
+    static void render(GuiGraphicsExtractor g, Minecraft mc) {
+        var c = ToolkitConfig.get();
+        if (frameLevel.get() != mc.level || VISIBLE.isEmpty() || !c.runeCooldownHudVisible || !c.runeCooldownHudStyle.isCustom()) return;
         if (mc.gui.screen() != null || mc.gui.hud.isHidden() || BlackoutManager.isActive()) return;
-        var cards = VISIBLE.values().stream()
-            .sorted(Comparator.comparing((VisibleCard v) -> v.viewY).reversed())
-            .map(v -> new StyledCard(v.card, v.accentRgb, config.runeCooldownShowIcons ? resolveLiveIcon(mc, v) : ItemStack.EMPTY))
-            .toList();
-        Style style = config.runeCooldownHudStyle;
-        boolean showIcons = config.runeCooldownShowIcons;
-        int drawX = x(graphics.guiWidth(), mc, style, cards, showIcons);
-        int drawY = y(graphics.guiHeight(), style, cards.size());
-        renderCardsAt(graphics, mc, cards, style, showIcons, drawX, drawY, scale(style), graphics.guiHeight() - 4);
+        var cards = VISIBLE.values().stream().sorted(Comparator.comparing((VisibleCard v) -> v.viewY).reversed())
+            .map(v -> new StyledCard(v.card, v.accentRgb, c.runeCooldownShowIcons ? resolveLiveIcon(mc, v) : ItemStack.EMPTY)).toList();
+        Style s = c.runeCooldownHudStyle; float sc = scale(s);
+        int w = (int) Math.ceil(baseWidth(mc, s, cards, c.runeCooldownShowIcons) * sc), h = height(s, cards.size());
+        renderAt(g, mc, cards, s, c.runeCooldownShowIcons, Math.clamp(c.runeCooldownHudX, 2, Math.max(2, g.guiWidth() - w - 2)), Math.clamp(c.runeCooldownHudY, 2, Math.max(2, g.guiHeight() - h - 2)), sc, g.guiHeight() - 4);
     }
 
-    static void preview(GuiGraphicsExtractor graphics, Minecraft mc) {
-        var config = ToolkitConfig.get();
-        Style style = activeCustomStyle(config);
-        boolean showIcons = config.runeCooldownShowIcons;
+    static void preview(GuiGraphicsExtractor g, Minecraft mc) {
+        var c = ToolkitConfig.get(); Style s = activeCustomStyle(c);
+        renderAt(g, mc, previewCards(), s, c.runeCooldownShowIcons, x(g.guiWidth()), previewY(g.guiHeight()), scale(s), g.guiHeight() - 4);
+    }
+
+    static void renderStylePreview(GuiGraphicsExtractor g, Minecraft mc, Style style, int x, int y, int w, int h, boolean icons) {
         var cards = previewCards();
-        renderCardsAt(graphics, mc, cards, style, showIcons,
-            x(graphics.guiWidth()), previewY(graphics.guiHeight()), scale(style), graphics.guiHeight() - 4);
+        ToolkitTheme.previewStage(g, x, y, w, h, baseWidth(mc, style, cards, icons), baseHeight(style, cards.size()), 0.45f, 1.0f,
+            () -> renderStyle(g, mc, cards, style, icons, Integer.MAX_VALUE, 1f));
     }
 
-    /** Renders a scaled live miniature of any style inside a Settings preview tile. */
-    static void renderStylePreview(GuiGraphicsExtractor graphics, Minecraft mc, Style style,
-                                   int boxX, int boxY, int boxW, int boxH, boolean showIcons) {
-        var cards = previewCards();
-        int bw = baseWidth(mc, style, cards, showIcons);
-        int bh = baseHeight(style, cards.size());
-        float fitScale = Math.min(1.0f, Math.min((boxW - 8) / (float)bw, (boxH - 6) / (float)bh));
-        fitScale = Math.max(0.45f, fitScale);
-        int drawX = boxX + Math.max(2, Math.round((boxW - bw * fitScale) / 2f));
-        int drawY = boxY + Math.max(2, Math.round((boxH - bh * fitScale) / 2f));
-        renderCardsAt(graphics, mc, cards, style, showIcons, drawX, drawY, fitScale, Integer.MAX_VALUE);
-    }
-
-    private static void renderCardsAt(GuiGraphicsExtractor graphics, Minecraft mc, List<StyledCard> cards,
-                                      Style style, boolean showIcons, int x, int y, float renderScale, int maxViewportHeight) {
+    private static void renderAt(GuiGraphicsExtractor g, Minecraft mc, List<StyledCard> cards, Style s, boolean icons, int x, int y, float sc, int maxH) {
         if (cards.isEmpty()) return;
-        graphics.pose().pushMatrix();
-        graphics.pose().translate(x, y);
-        graphics.pose().scale(renderScale, renderScale);
+        g.pose().pushMatrix(); g.pose().translate(x, y); g.pose().scale(sc, sc);
+        renderStyle(g, mc, cards, s, icons, maxH, sc);
+        g.pose().popMatrix();
+    }
+
+    private static int maxRows(int n, int h, int gap, int maxH, float sc) {
+        return maxH == Integer.MAX_VALUE ? n : Math.min(n, Math.max(1, ((int) (maxH / sc) + gap) / (h + gap)));
+    }
+
+    private static void renderStyle(GuiGraphicsExtractor g, Minecraft mc, List<StyledCard> cards, Style style, boolean icons, int maxH, float sc) {
+        var pal = ToolkitTheme.palette();
         switch (style) {
-            case COMPACT -> renderCompact(graphics, mc, cards, showIcons, maxViewportHeight, renderScale);
-            case DETAILED -> renderDetailed(graphics, mc, cards, showIcons, maxViewportHeight, renderScale);
-            case PANEL -> renderPanel(graphics, mc, cards, showIcons, maxViewportHeight, renderScale);
-            case INLINE -> renderInline(graphics, mc, cards, showIcons);
-            case BADGES -> renderBadges(graphics, mc, cards, showIcons);
-            case MINIMAL -> renderMinimal(graphics, mc, cards, showIcons, maxViewportHeight, renderScale);
-            case SERVER -> renderServerPreview(graphics, mc, cards);
-        }
-        graphics.pose().popMatrix();
-    }
-
-    private static int maxRows(int count, int cardH, int gap, int maxViewportHeight, float renderScale) {
-        if (maxViewportHeight == Integer.MAX_VALUE) return count;
-        int avail = (int)(maxViewportHeight / renderScale);
-        return Math.min(count, Math.max(1, (avail + gap) / (cardH + gap)));
-    }
-
-    private static void renderCompact(GuiGraphicsExtractor graphics, Minecraft mc, List<StyledCard> cards,
-                                      boolean showIcons, int maxViewportHeight, float renderScale) {
-        var palette = ToolkitTheme.palette();
-        int w = showIcons ? COMPACT_ICON_W : COMPACT_W;
-        int rows = maxRows(cards.size(), COMPACT_H, COMPACT_GAP, maxViewportHeight, renderScale);
-        for (int i = 0; i < rows; i++) {
-            var entry = cards.get(i);
-            var card = entry.card;
-            int top = i * (COMPACT_H + COMPACT_GAP);
-            int accent = resolveAccent(entry, palette);
-            boolean hasIcon = showIcons && !entry.icon.isEmpty();
-            int textX = hasIcon ? 22 : 9;
-            int statusW = mc.font.width(card.status());
-            int titleW = w - textX - statusW - 10;
-            String title = clip(mc, card.title(), titleW);
-
-            ToolkitTheme.fillRound(graphics, 0, top, w, COMPACT_H, 3, palette.panel());
-            ToolkitTheme.outlineRound(graphics, 0, top, w, COMPACT_H, 3, palette.border());
-            graphics.fill(3, top + 4, 5, top + 14, accent);
-            if (hasIcon) drawScaledItem(graphics, entry.icon, 7, top + 3, 12);
-            graphics.text(mc.font, title, textX, top + 5, palette.text(), false);
-            graphics.text(mc.font, card.status(), w - statusW - 6, top + 5,
-                card.ready() ? palette.moneyText() : palette.muted(), false);
-            drawProgressBar(graphics, 4, top + COMPACT_H - 3, w - 8, 2, progress(card), palette.recessed(), accent);
-        }
-    }
-
-    private static void renderDetailed(GuiGraphicsExtractor graphics, Minecraft mc, List<StyledCard> cards,
-                                       boolean showIcons, int maxViewportHeight, float renderScale) {
-        var palette = ToolkitTheme.palette();
-        int w = showIcons ? DETAILED_ICON_W : DETAILED_W;
-        int rows = maxRows(cards.size(), DETAILED_H, DETAILED_GAP, maxViewportHeight, renderScale);
-        for (int i = 0; i < rows; i++) {
-            var entry = cards.get(i);
-            var card = entry.card;
-            int top = i * (DETAILED_H + DETAILED_GAP);
-            int accent = resolveAccent(entry, palette);
-            boolean hasIcon = showIcons && !entry.icon.isEmpty();
-            int textX = hasIcon ? 31 : 8;
-            int textW = w - textX - 6;
-
-            ToolkitTheme.card(graphics, 0, top, w, DETAILED_H, 4, palette.panel(),
-                card.ready() ? palette.moneyText() : palette.border());
-            if (hasIcon) {
-                ToolkitTheme.itemBadge(graphics, 4, top + 4, 22, false);
-                graphics.item(entry.icon, 7, top + 7);
-            } else {
-                graphics.fill(3, top + 5, 5, top + DETAILED_H - 5, accent);
+            case COMPACT -> {
+                int w = icons ? 150 : 136, rows = maxRows(cards.size(), 20, 3, maxH, sc);
+                for (int i = 0; i < rows; i++) {
+                    var e = cards.get(i); var c = e.card; int top = i * 23, acc = accent(e, pal); boolean hi = icons && !e.icon.isEmpty();
+                    int tx = hi ? 22 : 9, sw = mc.font.width(c.status());
+                    ToolkitTheme.fillRound(g, 0, top, w, 20, 3, pal.panel()); ToolkitTheme.outlineRound(g, 0, top, w, 20, 3, pal.border());
+                    g.fill(3, top + 4, 5, top + 14, acc);
+                    if (hi) ToolkitTheme.drawItem(g, e.icon, 7, top + 3, 12);
+                    g.text(mc.font, clip(mc, c.title(), w - tx - sw - 10), tx, top + 5, pal.text(), false);
+                    g.text(mc.font, c.status(), w - sw - 6, top + 5, c.ready() ? pal.moneyText() : pal.muted(), false);
+                    ToolkitTheme.progressBar(g, 4, top + 17, w - 8, 2, 0, progress(c), pal.recessed(), acc);
+                }
             }
-            graphics.text(mc.font, clip(mc, card.title(), textW), textX, top + 5, palette.text(), false);
-            String sub = card.ready() ? "Ready to use" : "Cooldown: " + card.status();
-            ToolkitTheme.text(graphics, mc.font, clip(mc, sub, (int)(textW / 0.85f)), textX, top + 15,
-                card.ready() ? palette.moneyText() : palette.muted(), 0.85f);
-            drawProgressBar(graphics, textX, top + DETAILED_H - 5, w - textX - 6, 2, progress(card), palette.recessed(), accent);
-        }
-    }
-
-    private static void renderPanel(GuiGraphicsExtractor graphics, Minecraft mc, List<StyledCard> cards,
-                                    boolean showIcons, int maxViewportHeight, float renderScale) {
-        var palette = ToolkitTheme.palette();
-        int w = showIcons ? PANEL_ICON_W : PANEL_W;
-        int availRows = maxViewportHeight == Integer.MAX_VALUE
-            ? cards.size()
-            : Math.min(cards.size(), Math.max(1, (int)((maxViewportHeight / renderScale) - PANEL_PAD_Y * 2) / PANEL_ROW_H));
-        int h = availRows * PANEL_ROW_H + PANEL_PAD_Y * 2;
-        BoosterHudOverlay.drawGlassCard(graphics, 0, 0, w, h, BoosterHudOverlay.HUD_GLASS_BG, BoosterHudOverlay.HUD_GLASS_BORDER);
-        int textColor = ToolkitAppearance.hud().readoutColorOr(0xFFFFFFFF);
-        for (int i = 0; i < availRows; i++) {
-            var entry = cards.get(i);
-            var card = entry.card;
-            int rowTop = PANEL_PAD_Y + i * PANEL_ROW_H;
-            if (i > 0) graphics.fill(5, rowTop - 1, w - 5, rowTop, 0x1AFFFFFF);
-            int accent = resolveAccent(entry, palette);
-            boolean hasIcon = showIcons && !entry.icon.isEmpty();
-            int textX = hasIcon ? 18 : 10;
-            int statusW = mc.font.width(card.status());
-            int titleW = w - textX - statusW - 10;
-            if (hasIcon) {
-                drawScaledItem(graphics, entry.icon, 5, rowTop + 2, 10);
-            } else {
-                graphics.fill(5, rowTop + 3, 7, rowTop + 11, accent);
+            case DETAILED -> {
+                int w = icons ? 158 : 134, rows = maxRows(cards.size(), 30, 3, maxH, sc);
+                for (int i = 0; i < rows; i++) {
+                    var e = cards.get(i); var c = e.card; int top = i * 33, acc = accent(e, pal); boolean hi = icons && !e.icon.isEmpty();
+                    int tx = hi ? 31 : 8, tw = w - tx - 6;
+                    ToolkitTheme.card(g, 0, top, w, 30, 4, pal.panel(), c.ready() ? pal.moneyText() : pal.border());
+                    if (hi) { ToolkitTheme.itemBadge(g, 4, top + 4, 22, false); g.item(e.icon, 7, top + 7); }
+                    else g.fill(3, top + 5, 5, top + 25, acc);
+                    g.text(mc.font, clip(mc, c.title(), tw), tx, top + 5, pal.text(), false);
+                    ToolkitTheme.text(g, mc.font, clip(mc, c.ready() ? "Ready to use" : "Cooldown: " + c.status(), (int) (tw / 0.85f)), tx, top + 15, c.ready() ? pal.moneyText() : pal.muted(), 0.85f);
+                    ToolkitTheme.progressBar(g, tx, top + 25, tw, 2, 0, progress(c), pal.recessed(), acc);
+                }
             }
-            graphics.text(mc.font, clip(mc, card.title(), titleW), textX, rowTop + 3, textColor, true);
-            graphics.text(mc.font, card.status(), w - statusW - 6, rowTop + 3,
-                card.ready() ? ToolkitTheme.MONEY_TIMER : 0xFFB8C0CC, true);
-        }
-    }
-
-    private static void renderInline(GuiGraphicsExtractor graphics, Minecraft mc, List<StyledCard> cards, boolean showIcons) {
-        int w = inlineWidth(mc, cards, showIcons);
-        BoosterHudOverlay.drawGlassPill(graphics, 0, 0, w, INLINE_H, BoosterHudOverlay.HUD_GLASS_BG, BoosterHudOverlay.HUD_GLASS_BORDER);
-        int textColor = ToolkitAppearance.hud().readoutColorOr(0xFFFFFFFF);
-        int curX = 5;
-        for (int i = 0; i < cards.size(); i++) {
-            var entry = cards.get(i);
-            var card = entry.card;
-            if (i > 0) {
-                graphics.fill(curX + 4, 3, curX + 5, INLINE_H - 3, 0x44FFFFFF);
-                curX += 9;
+            case PANEL -> {
+                int w = icons ? 136 : 124;
+                int rows = maxH == Integer.MAX_VALUE ? cards.size() : Math.min(cards.size(), Math.max(1, ((int) (maxH / sc) - 5) / 15));
+                int h = rows * 15 + 5;
+                ToolkitTheme.fillRound(g, 0, 0, w, h, 4, 0xB80C0F15);
+                int valDefault = ToolkitAppearance.hud().readoutColorOr(0xFFF5F7FB);
+                for (int i = 0; i < rows; i++) {
+                    var e = cards.get(i); var c = e.card; int rt = 4 + i * 15; int acc = accent(e, pal); boolean hi = icons && !e.icon.isEmpty();
+                    if (i > 0) g.fill(6, rt - 2, w - 6, rt - 1, 0x1EFFFFFF);
+                    g.fill(6, rt + 1, 8, rt + 11, acc);
+                    int tx = 11;
+                    if (hi) { ToolkitTheme.drawItem(g, e.icon, tx, rt + 1, 10); tx += 13; }
+                    int sw = Math.round(mc.font.width(c.status()) * 0.86f);
+                    int maxTitle = Math.max(16, (int) ((w - tx - sw - 12) / 0.80f));
+                    drawScaledHudText(g, mc, clip(mc, c.title(), maxTitle), tx, rt + 2.5f, 0xFFB8C0CE, 0.80f);
+                    drawScaledHudText(g, mc, c.status(), w - 6 - sw, rt + 2f, c.ready() ? ToolkitTheme.MONEY_TIMER : valDefault, 0.86f);
+                }
             }
-            boolean hasIcon = showIcons && !entry.icon.isEmpty();
-            if (hasIcon) {
-                drawScaledItem(graphics, entry.icon, curX, 1, 10);
-                curX += 12;
-            } else {
-                String tag = initials(card.title());
-                graphics.text(mc.font, tag, curX, 3, 0xFFB8C0CC, true);
-                curX += mc.font.width(tag) + 3;
+            case INLINE -> {
+                int w = inlineWidth(mc, cards, icons);
+                ToolkitTheme.fillRound(g, 0, 0, w, 15, 3, 0xAC0C0F15);
+                int valDefault = ToolkitAppearance.hud().readoutColorOr(0xFFF5F7FB), cx = 5;
+                for (int i = 0; i < cards.size(); i++) {
+                    var e = cards.get(i); var c = e.card;
+                    if (i > 0) { g.fill(cx + 4, 4, cx + 5, 11, 0x1EFFFFFF); cx += 9; }
+                    if (icons && !e.icon.isEmpty()) { ToolkitTheme.drawItem(g, e.icon, cx, 2, 10); cx += 12; }
+                    else { String tag = initials(c.title()); drawScaledHudText(g, mc, tag, cx, 4.5f, 0xFFB8C0CE, 0.78f); cx += Math.round(mc.font.width(tag) * 0.78f) + 3; }
+                    drawScaledHudText(g, mc, c.status(), cx, 4f, c.ready() ? ToolkitTheme.MONEY_TIMER : valDefault, 0.86f);
+                    cx += Math.round(mc.font.width(c.status()) * 0.86f);
+                }
             }
-            graphics.text(mc.font, card.status(), curX, 3,
-                card.ready() ? ToolkitTheme.MONEY_TIMER : textColor, true);
-            curX += mc.font.width(card.status());
-        }
-    }
-
-    private static void renderBadges(GuiGraphicsExtractor graphics, Minecraft mc, List<StyledCard> cards, boolean showIcons) {
-        var palette = ToolkitTheme.palette();
-        for (int i = 0; i < cards.size(); i++) {
-            var entry = cards.get(i);
-            var card = entry.card;
-            int left = i * (BADGE_W + BADGE_GAP);
-            int accent = resolveAccent(entry, palette);
-            boolean hasIcon = showIcons && !entry.icon.isEmpty();
-
-            ToolkitTheme.card(graphics, left, 0, BADGE_W, BADGE_H, 4, palette.panel(),
-                card.ready() ? palette.moneyText() : palette.border());
-            if (hasIcon) {
-                graphics.item(entry.icon, left + (BADGE_W - 16) / 2, 3);
-            } else {
-                String tag = initials(card.title());
-                ToolkitTheme.fillRound(graphics, left + 9, 4, 20, 14, 3, palette.recessed());
-                int tw = mc.font.width(tag);
-                graphics.text(mc.font, tag, left + (BADGE_W - tw) / 2, 7, accent, false);
+            case BADGES -> {
+                for (int i = 0; i < cards.size(); i++) {
+                    var e = cards.get(i); var c = e.card; int lx = i * 42, acc = accent(e, pal);
+                    ToolkitTheme.card(g, lx, 0, 38, 35, 4, pal.panel(), c.ready() ? pal.moneyText() : pal.border());
+                    if (icons && !e.icon.isEmpty()) g.item(e.icon, lx + 11, 3);
+                    else { String tag = initials(c.title()); ToolkitTheme.fillRound(g, lx + 9, 4, 20, 14, 3, pal.recessed()); g.text(mc.font, tag, lx + (38 - mc.font.width(tag)) / 2, 7, acc, false); }
+                    ToolkitTheme.progressBar(g, lx + 4, 21, 30, 2, 0, progress(c), pal.recessed(), acc);
+                    String lbl = c.ready() ? "Ready" : c.status().replace(" ", "");
+                    ToolkitTheme.text(g, mc.font, lbl, lx + Math.max(2, (38 - Math.round(mc.font.width(lbl) * 0.78f)) / 2), 25, c.ready() ? pal.moneyText() : pal.text(), 0.78f);
+                }
             }
-            drawProgressBar(graphics, left + 4, 21, BADGE_W - 8, 2, progress(card), palette.recessed(), accent);
-            String label = compactStatus(card);
-            float ts = 0.78f;
-            int lw = Math.round(mc.font.width(label) * ts);
-            ToolkitTheme.text(graphics, mc.font, label, left + Math.max(2, (BADGE_W - lw) / 2), 25,
-                card.ready() ? palette.moneyText() : palette.text(), ts);
-        }
-    }
-
-    private static void renderMinimal(GuiGraphicsExtractor graphics, Minecraft mc, List<StyledCard> cards,
-                                      boolean showIcons, int maxViewportHeight, float renderScale) {
-        var palette = ToolkitTheme.palette();
-        int w = showIcons ? MINIMAL_ICON_W : MINIMAL_W;
-        int rows = maxRows(cards.size(), MINIMAL_H, MINIMAL_GAP, maxViewportHeight, renderScale);
-        int bg = (0xB8 << 24) | (palette.panel() & 0x00FFFFFF);
-        for (int i = 0; i < rows; i++) {
-            var entry = cards.get(i);
-            var card = entry.card;
-            int top = i * (MINIMAL_H + MINIMAL_GAP);
-            int accent = resolveAccent(entry, palette);
-            boolean hasIcon = showIcons && !entry.icon.isEmpty();
-            int textX = hasIcon ? 16 : 9;
-            float ts = 0.9f;
-            int statusW = Math.round(mc.font.width(card.status()) * ts);
-            int titleW = (int)((w - textX - statusW - 8) / ts);
-
-            ToolkitTheme.fillRound(graphics, 0, top, w, MINIMAL_H, 2, bg);
-            if (hasIcon) {
-                drawScaledItem(graphics, entry.icon, 3, top + 2, 10);
-            } else {
-                graphics.fill(3, top + 4, 6, top + 10, accent);
+            case MINIMAL -> {
+                int w = icons ? 134 : 122, rows = maxRows(cards.size(), 14, 2, maxH, sc), bg = 0xB8000000 | (pal.panel() & 0xFFFFFF);
+                for (int i = 0; i < rows; i++) {
+                    var e = cards.get(i); var c = e.card; int top = i * 16; boolean hi = icons && !e.icon.isEmpty();
+                    int tx = hi ? 16 : 9, sw = Math.round(mc.font.width(c.status()) * 0.9f);
+                    ToolkitTheme.fillRound(g, 0, top, w, 14, 2, bg);
+                    if (hi) ToolkitTheme.drawItem(g, e.icon, 3, top + 2, 10); else g.fill(3, top + 4, 6, top + 10, accent(e, pal));
+                    ToolkitTheme.text(g, mc.font, clip(mc, c.title(), (int) ((w - tx - sw - 8) / 0.9f)), tx, top + 3, pal.text(), 0.9f);
+                    ToolkitTheme.text(g, mc.font, c.status(), w - sw - 4, top + 3, c.ready() ? pal.moneyText() : pal.muted(), 0.9f);
+                }
             }
-            ToolkitTheme.text(graphics, mc.font, clip(mc, card.title(), titleW), textX, top + 3, palette.text(), ts);
-            ToolkitTheme.text(graphics, mc.font, card.status(), w - statusW - 4, top + 3,
-                card.ready() ? palette.moneyText() : palette.muted(), ts);
+            case SERVER -> {
+                for (int i = 0; i < cards.size(); i++) {
+                    var e = cards.get(i); var c = e.card; int top = i * 33;
+                    ToolkitTheme.fillRound(g, 0, top, 158, 30, 2, 0xE62E3036); ToolkitTheme.outlineRound(g, 0, top, 158, 30, 2, 0xFF5D626E);
+                    ToolkitTheme.fillRound(g, 3, top + 3, 24, 24, 2, 0xFF23252A); ToolkitTheme.outlineRound(g, 3, top + 3, 24, 24, 2, 0xFF4A4E58);
+                    if (!e.icon.isEmpty()) g.item(e.icon, 7, top + 7);
+                    g.text(mc.font, clip(mc, c.title(), 122), 31, top + 5, e.accentRgb != 0 ? e.accentRgb : 0xFFE5485A, false);
+                    ToolkitTheme.text(g, mc.font, c.ready() ? "Ready!" : "Cooldown: " + c.status(), 31, top + 15, 0xFFD9DCE2, 0.85f);
+                    ToolkitTheme.progressBar(g, 31, top + 25, 122, 3, 0, progress(c), 0xFF1F2126, 0xFF7BC950);
+                }
+            }
         }
     }
 
-    private static void renderServerPreview(GuiGraphicsExtractor graphics, Minecraft mc, List<StyledCard> cards) {
-        // Miniature likeness of Complex's native Adorn server card so players can compare styles directly.
-        int w = SERVER_PREVIEW_W;
-        for (int i = 0; i < cards.size(); i++) {
-            var entry = cards.get(i);
-            var card = entry.card;
-            int top = i * (SERVER_PREVIEW_H + SERVER_PREVIEW_GAP);
-            ToolkitTheme.fillRound(graphics, 0, top, w, SERVER_PREVIEW_H, 2, 0xE62E3036);
-            ToolkitTheme.outlineRound(graphics, 0, top, w, SERVER_PREVIEW_H, 2, 0xFF5D626E);
-            ToolkitTheme.fillRound(graphics, 3, top + 3, 24, 24, 2, 0xFF23252A);
-            ToolkitTheme.outlineRound(graphics, 3, top + 3, 24, 24, 2, 0xFF4A4E58);
-            if (!entry.icon.isEmpty()) graphics.item(entry.icon, 7, top + 7);
-            int titleColor = entry.accentRgb != 0 ? entry.accentRgb : 0xFFE5485A;
-            graphics.text(mc.font, clip(mc, card.title(), w - 36), 31, top + 5, titleColor, false);
-            String sub = card.ready() ? "Ready!" : "Cooldown: " + card.status();
-            ToolkitTheme.text(graphics, mc.font, sub, 31, top + 15, 0xFFD9DCE2, 0.85f);
-            drawProgressBar(graphics, 31, top + SERVER_PREVIEW_H - 5, w - 36, 3, progress(card), 0xFF1F2126, 0xFF7BC950);
-        }
+    private static void drawScaledHudText(GuiGraphicsExtractor g, Minecraft mc, String text, float x, float y, int color, float scale) {
+        g.pose().pushMatrix(); g.pose().translate(x, y); g.pose().scale(scale, scale);
+        g.text(mc.font, text, 0, 0, color, false);
+        g.pose().popMatrix();
     }
 
-    private static void drawScaledItem(GuiGraphicsExtractor graphics, ItemStack icon, int x, int y, int targetSize) {
-        if (icon == null || icon.isEmpty()) return;
-        float factor = targetSize / 16f;
-        graphics.pose().pushMatrix();
-        graphics.pose().translate(x, y);
-        graphics.pose().scale(factor, factor);
-        graphics.item(icon, 0, 0);
-        graphics.pose().popMatrix();
+    private static float progress(HudCard c) {
+        if (c.ready() || c.remainingSeconds() <= 0) return 1f;
+        int tot = Math.max(c.totalSeconds(), OBSERVED_MAX.getOrDefault(c.title().toLowerCase(Locale.ROOT), 0));
+        return tot <= 0 ? 0.5f : Math.clamp(1f - c.remainingSeconds() / (float) Math.max(tot, c.remainingSeconds()), 0.08f, 1f);
     }
 
-    private static void drawProgressBar(GuiGraphicsExtractor graphics, int x, int y, int width, int height,
-                                        float ratio, int trackColor, int fillColor) {
-        if (width <= 0 || height <= 0) return;
-        graphics.fill(x, y, x + width, y + height, trackColor);
-        int fillW = Math.clamp(Math.round(width * ratio), 0, width);
-        if (fillW > 0) graphics.fill(x, y, x + fillW, y + height, fillColor);
+    private static int accent(StyledCard e, ToolkitPalette p) {
+        if (e.card.ready()) return p.moneyText();
+        int rgb = e.accentRgb;
+        if (rgb != 0 && ((rgb >>> 16) & 0xFF) + ((rgb >>> 8) & 0xFF) + (rgb & 0xFF) >= 120) return rgb;
+        return p.accentTrack();
     }
 
-    private static float progress(HudCard card) {
-        if (card.ready() || card.remainingSeconds() <= 0) return 1.0f;
-        String key = card.title().toLowerCase(Locale.ROOT);
-        int total = Math.max(card.totalSeconds(), OBSERVED_MAX_SECONDS.getOrDefault(key, 0));
-        if (total <= 0) return 0.5f;
-        return Math.clamp(1.0f - (card.remainingSeconds() / (float)Math.max(total, card.remainingSeconds())), 0.08f, 1.0f);
+    private static String clip(Minecraft mc, String t, int w) {
+        return w <= 0 ? "" : mc.font.width(t) <= w ? t : mc.font.plainSubstrByWidth(t, Math.max(0, w - mc.font.width("…"))) + "…";
     }
 
-    private static int resolveAccent(StyledCard entry, ToolkitPalette palette) {
-        if (entry.card.ready()) return palette.moneyText();
-        int rgb = entry.accentRgb;
-        if (rgb != 0) {
-            int r = (rgb >>> 16) & 0xFF, g = (rgb >>> 8) & 0xFF, b = rgb & 0xFF;
-            if (r + g + b >= 120) return rgb;
-        }
-        return palette.accentTrack();
-    }
-
-    private static String clip(Minecraft mc, String text, int maxWidth) {
-        if (maxWidth <= 0) return "";
-        if (mc.font.width(text) <= maxWidth) return text;
-        return mc.font.plainSubstrByWidth(text, Math.max(0, maxWidth - mc.font.width("…"))) + "…";
-    }
-
-    private static String compactStatus(HudCard card) {
-        return card.ready() ? "Ready" : card.status().replace(" ", "");
-    }
-
-    private static String initials(String title) {
+    private static String initials(String t) {
         var out = new StringBuilder(2);
-        for (String part : title.split("\\s+")) {
-            if (part.isEmpty()) continue;
-            char c = part.charAt(0);
-            if (Character.isLetter(c)) {
-                out.append(Character.toUpperCase(c));
-                if (out.length() == 2) break;
-            }
-        }
+        for (String p : t.split("\\s+")) if (!p.isEmpty() && Character.isLetter(p.charAt(0))) { out.append(Character.toUpperCase(p.charAt(0))); if (out.length() == 2) break; }
         return out.isEmpty() ? "R" : out.toString();
     }
 }
