@@ -60,7 +60,7 @@ public final class ChestHaul {
         addButton = resetButton = null;
         capturedClick = held = confirmingReset = resetFailed = false;
         String title = screen.getTitle().getString();
-        if (storageSlots(screen.getMenu()) == 0 || ShopFishTracker.isServerShop(title) || ShopFishPrices.fromShopTitle(title) != null) return;
+        if (storageSlots(screen.getMenu()) == 0 || ShopFishTracker.isServerShop(title) || ShopFishPrices.fromShopTitle(title) != null || AuctionSlotOverlay.isAuctionOrBidWars(title)) return;
 
         chestLeft = left; chestRight = left + width;
         leftWidth = Math.min(PANEL_MAX_W, left - GAP - EDGE);

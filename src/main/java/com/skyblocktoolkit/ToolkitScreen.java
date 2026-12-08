@@ -630,15 +630,23 @@ public final class ToolkitScreen extends Screen {
                 "Edit", 4, null, "Chef timer", ToolkitTheme.iconStack(Items.CAKE));
             toggleWithDetail("Catch popup", null, 174, () -> cfg.catchPopupHud, () -> cfg.catchPopupHud = !cfg.catchPopupHud,
                 "Edit", 4, null, "Catch popup", ToolkitTheme.iconStack(Items.TROPICAL_FISH));
+            toggleWithDetail("Auction & item overlays", "AH/BW price outlines & seasonal tier badges.", 198,
+                () -> cfg.ahPriceOutlines || cfg.seasonalTierOverlay,
+                () -> {
+                    boolean next = !(cfg.ahPriceOutlines || cfg.seasonalTierOverlay);
+                    cfg.ahPriceOutlines = next;
+                    cfg.seasonalTierOverlay = next;
+                },
+                "Edit", 4, null, "Auction & item overlays", ToolkitTheme.iconStack(Items.GOLD_INGOT));
 
-            sectionHeading("Quick toggles", 204);
-            toggleCell("XP timer", 218, 0, () -> cfg.xpBoosterHud, () -> cfg.xpBoosterHud = !cfg.xpBoosterHud, ToolkitTheme.jumpPotionStack());
-            toggleCell("Fishing earnings", 218, 1, () -> cfg.fishEarningsHud, () -> cfg.fishEarningsHud = !cfg.fishEarningsHud, ToolkitTheme.iconStack(Items.COD));
-            toggleCell("XP per hour", 242, 0, () -> cfg.xpEarningsHud, () -> cfg.xpEarningsHud = !cfg.xpEarningsHud, ToolkitTheme.iconStack(Items.EXPERIENCE_BOTTLE));
-            toggleCell("Harvest / hour", 242, 1, () -> cfg.cropHarvestHud, () -> cfg.cropHarvestHud = !cfg.cropHarvestHud, ToolkitTheme.iconStack(Items.GOLDEN_HOE));
-            toggleCell("Voice & music", 266, 0, () -> cfg.voiceMusicHud, () -> cfg.voiceMusicHud = !cfg.voiceMusicHud, ToolkitTheme.iconStack(Items.MUSIC_DISC_CAT));
-            toggleCell("Rate test info", 266, 1, () -> cfg.rateTestHud, () -> cfg.rateTestHud = !cfg.rateTestHud, ToolkitTheme.iconStack(Items.CLOCK));
-            toggleCell("Potion icons", 290, 0, () -> cfg.showStatusEffects, () -> cfg.showStatusEffects = !cfg.showStatusEffects, ToolkitTheme.iconStack(Items.POTION));
+            sectionHeading("Quick toggles", 228);
+            toggleCell("XP timer", 242, 0, () -> cfg.xpBoosterHud, () -> cfg.xpBoosterHud = !cfg.xpBoosterHud, ToolkitTheme.jumpPotionStack());
+            toggleCell("Fishing earnings", 242, 1, () -> cfg.fishEarningsHud, () -> cfg.fishEarningsHud = !cfg.fishEarningsHud, ToolkitTheme.iconStack(Items.COD));
+            toggleCell("XP per hour", 266, 0, () -> cfg.xpEarningsHud, () -> cfg.xpEarningsHud = !cfg.xpEarningsHud, ToolkitTheme.iconStack(Items.EXPERIENCE_BOTTLE));
+            toggleCell("Harvest / hour", 266, 1, () -> cfg.cropHarvestHud, () -> cfg.cropHarvestHud = !cfg.cropHarvestHud, ToolkitTheme.iconStack(Items.GOLDEN_HOE));
+            toggleCell("Voice & music", 290, 0, () -> cfg.voiceMusicHud, () -> cfg.voiceMusicHud = !cfg.voiceMusicHud, ToolkitTheme.iconStack(Items.MUSIC_DISC_CAT));
+            toggleCell("Rate test info", 290, 1, () -> cfg.rateTestHud, () -> cfg.rateTestHud = !cfg.rateTestHud, ToolkitTheme.iconStack(Items.CLOCK));
+            toggleCell("Potion icons", 314, 0, () -> cfg.showStatusEffects, () -> cfg.showStatusEffects = !cfg.showStatusEffects, ToolkitTheme.iconStack(Items.POTION));
             return;
         }
         if (inSub("Booster timers")) {
@@ -727,6 +735,18 @@ public final class ToolkitScreen extends Screen {
             styleSetting("Catch popup style", 82, CatchPopupHud.Style.values(), () -> cfg.catchPopupStyle, style -> cfg.catchPopupStyle = style,
                 style -> style.label, style -> style.description,
                 (style, g, mc, x, y, w, h) -> CatchPopupHud.renderStylePreview(g, mc, style, x, y, w, h));
+        }
+        if (inSub("Auction & item overlays")) {
+            sectionHeading("Market price outlines", 16);
+            toggle("AH & BW price outlines", "Green below avg · Yellow near avg · Red above avg.", 30,
+                () -> cfg.ahPriceOutlines, () -> cfg.ahPriceOutlines = !cfg.ahPriceOutlines, ToolkitTheme.iconStack(Items.GOLD_INGOT));
+            intSlider("Yellow neutral range", 62, cfg.ahPriceNeutralRange, AuctionSlotOverlay.MIN_NEUTRAL_RANGE, AuctionSlotOverlay.MAX_NEUTRAL_RANGE, "±%d%%",
+                v -> cfg.ahPriceNeutralRange = AuctionSlotOverlay.clampNeutralRange(v));
+            sectionHeading("Seasonal tier badges", 94);
+            toggle("Seasonal item tier badge", "Show Roman tier numeral in top-left slot corner.", 108,
+                () -> cfg.seasonalTierOverlay, () -> cfg.seasonalTierOverlay = !cfg.seasonalTierOverlay, ToolkitTheme.iconStack(Items.BONE));
+            setting("Tier badge trigger", 140, () -> cfg.seasonalTierHoldTab ? "Hold Tab" : "Always visible",
+                () -> cfg.seasonalTierHoldTab = !cfg.seasonalTierHoldTab);
         }
     }
 
@@ -1255,24 +1275,51 @@ public final class ToolkitScreen extends Screen {
             private int lastPct = -1; private String pctStr = "";
             protected void updateMessage() { setMessage(Component.literal(name + ": " + Math.round(value * max * 100) + "%")); }
             protected void applyValue() { apply.accept(value * max); updateMessage(); }
-            private void move(double mx) { value = Math.clamp((mx - getX() - 4) / (getWidth() - 48), 0, 1); applyValue(); }
+            private void move(double mx) { value = Math.clamp((mx - getX() - 6) / (getWidth() - 48), 0, 1); applyValue(); }
             public void onClick(MouseButtonEvent e, boolean dbl) { move(e.x()); }
             protected void onDrag(MouseButtonEvent e, double dx, double dy) { move(e.x()); }
             public void onRelease(MouseButtonEvent e) { super.onRelease(e); persist(); }
             public void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float t) {
                 var p = ToolkitTheme.palette();
-                ToolkitTheme.fillRound(g, getX(), getY() + 1, getWidth() - 2, getHeight() - 2, 4, isHoveredOrFocused() ? p.hover() : p.recessed());
-                ToolkitTheme.outlineRound(g, getX(), getY() + 1, getWidth() - 2, getHeight() - 2, 4, isFocused() ? p.accent() : isHovered() ? p.accentTrack() : p.border());
                 int pct = (int) Math.round(value * max * 100); if (pct != lastPct) { lastPct = pct; pctStr = pct + "%"; }
-                ToolkitTheme.text(g, font, pctStr, getRight() - 8 - ToolkitTheme.textWidth(font, pctStr), getY() + 6, p.accent());
-                int s = getX() + 4, e = getRight() - 44, k = s + (int) ((e - s) * value), cy = getY() + 10;
-                ToolkitTheme.fillRound(g, s, cy - 2, e - s, 4, 2, p.track());
-                if (k > s) ToolkitTheme.fillRound(g, s, cy - 2, k - s, 4, 2, p.accentTrack());
-                ToolkitTheme.fillRound(g, k - 3, cy - 4, 6, 8, 3, p.onAccent());
-                ToolkitTheme.outlineRound(g, k - 3, cy - 4, 6, 8, 3, p.accentTrack());
+                ToolkitTheme.text(g, font, pctStr, getRight() - 8 - ToolkitTheme.textWidth(font, pctStr), getY() + 6, isHoveredOrFocused() ? p.accent() : p.muted());
+                int s = getX() + 6, e = getRight() - 42, k = s + (int) ((e - s) * value), cy = getY() + 10;
+                g.fill(s, cy - 1, e, cy + 1, p.track());
+                if (k > s) g.fill(s, cy - 1, k, cy + 1, p.accentTrack());
+                int d = isHoveredOrFocused() ? 8 : 6, r = d / 2;
+                ToolkitTheme.fillRound(g, k - r, cy - r, d, d, r, p.onAccent());
             }
         });
         sl.setMessage(Component.literal(name + ": " + Math.round(setting * 100) + "%"));
+        controls.add(new Control(sl, rt, 20)); contentHeight = Math.max(contentHeight, rt + 22);
+    }
+
+    private void intSlider(String name, int top, int current, int min, int max, String fmt, java.util.function.IntConsumer apply) {
+        int rt = settingTop(name, top, 22); if (rt < 0) return;
+        panels.add(new Panel(ToolkitLayout.settingY(rt), ToolkitLayout.settingY(rt + 20) - ToolkitLayout.settingY(rt)));
+        labels.add(new Label(() -> name, rt + 6, ToolkitTheme.palette().text(), 1, 8));
+        double norm = (double) (Math.clamp(current, min, max) - min) / Math.max(1, max - min);
+        var sl = addRenderableWidget(new AbstractSliderButton(layout.bodyX() + layout.bodyWidth() - 148, layout.bodyY() + rt - scroll, 148, 20, Component.literal(name), norm) {
+            private int lastVal = Integer.MIN_VALUE; private String valStr = "";
+            private int currentInt() { return min + (int) Math.round(value * (max - min)); }
+            protected void updateMessage() { setMessage(Component.literal(name + ": " + String.format(Locale.ROOT, fmt, currentInt()))); }
+            protected void applyValue() { apply.accept(currentInt()); updateMessage(); }
+            private void move(double mx) { value = Math.clamp((mx - getX() - 6) / (getWidth() - 48), 0, 1); applyValue(); }
+            public void onClick(MouseButtonEvent e, boolean dbl) { move(e.x()); }
+            protected void onDrag(MouseButtonEvent e, double dx, double dy) { move(e.x()); }
+            public void onRelease(MouseButtonEvent e) { super.onRelease(e); persist(); }
+            public void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float t) {
+                var p = ToolkitTheme.palette();
+                int v = currentInt(); if (v != lastVal) { lastVal = v; valStr = String.format(Locale.ROOT, fmt, v); }
+                ToolkitTheme.text(g, font, valStr, getRight() - 8 - ToolkitTheme.textWidth(font, valStr), getY() + 6, isHoveredOrFocused() ? p.accent() : p.muted());
+                int s = getX() + 6, e = getRight() - 42, k = s + (int) ((e - s) * value), cy = getY() + 10;
+                g.fill(s, cy - 1, e, cy + 1, p.track());
+                if (k > s) g.fill(s, cy - 1, k, cy + 1, p.accentTrack());
+                int d = isHoveredOrFocused() ? 8 : 6, r = d / 2;
+                ToolkitTheme.fillRound(g, k - r, cy - r, d, d, r, p.onAccent());
+            }
+        });
+        sl.setMessage(Component.literal(name + ": " + String.format(Locale.ROOT, fmt, Math.clamp(current, min, max))));
         controls.add(new Control(sl, rt, 20)); contentHeight = Math.max(contentHeight, rt + 22);
     }
 

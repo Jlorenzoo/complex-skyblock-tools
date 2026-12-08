@@ -1,5 +1,6 @@
 package com.skyblocktoolkit.mixin;
 
+import com.skyblocktoolkit.AuctionSlotOverlay;
 import com.skyblocktoolkit.BlackoutManager;
 import com.skyblocktoolkit.ChestHaul;
 import com.skyblocktoolkit.VisualAlertOverlay;
@@ -29,9 +30,10 @@ public abstract class ChestHaulMixin implements ChestHaul.ContainerAccess {
 
     @Inject(method = "extractContents", at = @At("TAIL"))
     private void toolkit$renderHaul(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float tick, CallbackInfo ci) {
+        var screen = (AbstractContainerScreen<?>) (Object) this;
+        AuctionSlotOverlay.render(graphics, screen, leftPos, topPos);
         if (toolkit$haul != null) toolkit$haul.render(graphics, mouseX, mouseY, tick);
         if (!BlackoutManager.isActive() && VisualAlertOverlay.isActive()) {
-            var screen = (AbstractContainerScreen<?>) (Object) this;
             VisualAlertOverlay.render(graphics, screen.width, screen.height);
         }
     }

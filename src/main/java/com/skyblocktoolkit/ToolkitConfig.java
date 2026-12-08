@@ -102,6 +102,10 @@ public final class ToolkitConfig {
     public int chefTimerSeconds=ChefTimerState.DEFAULT_DURATION_SECONDS,chefHudX=-1,chefHudY=122;
     public boolean fullBright=false;
     public boolean showStatusEffects=true;
+    public boolean ahPriceOutlines=true;
+    public int ahPriceNeutralRange=AuctionSlotOverlay.DEFAULT_NEUTRAL_RANGE;
+    public boolean seasonalTierOverlay=true;
+    public boolean seasonalTierHoldTab=true;
     public static ToolkitConfig get(){return INSTANCE;}
     private static final Gson GSON=new GsonBuilder().setPrettyPrinting().serializeNulls().create();
     private final Path path;
@@ -205,6 +209,7 @@ public final class ToolkitConfig {
             if(j.has("chefHudScale")){double v=j.get("chefHudScale").getAsDouble();if(Double.isFinite(v))chefHudScale=Math.clamp(v,.6,1.5);}
             if(j.has("chefHudX"))chefHudX=Math.clamp(j.get("chefHudX").getAsInt(),-1,10000);
             if(j.has("chefHudY"))chefHudY=Math.clamp(j.get("chefHudY").getAsInt(),0,10000);
+            if(j.has("ahPriceNeutralRange"))ahPriceNeutralRange=AuctionSlotOverlay.clampNeutralRange(j.get("ahPriceNeutralRange").getAsInt());
             if(j.has("startupServer")&&!j.get("startupServer").isJsonNull())startupServer=j.get("startupServer").getAsString().trim();
         }catch(Exception e){System.err.println("[SkyblockToolkit] Settings could not be read: "+e.getMessage());}
         if(path!=null&&(!sharedPricesSaved||!fishPricesSaved)){
@@ -407,6 +412,7 @@ public final class ToolkitConfig {
             alertVolumes.forEach((cue,v)->vols.addProperty(cue.name(),v));
             j.add("alertVolumes",vols);
             j.addProperty("chefHudX",chefHudX);j.addProperty("chefHudY",chefHudY);
+            j.addProperty("ahPriceNeutralRange",ahPriceNeutralRange);
             String json=GSON.toJson(j)+"\n";
             if(json.equals(lastSavedJson)&&Files.exists(path))return;
             Files.createDirectories(path.getParent());temp=Files.createTempFile(path.getParent(),"toolkit-",".tmp");
