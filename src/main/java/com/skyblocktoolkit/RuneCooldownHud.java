@@ -226,7 +226,7 @@ public final class RuneCooldownHud {
         var c = ToolkitConfig.get(); c.runeCooldownHudSize = clampSize(c.runeCooldownHudSize + steps * 10);
         if (!c.runeCooldownHudStyle.isCustom()) c.runeCooldownHudStyle = Style.COMPACT;
     }
-    static void resetPosition(ToolkitConfig c) { c.runeCooldownHudX = DEFAULT_X; c.runeCooldownHudY = DEFAULT_Y; }
+    static void resetPosition(ToolkitConfig c) { c.runeCooldownHudX = DEFAULT_X; c.runeCooldownHudY = DEFAULT_Y; c.clearHudAnchor("runeCooldown"); }
     private static float scale(Style s) { var c = ToolkitConfig.get(); return (s.matchesEarningsSize() ? c.earningsHudSize : c.runeCooldownHudSize) / 100f; }
 
     private static int inlineWidth(Minecraft mc, List<StyledCard> cards, boolean icons) {
@@ -258,8 +258,8 @@ public final class RuneCooldownHud {
     static int width() { var c = ToolkitConfig.get(); Style s = activeCustomStyle(c); return (int) Math.ceil(baseWidth(Minecraft.getInstance(), s, previewCards(), c.runeCooldownShowIcons) * scale(s)); }
     private static int height(Style s, int n) { return (int) Math.ceil(baseHeight(s, n) * scale(s)); }
     static int previewHeight() { return height(activeCustomStyle(ToolkitConfig.get()), previewCards().size()); }
-    static int x(int vw) { return Math.clamp(ToolkitConfig.get().runeCooldownHudX, 2, Math.max(2, vw - width() - 2)); }
-    static int previewY(int vh) { return Math.clamp(ToolkitConfig.get().runeCooldownHudY, 2, Math.max(2, vh - previewHeight() - 2)); }
+    static int x(int vw) { var c = ToolkitConfig.get(); int w = width(); return HudAnchor.resolveX(c.hudAnchor("runeCooldown"), c.runeCooldownHudX, c.runeCooldownHudY, c.runeCooldownHudX, w, w, vw, 2, 12); }
+    static int previewY(int vh) { var c = ToolkitConfig.get(); int h = previewHeight(); return HudAnchor.resolveY(c.hudAnchor("runeCooldown"), c.runeCooldownHudX, c.runeCooldownHudY, c.runeCooldownHudY, h, h, vh, 2, 2); }
 
     static void render(GuiGraphicsExtractor g, Minecraft mc) {
         var c = ToolkitConfig.get();
@@ -269,8 +269,8 @@ public final class RuneCooldownHud {
             .map(v -> new StyledCard(v.card, v.accentRgb, c.runeCooldownShowIcons ? resolveLiveIcon(mc, v) : ItemStack.EMPTY)).toList();
         Style s = c.runeCooldownHudStyle; float sc = scale(s);
         int w = (int) Math.ceil(baseWidth(mc, s, cards, c.runeCooldownShowIcons) * sc), h = height(s, cards.size());
-        int rx = HudAnchor.x(c.runeCooldownHudX, w, width(), g.guiWidth(), 2, 12);
-        int ry = HudAnchor.y(c.runeCooldownHudY, h, previewHeight(), g.guiHeight(), 2);
+        int rx = HudAnchor.resolveX(c.hudAnchor("runeCooldown"), c.runeCooldownHudX, c.runeCooldownHudY, c.runeCooldownHudX, w, width(), g.guiWidth(), 2, 12);
+        int ry = HudAnchor.resolveY(c.hudAnchor("runeCooldown"), c.runeCooldownHudX, c.runeCooldownHudY, c.runeCooldownHudY, h, previewHeight(), g.guiHeight(), 2, 2);
         renderAt(g, mc, cards, s, c.runeCooldownShowIcons, rx, ry, sc, g.guiHeight() - 4);
     }
 

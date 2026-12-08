@@ -448,8 +448,9 @@ public final class CatchPopupHud {
             case ABOVE_HOTBAR -> Math.max(2, (sw - pw) / 2);
             case TOP_LEFT -> 12;
             case TOP_RIGHT -> Math.max(2, sw - pw - 12);
-            case CUSTOM -> Math.clamp(cfg.catchPopupHudX < 0 ? (sw - pw) / 2 : cfg.catchPopupHudX,
-                2, Math.max(2, sw - pw - 2));
+            case CUSTOM -> cfg.catchPopupHudX < 0
+                ? Math.clamp((sw - pw) / 2, 2, Math.max(2, sw - pw - 2))
+                : HudAnchor.resolveX(cfg.hudAnchor("catchPopup"), cfg.catchPopupHudX, cfg.catchPopupHudY, cfg.catchPopupHudX, pw, pw, sw, 2, 12);
         };
     }
 
@@ -460,8 +461,9 @@ public final class CatchPopupHud {
         return switch (cfg.catchPopupPosition) {
             case ABOVE_HOTBAR -> Math.max(4, sh - 76 - ph);
             case TOP_LEFT, TOP_RIGHT -> 16;
-            case CUSTOM -> Math.clamp(cfg.catchPopupHudY < 0 ? Math.max(4, sh - 76 - ph) : cfg.catchPopupHudY,
-                2, Math.max(2, sh - ph - 2));
+            case CUSTOM -> cfg.catchPopupHudY < 0
+                ? Math.clamp(Math.max(4, sh - 76 - ph), 2, Math.max(2, sh - ph - 2))
+                : HudAnchor.resolveY(cfg.hudAnchor("catchPopup"), cfg.catchPopupHudX, cfg.catchPopupHudY, cfg.catchPopupHudY, ph, ph, sh, 2, 2);
         };
     }
 
@@ -487,10 +489,19 @@ public final class CatchPopupHud {
     private enum Align { LEFT, CENTER, RIGHT }
 
     private static Align resolveAlign(Minecraft mc, int boxX, int boxW) {
-        var pos = ToolkitConfig.get().catchPopupPosition;
+        var cfg = ToolkitConfig.get();
+        var pos = cfg.catchPopupPosition;
         if (pos == CatchPopupState.Position.TOP_LEFT) return Align.LEFT;
         if (pos == CatchPopupState.Position.TOP_RIGHT) return Align.RIGHT;
         if (pos == CatchPopupState.Position.ABOVE_HOTBAR) return Align.CENTER;
+        var pin = cfg.hudAnchor("catchPopup");
+        if (pin != null && pin.matches(cfg.catchPopupHudX, cfg.catchPopupHudY)) {
+            return switch (pin.h()) {
+                case LEFT -> Align.LEFT;
+                case RIGHT -> Align.RIGHT;
+                case CENTER -> Align.CENTER;
+            };
+        }
         int sw = mc.getWindow().getGuiScaledWidth();
         if (boxX < sw / 3) return Align.LEFT;
         if (boxX + boxW > (sw * 2) / 3) return Align.RIGHT;
@@ -498,9 +509,15 @@ public final class CatchPopupHud {
     }
 
     private static boolean stackUpward(Minecraft mc, int boxY, int boxH) {
-        var pos = ToolkitConfig.get().catchPopupPosition;
+        var cfg = ToolkitConfig.get();
+        var pos = cfg.catchPopupPosition;
         if (pos == CatchPopupState.Position.ABOVE_HOTBAR) return true;
         if (pos == CatchPopupState.Position.TOP_LEFT || pos == CatchPopupState.Position.TOP_RIGHT) return false;
+        var pin = cfg.hudAnchor("catchPopup");
+        if (pin != null && pin.matches(cfg.catchPopupHudX, cfg.catchPopupHudY)) {
+            return pin.v() == HudAnchor.VAnchor.BOTTOM
+                || (pin.v() == HudAnchor.VAnchor.MIDDLE && boxY + boxH / 2 > mc.getWindow().getGuiScaledHeight() / 2);
+        }
         return boxY + boxH / 2 > mc.getWindow().getGuiScaledHeight() / 2;
     }
 

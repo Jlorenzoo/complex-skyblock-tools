@@ -72,6 +72,7 @@ public final class BankTracker {
         public String name;
         public boolean visible = true;
         public int x = -1, y = -1;
+        public HudAnchor.Pin anchor;
         public List<String> islands = new ArrayList<>();
 
         public Group() {}
@@ -122,6 +123,7 @@ public final class BankTracker {
                     g.visible = o.has("visible") ? o.get("visible").getAsBoolean() : true;
                     g.x = o.has("x") ? o.get("x").getAsInt() : -1;
                     g.y = o.has("y") ? o.get("y").getAsInt() : -1;
+                    if (o.get("anchor") instanceof JsonObject ao) g.anchor = HudAnchor.Pin.fromJson(ao);
                     if (o.get("islands") instanceof JsonArray list)
                         for (var n : list) g.islands.add(n.getAsString());
                     GROUPS.add(g);
@@ -156,6 +158,7 @@ public final class BankTracker {
                 o.addProperty("visible", g.visible);
                 o.addProperty("x", g.x);
                 o.addProperty("y", g.y);
+                if (g.anchor != null) o.add("anchor", g.anchor.toJson());
                 JsonArray list = new JsonArray();
                 for (var n : g.islands) list.add(n);
                 o.add("islands", list);
@@ -361,7 +364,7 @@ public final class BankTracker {
         int screenW = mc.getWindow().getGuiScaledWidth();
         int previewW = width(mc, g, true);
         if (savedX < 0) return 12;
-        return HudAnchor.x(savedX, w, previewW, screenW, 2, 12);
+        return HudAnchor.resolveX(g.anchor, g.x, g.y, savedX, w, previewW, screenW, 2, 12);
     }
 
     public static int y(Minecraft mc, Group g, boolean preview) {
@@ -370,7 +373,7 @@ public final class BankTracker {
         int screenH = mc.getWindow().getGuiScaledHeight();
         int previewH = height(g, true);
         if (savedY < 0) return 12;
-        return HudAnchor.y(savedY, h, previewH, screenH, 2);
+        return HudAnchor.resolveY(g.anchor, g.x, g.y, savedY, h, previewH, screenH, 2, 2);
     }
 
     private static float scale() {

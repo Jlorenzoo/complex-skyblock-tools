@@ -8,7 +8,9 @@ import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import com.moneybooster.EarningsHudStack;
 import com.skyblocktoolkit.CurrentHaul.SellBonus;
 import com.skyblocktoolkit.ToolkitAudio.Cue;
@@ -74,6 +76,7 @@ public final class ToolkitConfig {
     public boolean ahSoundEnabled=true;
     private final EnumMap<Cue,Sample> alertSounds=new EnumMap<>(Cue.class);
     private final EnumMap<Cue,Float> alertVolumes=new EnumMap<>(Cue.class);
+    private final Map<String,HudAnchor.Pin> hudAnchors=new LinkedHashMap<>();
     public double ahSoundVolume=1.0;
     public double readySoundGain=1.9,areaSoundGain=1.9,snapSoundGain=1.9,ahSoundGain=1.9;
     public double blackoutOpacity=1.0;
@@ -217,6 +220,14 @@ public final class ToolkitConfig {
             if(j.has("bankThreshold"))bankThreshold=Math.clamp(j.get("bankThreshold").getAsInt(),0,2500);
             if(j.has("bankHudStyle"))bankHudStyle=BankTracker.Style.fromConfig(j.get("bankHudStyle").getAsString());
             if(j.has("bankHudScale")){double v=j.get("bankHudScale").getAsDouble();if(Double.isFinite(v))bankHudScale=Math.clamp(v,.6,1.5);}
+            if(j.get("hudAnchors") instanceof JsonObject anchors){
+                for(var entry:anchors.entrySet()){
+                    if(entry.getValue() instanceof JsonObject obj){
+                        HudAnchor.Pin pin=HudAnchor.Pin.fromJson(obj);
+                        if(pin!=null)hudAnchors.put(entry.getKey(),pin);
+                    }
+                }
+            }
             if(j.has("startupServer")&&!j.get("startupServer").isJsonNull())startupServer=j.get("startupServer").getAsString().trim();
         }catch(Exception e){System.err.println("[SkyblockToolkit] Settings could not be read: "+e.getMessage());}
         if(path!=null&&(!sharedPricesSaved||!fishPricesSaved)){
@@ -351,6 +362,14 @@ public final class ToolkitConfig {
     }
     public float audioVolume(Cue cue){return alertVolumes.getOrDefault(cue,1.0f);}
     public void setAudioVolume(Cue cue,float volume){alertVolumes.put(cue,Math.clamp(volume,0f,3f));}
+    public HudAnchor.Pin hudAnchor(String id){return id==null?null:hudAnchors.get(id);}
+    public void setHudAnchor(String id,HudAnchor.Pin pin){
+        if(id==null)return;
+        if(pin==null)hudAnchors.remove(id);
+        else hudAnchors.put(id,pin);
+    }
+    public void clearHudAnchor(String id){if(id!=null)hudAnchors.remove(id);}
+    public void clearHudAnchors(){hudAnchors.clear();}
     public void save(){
         if(path==null)return;
         Path temp=null;try{
@@ -423,6 +442,11 @@ public final class ToolkitConfig {
             j.addProperty("bankThreshold",bankThreshold);
             j.addProperty("bankHudStyle",bankHudStyle.name());
             j.addProperty("bankHudScale",bankHudScale);
+            if(!hudAnchors.isEmpty()){
+                var anchors=new JsonObject();
+                hudAnchors.forEach((id,pin)->anchors.add(id,pin.toJson()));
+                j.add("hudAnchors",anchors);
+            }
             String json=GSON.toJson(j)+"\n";
             if(json.equals(lastSavedJson)&&Files.exists(path))return;
             Files.createDirectories(path.getParent());temp=Files.createTempFile(path.getParent(),"toolkit-",".tmp");

@@ -233,13 +233,14 @@ public final class TreasureChestTracker {
         int sw = mc.getWindow().getGuiScaledWidth();
         int w = width(mc, preview);
         int pw = preview ? w : width(mc, true);
-        return HudAnchor.x(c.treasureHudX, w, pw, sw, 2, 12);
+        return HudAnchor.resolveX(c.hudAnchor("treasure"), c.treasureHudX, c.treasureHudY, c.treasureHudX, w, pw, sw, 2, 12);
     }
     public static int y(Minecraft mc, boolean preview) {
+        var c = ToolkitConfig.get();
         int sh = mc.getWindow().getGuiScaledHeight();
         int h = height(preview);
         int ph = preview ? h : height(true);
-        return HudAnchor.y(ToolkitConfig.get().treasureHudY, h, ph, sh, 2);
+        return HudAnchor.resolveY(c.hudAnchor("treasure"), c.treasureHudX, c.treasureHudY, c.treasureHudY, h, ph, sh, 2, 2);
     }
 
     public static void render(GuiGraphicsExtractor g, Minecraft mc, boolean preview) {

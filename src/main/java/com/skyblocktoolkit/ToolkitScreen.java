@@ -1041,6 +1041,7 @@ public final class ToolkitScreen extends Screen {
                 cfg.catchPopupPosition = cfg.catchPopupPosition.nextPreset();
                 cfg.catchPopupHudX = -1;
                 cfg.catchPopupHudY = -1;
+                cfg.clearHudAnchor("catchPopup");
             });
             button("Preview catch popup", 40, CatchPopupHud::preview);
             sectionHeading("Appearance", 68);
@@ -2075,7 +2076,7 @@ public final class ToolkitScreen extends Screen {
         boolean conf = System.currentTimeMillis() < layoutResetConfirmUntil;
         renderDockPill(g, conf ? "Confirm" : "Reset", rx, py, hitBox(mx, my, rx, py, DOCK_PILL_W, DOCK_PILL_H), conf);
         renderDockPill(g, "Done", doneX, py, hitBox(mx, my, doneX, py, DOCK_PILL_W, DOCK_PILL_H), !conf);
-        String status = dragging != 0 ? "Moving: " + hudName(dragging) + " · Hold Shift to snap"
+        String status = dragging != 0 ? "Moving: " + hudName(dragging) + anchorHint(dragging) + " · Hold Shift to snap"
             : actId == RUNE_HUD_ID ? (cfg.runeCooldownHudStyle.matchesEarningsSize() ? "Matches earnings size (" + cfg.earningsHudSize + "%) · Drag to move" : cfg.runeCooldownHudSize + "% · Drag to move · Scroll to resize")
             : actId == 2 ? "Earnings (" + cfg.earningsHudSize + "%) · Drag · Scroll to resize · Eye / ^v"
             : hov != 0 ? hudName(hov) + " · " + (hudVis(hov) ? "Visible" : "Hidden") + " · Drag, arrows to nudge, click eye"
@@ -2102,7 +2103,11 @@ public final class ToolkitScreen extends Screen {
         cfg.boneLeggingsHudX = -1; cfg.boneLeggingsHudY = 12; cfg.treasureHudX = -1; cfg.treasureHudY = 48; cfg.voiceHudX = 12; cfg.voiceHudY = 110;
         cfg.catchPopupPosition = CatchPopupState.Position.ABOVE_HOTBAR; cfg.catchPopupHudX = -1; cfg.catchPopupHudY = -1;
         cfg.chefHudX = -1; cfg.chefHudY = 122;
-        RuneCooldownHud.resetPosition(cfg); persist();
+        RuneCooldownHud.resetPosition(cfg);
+        cfg.clearHudAnchors();
+        for (var g : BankTracker.groups()) { g.x = -1; g.y = -1; g.anchor = null; }
+        BankTracker.save();
+        persist();
     }
 
     // --- Input handling ---
@@ -2239,7 +2244,11 @@ public final class ToolkitScreen extends Screen {
                 if (hitBox(e.x(), e.y(), p.x() - pad, p.y() - pad, pw + pad * 2, ph + pad * 2)) { dragging = selectedHudId = p.id(); grabX = e.x() - p.x(); grabY = e.y() - p.y(); return true; }
             }
             if (hitBox(e.x(), e.y(), bx - 4, by - 12, hud.timerWidth() + 8, hud.timerSpacing() + hud.timerHeight() + 17)) {
-                var c = ModConfig.getInstance(); c.setOffset(bx - 10, by - 16); c.setPosition(ModConfig.Position.TOP_LEFT); dragging = selectedHudId = 1; grabX = e.x() - bx; grabY = e.y() - by; return true;
+                var c = ModConfig.getInstance();
+                int ox = bx - 10, oy = by - 16;
+                c.setOffset(ox, oy); c.setPosition(ModConfig.Position.TOP_LEFT);
+                cfg.setHudAnchor("booster", HudAnchor.Pin.capture(bx, by, hud.timerWidth(), hud.timerSpacing() + hud.timerHeight(), width, height, ox, oy));
+                dragging = selectedHudId = 1; grabX = e.x() - bx; grabY = e.y() - by; return true;
             }
             selectedHudId = 0;
         }
@@ -2276,25 +2285,50 @@ public final class ToolkitScreen extends Screen {
         if (id == 1) { moveHudPart(1, BoosterHudOverlay.getBarX(width) + dx, BoosterHudOverlay.getBarY(mc) + dy, false); return; }
         hudParts().stream().filter(p -> p.id() == id).findFirst().ifPresent(p -> moveHudPart(id, p.x() + dx, p.y() + dy, false));
     }
+    private static String anchorKey(int id) {
+        return switch (id) {
+            case 1 -> "booster";
+            case 2 -> "earnings";
+            case 6 -> "boneLeggings";
+            case 7 -> "treasure";
+            case 8 -> "voice";
+            case RUNE_HUD_ID -> "runeCooldown";
+            case CATCH_HUD_ID -> "catchPopup";
+            case CHEF_HUD_ID -> "chef";
+            default -> null;
+        };
+    }
+    private static String anchorHint(int id) {
+        HudAnchor.Pin pin = null;
+        if (id >= BANK_HUD_ID && id < BANK_HUD_ID + BankTracker.groups().size()) {
+            pin = BankTracker.groups().get(id - BANK_HUD_ID).anchor;
+        } else {
+            String key = anchorKey(id);
+            if (key != null) pin = ToolkitConfig.get().hudAnchor(key);
+        }
+        return pin == null ? "" : " · " + pin.label();
+    }
     private boolean moveHudPart(int id, int rx, int ry, boolean snap) {
         var mc = Minecraft.getInstance(); var cfg = ToolkitConfig.get();
         if (id >= BANK_HUD_ID && id < BANK_HUD_ID + BankTracker.groups().size()) {
             var g = BankTracker.groups().get(id - BANK_HUD_ID);
             int pw = BankTracker.width(mc, g, true), ph = BankTracker.height(g, true);
-            g.x = clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap);
-            g.y = clampSnapY(ry, ph, 2, Math.max(2, height - ph - 2), snap);
+            int nx = clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap);
+            int ny = clampSnapY(ry, ph, 2, Math.max(2, height - ph - 2), snap);
+            g.x = nx; g.y = ny;
+            g.anchor = HudAnchor.Pin.capture(nx, ny, pw, ph, width, height, nx, ny);
             BankTracker.save();
             return true;
         }
         switch (id) {
-            case CATCH_HUD_ID -> { int pw = CatchPopupHud.width(mc), ph = CatchPopupHud.height(); cfg.catchPopupPosition = CatchPopupState.Position.CUSTOM; cfg.catchPopupHudX = clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap); cfg.catchPopupHudY = clampSnapY(ry, ph, 2, Math.max(2, height - ph - 2), snap); return true; }
-            case CHEF_HUD_ID -> { int pw = ChefTimerTracker.width(mc, true), ph = ChefTimerTracker.height(); cfg.chefHudX = clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap); cfg.chefHudY = clampSnapY(ry, ph, 2, Math.max(2, height - ph - 2), snap); return true; }
-            case RUNE_HUD_ID -> { int pw = RuneCooldownHud.width(), ph = RuneCooldownHud.previewHeight(); cfg.runeCooldownHudX = clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap); cfg.runeCooldownHudY = clampSnapY(ry, ph, 2, Math.max(2, height - ph - 2), snap); if (!cfg.runeCooldownHudStyle.isCustom()) cfg.runeCooldownHudStyle = RuneCooldownHud.Style.COMPACT; return true; }
-            case 8 -> { int pw = VoiceMusicHud.width(mc, true), ph = VoiceMusicHud.height(); cfg.voiceHudX = clampSnapX(rx, pw, 4, Math.max(4, width - pw - 4), snap); cfg.voiceHudY = clampSnapY(ry, ph, 4, Math.max(4, height - ph - 4), snap); return true; }
-            case 7 -> { int pw = TreasureChestTracker.width(mc, true), ph = TreasureChestTracker.height(true); cfg.treasureHudX = clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap); cfg.treasureHudY = clampSnapY(ry, ph, 2, Math.max(2, height - ph - 2), snap); return true; }
-            case 6 -> { int pw = BoneLeggingsTracker.getWidth(mc), ph = BoneLeggingsTracker.getHeight(); cfg.boneLeggingsHudX = clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap); cfg.boneLeggingsHudY = clampSnapY(ry, ph, 2, Math.max(2, height - ph - 2), snap); return true; }
-            case 2 -> { int pw = EarningsHud.editorWidth(mc), ph = EarningsHud.editorHeight(); ModConfig.getInstance().setAveragePosition(clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap), clampSnapY(ry, ph, 2, Math.max(2, height - ph - 2), snap)); return true; }
-            case 1 -> { var h = ToolkitAppearance.hud(); int pw = h.timerWidth(), ph = h.timerSpacing() + h.timerHeight(); var mc2 = ModConfig.getInstance(); if (!snap) mc2.setPosition(ModConfig.Position.TOP_LEFT); mc2.setOffset(clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap) - 10, clampSnapY(ry, ph, 14, Math.max(14, height - 19 - h.timerHeight() - h.timerSpacing()), snap) - 16); return true; }
+            case CATCH_HUD_ID -> { int pw = CatchPopupHud.width(mc), ph = CatchPopupHud.height(); int nx = clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap); int ny = clampSnapY(ry, ph, 2, Math.max(2, height - ph - 2), snap); cfg.catchPopupPosition = CatchPopupState.Position.CUSTOM; cfg.catchPopupHudX = nx; cfg.catchPopupHudY = ny; cfg.setHudAnchor("catchPopup", HudAnchor.Pin.capture(nx, ny, pw, ph, width, height, nx, ny)); return true; }
+            case CHEF_HUD_ID -> { int pw = ChefTimerTracker.width(mc, true), ph = ChefTimerTracker.height(); int nx = clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap); int ny = clampSnapY(ry, ph, 2, Math.max(2, height - ph - 2), snap); cfg.chefHudX = nx; cfg.chefHudY = ny; cfg.setHudAnchor("chef", HudAnchor.Pin.capture(nx, ny, pw, ph, width, height, nx, ny)); return true; }
+            case RUNE_HUD_ID -> { int pw = RuneCooldownHud.width(), ph = RuneCooldownHud.previewHeight(); int nx = clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap); int ny = clampSnapY(ry, ph, 2, Math.max(2, height - ph - 2), snap); cfg.runeCooldownHudX = nx; cfg.runeCooldownHudY = ny; cfg.setHudAnchor("runeCooldown", HudAnchor.Pin.capture(nx, ny, pw, ph, width, height, nx, ny)); if (!cfg.runeCooldownHudStyle.isCustom()) cfg.runeCooldownHudStyle = RuneCooldownHud.Style.COMPACT; return true; }
+            case 8 -> { int pw = VoiceMusicHud.width(mc, true), ph = VoiceMusicHud.height(); int nx = clampSnapX(rx, pw, 4, Math.max(4, width - pw - 4), snap); int ny = clampSnapY(ry, ph, 4, Math.max(4, height - ph - 4), snap); cfg.voiceHudX = nx; cfg.voiceHudY = ny; cfg.setHudAnchor("voice", HudAnchor.Pin.capture(nx, ny, pw, ph, width, height, nx, ny)); return true; }
+            case 7 -> { int pw = TreasureChestTracker.width(mc, true), ph = TreasureChestTracker.height(true); int nx = clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap); int ny = clampSnapY(ry, ph, 2, Math.max(2, height - ph - 2), snap); cfg.treasureHudX = nx; cfg.treasureHudY = ny; cfg.setHudAnchor("treasure", HudAnchor.Pin.capture(nx, ny, pw, ph, width, height, nx, ny)); return true; }
+            case 6 -> { int pw = BoneLeggingsTracker.getWidth(mc), ph = BoneLeggingsTracker.getHeight(); int nx = clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap); int ny = clampSnapY(ry, ph, 2, Math.max(2, height - ph - 2), snap); cfg.boneLeggingsHudX = nx; cfg.boneLeggingsHudY = ny; cfg.setHudAnchor("boneLeggings", HudAnchor.Pin.capture(nx, ny, pw, ph, width, height, nx, ny)); return true; }
+            case 2 -> { int pw = EarningsHud.editorWidth(mc), ph = EarningsHud.editorHeight(); int nx = clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap); int ny = clampSnapY(ry, ph, 2, Math.max(2, height - ph - 2), snap); ModConfig.getInstance().setAveragePosition(nx, ny); cfg.setHudAnchor("earnings", HudAnchor.Pin.capture(nx, ny, pw, ph, width, height, nx, ny)); return true; }
+            case 1 -> { var h = ToolkitAppearance.hud(); int pw = h.timerWidth(), ph = h.timerSpacing() + h.timerHeight(); var mc2 = ModConfig.getInstance(); if (!snap) mc2.setPosition(ModConfig.Position.TOP_LEFT); int nx = clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap); int ny = clampSnapY(ry, ph, 14, Math.max(14, height - 19 - ph), snap); int ox = nx - 10, oy = ny - 16; mc2.setOffset(ox, oy); cfg.setHudAnchor("booster", HudAnchor.Pin.capture(nx, ny, pw, ph, width, height, ox, oy)); return true; }
             default -> { return false; }
         }
     }

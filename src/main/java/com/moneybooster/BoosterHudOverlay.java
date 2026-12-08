@@ -76,16 +76,24 @@ public class BoosterHudOverlay implements HudElement {
 
     public static int getBarX(int screenWidth) {
         var c = ModConfig.getInstance(); int w = ToolkitAppearance.hud().timerWidth();
-        return Math.clamp((c.getPosition() == ModConfig.Position.TOP_LEFT ? 10 : (screenWidth - w) / 2) + c.getOffsetX(), 2, Math.max(2, screenWidth - w - 2));
+        if (c.getPosition() == ModConfig.Position.TOP_LEFT) {
+            return HudAnchor.resolveX(ToolkitConfig.get().hudAnchor("booster"), c.getOffsetX(), c.getOffsetY(), 10 + c.getOffsetX(), w, w, screenWidth, 2, 12);
+        }
+        return Math.clamp((screenWidth - w) / 2 + c.getOffsetX(), 2, Math.max(2, screenWidth - w - 2));
     }
 
     public static int getBarY(Minecraft mc) { return getBarY(mc, 2); }
     public static int getBarY(Minecraft mc, int rows) {
         var c = ModConfig.getInstance();
-        int raw = c.getPosition() == ModConfig.Position.TOP_LEFT ? 16 + c.getOffsetY()
-            : (getBossBarCount(mc) == 0 ? 20 : 12 + (getBossBarCount(mc) - 1) * 19 + 22) + c.getOffsetY();
         var a = ToolkitAppearance.hud();
-        return Math.max(14, Math.min(mc.getWindow().getGuiScaledHeight() - 19 - a.timerHeight() - Math.max(0, rows - 1) * a.timerSpacing(), raw));
+        int actualH = Math.max(0, rows - 1) * a.timerSpacing() + a.timerHeight();
+        int previewH = a.timerSpacing() + a.timerHeight();
+        int sh = mc.getWindow().getGuiScaledHeight();
+        if (c.getPosition() == ModConfig.Position.TOP_LEFT) {
+            return HudAnchor.resolveY(ToolkitConfig.get().hudAnchor("booster"), c.getOffsetX(), c.getOffsetY(), 16 + c.getOffsetY(), actualH, previewH, sh, 14, 19);
+        }
+        int raw = (getBossBarCount(mc) == 0 ? 20 : 12 + (getBossBarCount(mc) - 1) * 19 + 22) + c.getOffsetY();
+        return Math.max(14, Math.min(sh - 19 - actualH, raw));
     }
 
     public static void renderTimerBar(GuiGraphicsExtractor g, Minecraft mc, int barX, int barY, String label, float progress, BoosterTimers.Type type, boolean reminder) {
@@ -135,10 +143,13 @@ public class BoosterHudOverlay implements HudElement {
     }
 
     public static int boneLeggingsX(Minecraft mc, String label) {
-        int w = mc.getWindow().getGuiScaledWidth(), cfg = ToolkitConfig.get().boneLeggingsHudX, pw = BoneLeggingsTracker.getWidth(mc);
-        return cfg < 0 ? Math.max(2, w - pw - 8) : Math.clamp(cfg, 2, Math.max(2, w - pw - 2));
+        var c = ToolkitConfig.get(); int pw = BoneLeggingsTracker.getWidth(mc);
+        return HudAnchor.resolveX(c.hudAnchor("boneLeggings"), c.boneLeggingsHudX, c.boneLeggingsHudY, c.boneLeggingsHudX, pw, pw, mc.getWindow().getGuiScaledWidth(), 2, 8);
     }
-    public static int boneLeggingsY(Minecraft mc) { return Math.clamp(ToolkitConfig.get().boneLeggingsHudY, 2, Math.max(2, mc.getWindow().getGuiScaledHeight() - BoneLeggingsTracker.getHeight() - 2)); }
+    public static int boneLeggingsY(Minecraft mc) {
+        var c = ToolkitConfig.get(); int ph = BoneLeggingsTracker.getHeight();
+        return HudAnchor.resolveY(c.hudAnchor("boneLeggings"), c.boneLeggingsHudX, c.boneLeggingsHudY, c.boneLeggingsHudY, ph, ph, mc.getWindow().getGuiScaledHeight(), 2, 2);
+    }
 
     public static void renderPendingDetails(GuiGraphicsExtractor g, Minecraft mc) {
         PendingDetails p = pendingDetails; pendingDetails = null;

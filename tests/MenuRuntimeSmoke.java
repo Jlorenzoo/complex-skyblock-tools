@@ -2133,6 +2133,11 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     readmeShowcase(mc, stage++);
                     return;
                 }
+                if(Boolean.getBoolean("toolkit.hudAnchorsOnly")) {
+                    mc.setWindowActive(true);
+                    hudAnchorsPreview(mc, stage++);
+                    return;
+                }
                 if(Boolean.getBoolean("toolkit.earningsHudPreviewOnly")) {
                     mc.setWindowActive(true);
                     if (stage < 16) earningsHudPreview(mc, stage++);
@@ -2533,6 +2538,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_LEFT,0,0));
                     screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_UP,0,GLFW.GLFW_MOD_SHIFT));
                     check(modCfg.averageX()==40&&modCfg.averageY()==130,"Reverse arrow nudges restore exact HUD position");
+                    checkCornerAnchorsAcrossResizes(mc);
                     mc.setScreenAndShow(new ToolkitScreen(null,13,"Rate tests"));press(mc,"Money");check(!RateTracker.isXpSelected(),"Money rate selection remains available");
                     check(mc.gui.screen().children().stream().noneMatch(c->c instanceof Button b&&matchesSetting(b,"Include XP boosters")),"Money rate test hides XP booster toggle");
                     stage++;return;
@@ -3986,6 +3992,169 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             cfg.save();
         }
         Files.writeString(output.resolve("startup-settings.txt"),"PASS: Hub, Skyblock, Off and the independent pack toggle save through the in-game menu\n");
+    }
+
+    private void checkCornerAnchorsAcrossResizes(net.minecraft.client.Minecraft mc) throws Exception {
+        var cfg = ToolkitConfig.get();
+        var modCfg = ModConfig.getInstance();
+        var oldPos = modCfg.getPosition();
+        int oldOx = modCfg.getOffsetX(), oldOy = modCfg.getOffsetY();
+        int oldAvgX = modCfg.averageX(), oldAvgY = modCfg.averageY();
+        int oldTx = cfg.treasureHudX, oldTy = cfg.treasureHudY;
+        var oldTreasurePin = cfg.hudAnchor("treasure");
+        var oldEarningsPin = cfg.hudAnchor("earnings");
+        var oldBoosterPin = cfg.hudAnchor("booster");
+        int oldScale = mc.options.guiScale().get();
+        try {
+            cfg.clearHudAnchor("treasure");
+            cfg.clearHudAnchor("earnings");
+            cfg.clearHudAnchor("booster");
+            modCfg.setAveragePosition(12, 12);
+            cfg.treasureHudX = 180;
+            cfg.treasureHudY = 65;
+            modCfg.setPosition(ModConfig.Position.TOP_LEFT);
+            modCfg.setOffset(2, 144);
+
+            mc.setScreenAndShow(new ToolkitScreen(null, 5));
+            var screen = mc.gui.screen();
+            int sw = screen.width, sh = screen.height;
+
+            int ew = EarningsHud.editorWidth(mc), eh = EarningsHud.editorHeight();
+            int ex = EarningsHud.editorX(mc, sw), ey = EarningsHud.editorY(sh);
+            int edx = 10 - ex, edy = (sh - eh - 10) - ey;
+            screen.mouseClicked(new MouseButtonEvent(ex + 4, ey + 4, new MouseButtonInfo(0, 0)), false);
+            screen.mouseDragged(new MouseButtonEvent(ex + 4 + edx, ey + 4 + edy, new MouseButtonInfo(0, 0)), edx, edy);
+            screen.mouseReleased(new MouseButtonEvent(ex + 4 + edx, ey + 4 + edy, new MouseButtonInfo(0, 0)));
+
+            int tw = TreasureChestTracker.width(mc, true), th = TreasureChestTracker.height(true);
+            int tx = TreasureChestTracker.x(mc, true), ty = TreasureChestTracker.y(mc, true);
+            int tdx = (sw - tw - 10) - tx, tdy = (sh - th - 10) - ty;
+            screen.mouseClicked(new MouseButtonEvent(tx + 4, ty + 4, new MouseButtonInfo(0, 0)), false);
+            screen.mouseDragged(new MouseButtonEvent(tx + 4 + tdx, ty + 4 + tdy, new MouseButtonInfo(0, 0)), tdx, tdy);
+            screen.mouseReleased(new MouseButtonEvent(tx + 4 + tdx, ty + 4 + tdy, new MouseButtonInfo(0, 0)));
+
+            var hud = ToolkitAppearance.hud();
+            int bw = hud.timerWidth(), bh = hud.timerSpacing() + hud.timerHeight();
+            int bx = BoosterHudOverlay.getBarX(sw), by = BoosterHudOverlay.getBarY(mc);
+            int bdx = (sw - bw - 14) - bx, bdy = (sh - bh - 24) - by;
+            screen.mouseClicked(new MouseButtonEvent(bx + 4, by + 4, new MouseButtonInfo(0, 0)), false);
+            screen.mouseDragged(new MouseButtonEvent(bx + 4 + bdx, by + 4 + bdy, new MouseButtonInfo(0, 0)), bdx, bdy);
+            screen.mouseReleased(new MouseButtonEvent(bx + 4 + bdx, by + 4 + bdy, new MouseButtonInfo(0, 0)));
+
+            cfg.save();
+            modCfg.save();
+
+            var tPin = cfg.hudAnchor("treasure");
+            var ePin = cfg.hudAnchor("earnings");
+            var bPin = cfg.hudAnchor("booster");
+            check(tPin != null && tPin.h() == HudAnchor.HAnchor.RIGHT && tPin.v() == HudAnchor.VAnchor.BOTTOM,
+                "Treasure pin captures bottom-right");
+            check(ePin != null && ePin.h() == HudAnchor.HAnchor.LEFT && ePin.v() == HudAnchor.VAnchor.BOTTOM,
+                "Earnings pin captures bottom-left");
+            check(bPin != null && bPin.h() == HudAnchor.HAnchor.RIGHT && bPin.v() == HudAnchor.VAnchor.BOTTOM,
+                "Booster timers pin captures bottom-right");
+
+            var ctor = ToolkitConfig.class.getDeclaredConstructor();
+            ctor.setAccessible(true);
+            var reloaded = ctor.newInstance();
+            check(tPin.equals(reloaded.hudAnchor("treasure")) && ePin.equals(reloaded.hudAnchor("earnings"))
+                && bPin.equals(reloaded.hudAnchor("booster")), "HUD anchor pins persist across config reload");
+
+            // Resize larger (640x400 GUI pixels) and verify bottom-right / bottom-left corners stick.
+            mc.getWindow().setWindowed(1280, 800);
+            mc.options.guiScale().set(2);
+            mc.resizeGui();
+            int bigW = mc.getWindow().getGuiScaledWidth(), bigH = mc.getWindow().getGuiScaledHeight();
+            check(TreasureChestTracker.x(mc, true) == bigW - tw - 10 && TreasureChestTracker.y(mc, true) == bigH - th - 10,
+                "Treasure stays pinned to bottom-right on larger window");
+            check(EarningsHud.editorX(mc, bigW) == 10 && EarningsHud.editorY(bigH) == bigH - eh - 10,
+                "Earnings stays pinned to bottom-left on larger window");
+            check(BoosterHudOverlay.getBarX(bigW) == bigW - bw - 14 && BoosterHudOverlay.getBarY(mc) == bigH - bh - 24,
+                "Booster timers stay pinned to bottom-right on larger window");
+
+            // Resize smaller (267x200 GUI pixels) and verify corners still stick.
+            mc.getWindow().setWindowed(800, 600);
+            mc.options.guiScale().set(3);
+            mc.resizeGui();
+            int smallW = mc.getWindow().getGuiScaledWidth(), smallH = mc.getWindow().getGuiScaledHeight();
+            check(TreasureChestTracker.x(mc, true) == smallW - tw - 10 && TreasureChestTracker.y(mc, true) == smallH - th - 10,
+                "Treasure stays pinned to bottom-right on smaller window");
+            check(EarningsHud.editorX(mc, smallW) == 10 && EarningsHud.editorY(smallH) == smallH - eh - 10,
+                "Earnings stays pinned to bottom-left on smaller window");
+            check(BoosterHudOverlay.getBarX(smallW) == smallW - bw - 14 && BoosterHudOverlay.getBarY(mc) == smallH - bh - 24,
+                "Booster timers stay pinned to bottom-right on smaller window");
+
+            // Resize back to 1280x800 (640x400) and verify zero drift.
+            mc.getWindow().setWindowed(1280, 800);
+            mc.options.guiScale().set(2);
+            mc.resizeGui();
+            check(TreasureChestTracker.x(mc, true) == bigW - tw - 10 && TreasureChestTracker.y(mc, true) == bigH - th - 10,
+                "Treasure returns to exact bottom-right with zero drift");
+            check(EarningsHud.editorX(mc, bigW) == 10 && EarningsHud.editorY(bigH) == bigH - eh - 10,
+                "Earnings returns to exact bottom-left with zero drift");
+        } finally {
+            mc.getWindow().setWindowed(1000, 800);
+            mc.options.guiScale().set(oldScale);
+            mc.resizeGui();
+            modCfg.setPosition(oldPos);
+            modCfg.setOffset(oldOx, oldOy);
+            modCfg.setAveragePosition(oldAvgX, oldAvgY);
+            cfg.treasureHudX = oldTx;
+            cfg.treasureHudY = oldTy;
+            cfg.setHudAnchor("treasure", oldTreasurePin);
+            cfg.setHudAnchor("earnings", oldEarningsPin);
+            cfg.setHudAnchor("booster", oldBoosterPin);
+            cfg.save();
+            modCfg.save();
+        }
+    }
+
+    private void hudAnchorsPreview(net.minecraft.client.Minecraft mc, int step) throws Exception {
+        var cfg = ToolkitConfig.get();
+        var modCfg = ModConfig.getInstance();
+        switch (step) {
+            case 0 -> {
+                mc.getWindow().setWindowed(1000, 800);
+                mc.options.guiScale().set(3);
+                mc.resizeGui();
+                checkCornerAnchorsAcrossResizes(mc);
+                cfg.lightMode = false;
+                modCfg.setAveragePosition(10, mc.getWindow().getGuiScaledHeight() - EarningsHud.editorHeight() - 10);
+                cfg.setHudAnchor("earnings", HudAnchor.Pin.capture(10, modCfg.averageY(), EarningsHud.editorWidth(mc), EarningsHud.editorHeight(), mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight(), 10, modCfg.averageY()));
+                int tw = TreasureChestTracker.width(mc, true), th = TreasureChestTracker.height(true);
+                cfg.treasureHudX = mc.getWindow().getGuiScaledWidth() - tw - 10;
+                cfg.treasureHudY = mc.getWindow().getGuiScaledHeight() - th - 10;
+                cfg.setHudAnchor("treasure", HudAnchor.Pin.capture(cfg.treasureHudX, cfg.treasureHudY, tw, th, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight(), cfg.treasureHudX, cfg.treasureHudY));
+                mc.setScreenAndShow(new ToolkitScreen(null, 5));
+            }
+            case 1 -> {
+                capture(mc, "hud-anchors-compact-dark");
+                cfg.lightMode = true;
+                mc.getWindow().setWindowed(1280, 800);
+                mc.options.guiScale().set(2);
+                mc.resizeGui();
+                mc.setScreenAndShow(new ToolkitScreen(null, 5));
+            }
+            case 2 -> {
+                capture(mc, "hud-anchors-large-light");
+                int sw = mc.getWindow().getGuiScaledWidth(), sh = mc.getWindow().getGuiScaledHeight();
+                int tw = TreasureChestTracker.width(mc, true), th = TreasureChestTracker.height(true);
+                int eh = EarningsHud.editorHeight();
+                check(TreasureChestTracker.x(mc, true) == sw - tw - 10 && TreasureChestTracker.y(mc, true) == sh - th - 10,
+                    "Treasure stays bottom-right in large light HUD editor");
+                check(EarningsHud.editorX(mc, sw) == 10 && EarningsHud.editorY(sh) == sh - eh - 10,
+                    "Earnings stays bottom-left in large light HUD editor");
+            }
+            case 3 -> {
+                if (!Files.exists(output.resolve("screenshots/hud-anchors-large-light.png"))) return;
+                cfg.lightMode = false;
+                cfg.clearHudAnchors();
+                cfg.save();
+                Files.writeString(output.resolve("PASS.txt"), "PASS: corner/edge HUD anchoring across window resizes, GUI scale changes and themes\n");
+                System.exit(0);
+            }
+            default -> throw new AssertionError("Unexpected hudAnchorsPreview stage: " + step);
+        }
     }
     void selectDropdown(net.minecraft.client.Minecraft mc,String title,int index){
         pressTopic(mc,title);
