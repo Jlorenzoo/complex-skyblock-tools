@@ -712,7 +712,7 @@ public final class ToolkitScreen extends Screen {
                 "Edit", 4, null, "Catch popup", ToolkitTheme.iconStack(Items.TROPICAL_FISH));
             toggleWithDetail("Bank groups", "Per-island gold shard banks in draggable HUD groups.", 198, () -> cfg.bankHudEnabled, () -> cfg.bankHudEnabled = !cfg.bankHudEnabled,
                 "Edit", 2, "Bank tracker", "Bank tracker", ToolkitTheme.iconStack(Items.GOLD_NUGGET));
-            toggleWithDetail("Auction & item overlays", "AH/BW price outlines & seasonal tier badges.", 222,
+            toggleWithDetail("Auction & item overlays", "AH/BW price markers & seasonal tier chips.", 222,
                 () -> cfg.ahPriceOutlines || cfg.seasonalTierOverlay,
                 () -> {
                     boolean next = !(cfg.ahPriceOutlines || cfg.seasonalTierOverlay);
@@ -819,8 +819,8 @@ public final class ToolkitScreen extends Screen {
                 (style, g, mc, x, y, w, h) -> CatchPopupHud.renderStylePreview(g, mc, style, x, y, w, h));
         }
         if (inSub("Auction & item overlays")) {
-            sectionHeading("Market price outlines", 16);
-            toggle("AH & BW price outlines", "Hold Tab in /ah or /bw: green below avg · yellow near avg · red above avg.", 30,
+            sectionHeading("Market price markers", 16);
+            toggle("AH & BW price markers", "Hold Tab in /ah or /bw: ▼ green below avg · = amber near avg · ▲ red above avg.", 30,
                 () -> cfg.ahPriceOutlines, () -> cfg.ahPriceOutlines = !cfg.ahPriceOutlines, ToolkitTheme.iconStack(Items.GOLD_INGOT));
             intSlider("Yellow neutral range", 62, cfg.ahPriceNeutralRange, AuctionSlotOverlay.MIN_NEUTRAL_RANGE, AuctionSlotOverlay.MAX_NEUTRAL_RANGE, "±%d%%",
                 v -> cfg.ahPriceNeutralRange = AuctionSlotOverlay.clampNeutralRange(v));

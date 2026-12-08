@@ -66,11 +66,14 @@ public final class AuctionSlotOverlayTest {
         checkEq(AuctionSlotOverlay.COLOR_NEAR_AVG,  AuctionSlotOverlay.priceOutlineColor(10, 10), "10% with 10% range -> yellow");
         checkEq(AuctionSlotOverlay.COLOR_BELOW_AVG, AuctionSlotOverlay.priceOutlineColor(-11, 10), "-11% with 10% range -> green");
 
-        // Outlines stay subtle but visible: translucent edge, never opaque.
-        for (int c : new int[]{AuctionSlotOverlay.COLOR_BELOW_AVG, AuctionSlotOverlay.COLOR_NEAR_AVG, AuctionSlotOverlay.COLOR_ABOVE_AVG}) {
-            int alpha = (c >>> 24) & 0xFF;
-            check(alpha > 0x20 && alpha < 0x70, "Outline alpha subtle but visible: " + Integer.toHexString(alpha));
-        }
+        // Corner markers: ▼ green below · = amber near · ▲ red above.
+        checkEq("▼", AuctionSlotOverlay.priceMarkerSymbol(-45, 20), "-45% below -> down arrow");
+        checkEq("▼", AuctionSlotOverlay.priceMarkerSymbol(-21, 20), "-21% below -> down arrow");
+        checkEq("=", AuctionSlotOverlay.priceMarkerSymbol(0, 20), "0% -> equals");
+        checkEq("=", AuctionSlotOverlay.priceMarkerSymbol(20, 20), "20% boundary -> equals");
+        checkEq("=", AuctionSlotOverlay.priceMarkerSymbol(-20, 20), "-20% boundary -> equals");
+        checkEq("▲", AuctionSlotOverlay.priceMarkerSymbol(21, 20), "21% above -> up arrow");
+        checkEq("▲", AuctionSlotOverlay.priceMarkerSymbol(53, 20), "53% above -> up arrow");
     }
 
     private static void testSeasonalTierParsing() {

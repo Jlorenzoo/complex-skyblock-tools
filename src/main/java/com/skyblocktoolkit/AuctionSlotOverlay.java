@@ -19,17 +19,14 @@ import net.minecraft.world.item.component.ItemLore;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * Renders Auction House / Bid Wars market price outlines and seasonal item tier badges
+ * Renders Auction House / Bid Wars market price markers and seasonal item tier badges
  * on container slots, and identifies AH/BW menus so Chest Haul stays out of the way.
  */
 public final class AuctionSlotOverlay {
-    // Deliberately low-alpha: visible at a glance over any sprite, but quiet on Tab.
-    public static final int COLOR_BELOW_AVG = 0x5934D36A; // Subtle emerald green: good deal (below avg)
-    public static final int COLOR_NEAR_AVG  = 0x38F5C542; // Soft warm amber: near / at avg
-    public static final int COLOR_ABOVE_AVG = 0x55E5394F; // Soft crimson red: overpriced (above avg)
-    private static final int FILL_BELOW_AVG = 0x1C34D36A;
-    private static final int FILL_NEAR_AVG  = 0x06F5C542;
-    private static final int FILL_ABOVE_AVG = 0x10E5394F;
+    // Full-strength hues, but only a tiny corner glyph — visibility comes from shape, not border area.
+    public static final int COLOR_BELOW_AVG = 0xFF34D36A; // Emerald green: good deal (below avg)
+    public static final int COLOR_NEAR_AVG  = 0xFFF5C542; // Warm amber: near / at avg
+    public static final int COLOR_ABOVE_AVG = 0xFFE5394F; // Crimson red: overpriced (above avg)
     public static final int MIN_NEUTRAL_RANGE = 5;
     public static final int MAX_NEUTRAL_RANGE = 50;
     public static final int DEFAULT_NEUTRAL_RANGE = 20;
@@ -183,9 +180,7 @@ public final class AuctionSlotOverlay {
             int sy = topPos + slot.y;
 
             if (priceActive && info.marketDeltaPercent() != null) {
-                int delta = info.marketDeltaPercent();
-                g.fill(sx, sy, sx + 16, sy + 16, priceFillColor(delta, neutralRange));
-                g.outline(sx, sy, 16, 16, priceOutlineColor(delta, neutralRange));
+                drawPriceMarker(g, font, info.marketDeltaPercent(), neutralRange, sx, sy);
             }
 
             if (tierActive && info.seasonalTier() != null) {
@@ -194,25 +189,43 @@ public final class AuctionSlotOverlay {
         }
     }
 
-    private static int priceFillColor(int deltaPercent, int neutralRangePercent) {
+    /** "▼" below avg (green) · "=" near avg (amber) · "▲" above avg (red) — matches the market lore symbols. */
+    public static String priceMarkerSymbol(int deltaPercent, int neutralRangePercent) {
         int range = clampNeutralRange(neutralRangePercent);
-        if (deltaPercent > range) return FILL_ABOVE_AVG;
-        if (deltaPercent < -range) return FILL_BELOW_AVG;
-        return FILL_NEAR_AVG;
+        if (deltaPercent > range) return "▲";
+        if (deltaPercent < -range) return "▼";
+        return "=";
+    }
+
+    /** Small corner glyph in the top-right slot corner with a dark halo so it reads over any sprite. */
+    private static void drawPriceMarker(GuiGraphicsExtractor g, Font font, int deltaPercent, int neutralRangePercent, int sx, int sy) {
+        String glyph = priceMarkerSymbol(deltaPercent, neutralRangePercent);
+        int color = priceOutlineColor(deltaPercent, neutralRangePercent);
+        float scale = 0.6f;
+        float w = ToolkitTheme.boldWidth(font, glyph, scale);
+        float tx = sx + 16 - w - 1;
+        float ty = sy + 1;
+        float offset = 0.55f;
+        int halo = 0xCC080A10;
+        ToolkitTheme.drawBoldText(g, font, glyph, tx - offset, ty, halo, scale, false);
+        ToolkitTheme.drawBoldText(g, font, glyph, tx + offset, ty, halo, scale, false);
+        ToolkitTheme.drawBoldText(g, font, glyph, tx, ty - offset, halo, scale, false);
+        ToolkitTheme.drawBoldText(g, font, glyph, tx, ty + offset, halo, scale, false);
+        ToolkitTheme.drawBoldText(g, font, glyph, tx, ty, color, scale, false);
     }
 
     /** Rounded glass chip in the top-left slot corner: dark translucent fill, tinted edge, bold numeral. */
     private static void drawTierBadge(GuiGraphicsExtractor g, Font font, String tier, int sx, int sy) {
-        float scale = 0.62f;
+        float scale = 0.5f;
         int textW = ToolkitTheme.boldWidth(font, tier, scale);
-        int w = textW + 6;
-        int h = 8;
+        int w = textW + 4;
+        int h = 7;
         int bx = sx + 1;
         int by = sy + 1;
         int color = tierColor(tier);
-        ToolkitTheme.fillRound(g, bx, by, w, h, 4, 0xCC0B0D14);
-        ToolkitTheme.outlineRound(g, bx, by, w, h, 4, 0x80 | (color & 0x00FFFFFF));
-        ToolkitTheme.drawBoldText(g, font, tier, bx + 3, by + 1.3f, color, scale, false);
+        ToolkitTheme.fillRound(g, bx, by, w, h, 3, 0xCC0B0D14);
+        ToolkitTheme.outlineRound(g, bx, by, w, h, 3, 0x80 | (color & 0x00FFFFFF));
+        ToolkitTheme.drawBoldText(g, font, tier, bx + 2, by + 1.1f, color, scale, false);
     }
 
     private static int tierColor(String tier) {

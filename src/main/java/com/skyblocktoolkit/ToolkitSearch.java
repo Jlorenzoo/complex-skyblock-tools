@@ -130,7 +130,7 @@ public final class ToolkitSearch {
         new Entry(4,"HUD & Overlays","Catch popup","fish catch toast notification popup oni rod void rod hud overlay all hud elements"),
         new Entry(4,"HUD & Overlays","Bank groups","gold shard bank island minion refill groups drag hud overlay all hud elements"),
         new Entry(4,"HUD & Overlays","Auction & item overlays","auction house ah bid wars bw market price outline red green yellow seasonal item tier badge tab overlay"),
-        new Entry(4,"HUD & Overlays","Auction & item overlays","AH & BW price outlines","auction house bid wars market average price percent outline red green yellow deal overpriced"),
+        new Entry(4,"HUD & Overlays","Auction & item overlays","AH & BW price markers","auction house bid wars market average price arrow marker red green yellow deal overpriced"),
         new Entry(4,"HUD & Overlays","Auction & item overlays","Yellow neutral range","auction house bid wars price percent threshold range yellow neutral average"),
         new Entry(4,"HUD & Overlays","Auction & item overlays","Seasonal item tier badge","seasonal crate exclusive item tier roman numeral corner chip overlay hold tab"),
         new Entry(4,"HUD & Overlays","XP timer","experience booster visibility hud timer xp overlay all hud elements"),
