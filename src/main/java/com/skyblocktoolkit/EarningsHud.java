@@ -198,10 +198,10 @@ public final class EarningsHud {
                 var r = rows.get(i);
                 if (i > 0) { g.fill(curX + 4, 4, curX + 5, 11, DIVIDER); curX += 9; }
                 if (icons) { ToolkitTheme.drawItem(g, r.icon(), curX, 2, 10); curX += 12; }
-                else { ToolkitTheme.drawText(g, font, r.shortLabel(), curX, 4.5f, COLOR_LABEL, 0.78f, false); curX += Math.round(font.width(r.shortLabel()) * 0.78f) + 3; }
+                else { ToolkitTheme.drawText(g, font, r.shortLabel(), curX, 4.5f, COLOR_LABEL, 0.78f, false); curX += ToolkitTheme.uiWidth(font, r.shortLabel(), 0.78f) + 3; }
                 int vc = r.ready() ? (override != 0 ? override : r.accentColor()) : COLOR_MUTED;
-                ToolkitTheme.drawText(g, font, r.value(), curX, 4f, vc, 0.86f, false);
-                curX += Math.round(font.width(r.value()) * 0.86f);
+                ToolkitTheme.drawBoldText(g, font, r.value(), curX, 4f, vc, 0.88f, true);
+                curX += ToolkitTheme.boldWidth(font, r.value(), 0.88f);
                 int ew = extrasW(r, icons);
                 if (ew > 0) { drawExtras(g, r, curX + 2, 3, icons); curX += ew; }
             }
@@ -217,8 +217,8 @@ public final class EarningsHud {
                 int curX = 11;
                 if (icons) { ToolkitTheme.drawItem(g, r.icon(), curX, top, 10); curX += 13; }
                 ToolkitTheme.drawText(g, font, r.shortLabel(), curX, top + 2f, COLOR_LABEL, 0.80f, false);
-                int ew = extrasW(r, icons), vw = Math.round(font.width(r.value()) * 0.88f), vx = w - 6 - ew - vw;
-                ToolkitTheme.drawText(g, font, r.value(), vx, top + 1.5f, r.ready() ? (override != 0 ? override : COLOR_VALUE) : COLOR_MUTED, 0.88f, false);
+                int ew = extrasW(r, icons), vw = ToolkitTheme.boldWidth(font, r.value(), 0.88f), vx = w - 6 - ew - vw;
+                ToolkitTheme.drawBoldText(g, font, r.value(), vx, top + 1.5f, r.ready() ? (override != 0 ? override : COLOR_VALUE) : COLOR_MUTED, 0.88f, true);
                 if (ew > 0) drawExtras(g, r, vx + vw + 3, top + 1, icons);
             }
             return;
@@ -235,17 +235,17 @@ public final class EarningsHud {
             if (icons) ToolkitTheme.drawItem(g, r.icon(), clean ? 0 : 7, top + 1, 10);
             else if (clean) g.fill(0, top + 2, 2, top + 10, r.accentColor());
             ToolkitTheme.drawText(g, font, r.shortLabel(), tx, top + (clean ? 2.5f : 3f), COLOR_LABEL, 0.80f, clean);
-            int vx = tx + Math.round(font.width(r.shortLabel()) * 0.80f) + 4;
+            int vx = tx + ToolkitTheme.uiWidth(font, r.shortLabel(), 0.80f) + 4;
             int vc = r.ready() ? (override != 0 ? override : (clean ? r.accentColor() : COLOR_VALUE)) : COLOR_MUTED;
-            ToolkitTheme.drawText(g, font, r.value(), vx, top + (clean ? 2f : 2.5f), vc, vs, clean);
-            drawExtras(g, r, vx + Math.round(font.width(r.value()) * vs) + 3, top + (clean ? 1 : 2), icons);
+            ToolkitTheme.drawBoldText(g, font, r.value(), vx, top + (clean ? 2f : 2.5f), vc, vs, true);
+            drawExtras(g, r, vx + ToolkitTheme.boldWidth(font, r.value(), vs) + 3, top + (clean ? 1 : 2), icons);
         }
     }
 
     private static int rowWidth(Font f, StatRow r, Style s, boolean icons) {
         boolean clean = s == Style.CLEAN;
         int left = clean ? (icons ? 14 : 6) : (7 + (icons ? 13 : 0));
-        return left + Math.round(f.width(r.shortLabel()) * 0.80f) + 4 + Math.round(f.width(r.value()) * (clean ? 0.90f : 0.88f)) + extrasW(r, icons) + (clean ? 2 : 6);
+        return left + ToolkitTheme.uiWidth(f, r.shortLabel(), 0.80f) + 4 + ToolkitTheme.boldWidth(f, r.value(), clean ? 0.90f : 0.88f) + extrasW(r, icons) + (clean ? 2 : 6);
     }
 
     private static int panelWidth(Font f, List<StatRow> rows, boolean icons) {
@@ -307,7 +307,7 @@ public final class EarningsHud {
             if (icons && !l.icon().isEmpty()) { ToolkitTheme.drawItem(g, l.icon(), tx, curY + (l.formula().isEmpty() ? 1 : 2), 10); tx += 13; }
             int vw = Math.round(font.width(l.value()) * 0.86f), vx = baseW - 7 - vw;
             ToolkitTheme.drawText(g, font, font.substrByWidth(Component.literal(l.label()), (int) (Math.max(20, vx - tx - 6) / 0.80f)).getString(), tx, curY + 2f, COLOR_LABEL, 0.80f, shadow);
-            ToolkitTheme.drawText(g, font, l.value(), vx, curY + 1.5f, COLOR_VALUE, 0.86f, shadow);
+            ToolkitTheme.drawBoldText(g, font, l.value(), vx, curY + 1.5f, COLOR_VALUE, 0.88f, true);
             if (!l.formula().isEmpty()) {
                 String share = showShare ? Math.round(l.rate() / totalRate * 100.0) + "%" : "";
                 int shW = share.isEmpty() ? 0 : Math.round(font.width(share) * 0.68f) + 6;

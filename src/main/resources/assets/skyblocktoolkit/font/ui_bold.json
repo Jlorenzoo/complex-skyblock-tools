@@ -1,0 +1,14 @@
+{
+  "providers": [
+    {
+      "type": "ttf",
+      "file": "skyblocktoolkit:ui_bold.ttf",
+      "shift": [
+        0.0,
+        0.5
+      ],
+      "size": 10.0,
+      "oversample": 6.0
+    }
+  ]
+}

@@ -27,7 +27,9 @@ public final class ToolkitTheme {
     private static final Map<String, Identifier> ICON_TEXTURES = new HashMap<>();
 
     public static final Identifier UI_FONT_ID = Identifier.fromNamespaceAndPath("skyblocktoolkit", "ui");
+    public static final Identifier UI_BOLD_FONT_ID = Identifier.fromNamespaceAndPath("skyblocktoolkit", "ui_bold");
     public static final Style MENU_FONT = Style.EMPTY.withFont(new FontDescription.Resource(UI_FONT_ID));
+    public static final Style MENU_BOLD_FONT = Style.EMPTY.withFont(new FontDescription.Resource(UI_BOLD_FONT_ID));
 
     private static final Identifier ROUND_FILL = Identifier.fromNamespaceAndPath("skyblocktoolkit", "textures/gui/round_fill.png");
     private static final Identifier ROUND_OUTLINE = Identifier.fromNamespaceAndPath("skyblocktoolkit", "textures/gui/round_outline.png");
@@ -99,8 +101,20 @@ public final class ToolkitTheme {
         return Component.literal(text == null ? "" : text).withStyle(MENU_FONT);
     }
 
+    public static Component uiBoldText(String text) {
+        return Component.literal(text == null ? "" : text).withStyle(MENU_BOLD_FONT);
+    }
+
     public static int textWidth(Font font, String text) {
         return (int) Math.ceil(font.width(uiText(text)) * MENU_TEXT_SCALE);
+    }
+
+    public static int boldWidth(Font font, String text, float scale) {
+        return Math.round(font.width(uiBoldText(text)) * scale);
+    }
+
+    public static int uiWidth(Font font, String text, float scale) {
+        return Math.round(font.width(uiText(text)) * scale);
     }
 
     public static String clipText(Font font, Component text, int width) {
@@ -122,6 +136,14 @@ public final class ToolkitTheme {
         g.pose().translate(x, y);
         g.pose().scale(scale, scale);
         g.text(font, uiText(text), 0, 0, color, shadow);
+        g.pose().popMatrix();
+    }
+
+    public static void drawBoldText(GuiGraphicsExtractor g, Font font, String text, float x, float y, int color, float scale, boolean shadow) {
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
+        g.pose().scale(scale, scale);
+        g.text(font, uiBoldText(text), 0, 0, color, shadow);
         g.pose().popMatrix();
     }
 

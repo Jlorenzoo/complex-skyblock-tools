@@ -99,17 +99,15 @@ public final class ToolkitButton extends Button {
         }
         if(kind==16){
             if(selected){
-                ToolkitTheme.card(g,x,y,w,h,4,palette.lightMode()?palette.surface():palette.accentSurface(),isFocused()?palette.accent():palette.elevatedBorder());
-                g.fill(x+6,y+h-2,x+w-6,y+h,palette.brand());
+                g.fill(x+4,y+h-2,x+w-4,y+h,palette.brand());
             }else if(hover){
-                ToolkitTheme.fillRound(g,x,y,w,h,4,palette.hover());
-                if(isFocused())ToolkitTheme.outlineRound(g,x,y,w,h,4,palette.accent());
-            }else if(isFocused()){
-                ToolkitTheme.outlineRound(g,x,y,w,h,4,palette.accent());
+                ToolkitTheme.fillRound(g,x,y,w,h-2,4,palette.hover());
             }
+            if(isFocused())ToolkitTheme.outlineRound(g,x,y,w,h-2,4,palette.accent());
             String clipped=ToolkitTheme.clipText(font,Component.literal(label),Math.max(0,w-8));
-            int color=selected?palette.accent():hover?palette.text():palette.muted();
-            ToolkitTheme.text(g,font,clipped,x+(w-ToolkitTheme.textWidth(font,clipped))/2,y+(h-8)/2,color);
+            int color=selected?palette.text():hover?palette.text():palette.muted();
+            if(selected)ToolkitTheme.drawBoldText(g,font,clipped,x+(w-ToolkitTheme.boldWidth(font,clipped,ToolkitTheme.MENU_TEXT_SCALE))/2f,y+(h-10)/2f,color,ToolkitTheme.MENU_TEXT_SCALE,false);
+            else ToolkitTheme.text(g,font,clipped,x+(w-ToolkitTheme.textWidth(font,clipped))/2,y+(h-10)/2,color);
             return;
         }
         if(kind==17){
@@ -187,18 +185,15 @@ public final class ToolkitButton extends Button {
             }else{
                 if(selected){
                     ToolkitTheme.fillRound(g,x,y,w,h,5,palette.accentSurface());
-                    ToolkitTheme.outlineRound(g,x,y,w,h,5,isFocused()?palette.accent():palette.elevatedBorder());
-                    ToolkitTheme.fillRound(g,x+3,y+4,2,h-8,1,palette.brand());
+                    ToolkitTheme.fillRound(g,x+2,y+5,2,h-10,1,palette.brand());
                 }else if(hover){
                     ToolkitTheme.fillRound(g,x,y,w,h,5,palette.surface());
-                    ToolkitTheme.outlineRound(g,x,y,w,h,5,isFocused()?palette.accent():palette.border());
-                }else if(isFocused()){
-                    ToolkitTheme.outlineRound(g,x,y,w,h,5,palette.accent());
                 }
-                int textColor=selected?palette.accent():hover?palette.text():palette.muted();
-                int pad=iconId!=null?23:8;
+                if(isFocused())ToolkitTheme.outlineRound(g,x,y,w,h,5,palette.accent());
+                int textColor=selected?palette.text():hover?palette.text():palette.muted();
+                int pad=iconId!=null?24:10;
                 if(iconId!=null){
-                    ToolkitTheme.navIcon(g,iconId,x+8,y+(h-10)/2,10,selected?palette.brand():hover?palette.text():palette.muted());
+                    ToolkitTheme.navIcon(g,iconId,x+9,y+(h-10)/2,10,selected?palette.accent():hover?palette.text():palette.muted());
                 }
                 String clipped=ToolkitTheme.clipText(font,getMessage(),w-pad-4);
                 ToolkitTheme.text(g,font,clipped,x+pad,y+(h-8)/2,textColor);

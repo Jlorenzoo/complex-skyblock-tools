@@ -1515,7 +1515,7 @@ public final class ToolkitScreen extends Screen {
             g.blit(LOGO, x + 10, y + 8, x + 40, y + 38, 0f, 1f, 0f, 1f);
             ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(appearance.title()), 84), x + 45, y + 12, p.text());
             ToolkitTheme.text(g, font, "v" + UpdateManager.getCurrentVersion(), x + 45, y + 24, p.muted());
-            for (var sl : sidebarLabels) ToolkitTheme.text(g, font, sl.text(), x + 14, sl.y(), p.muted(), ToolkitTheme.MENU_HELP_SCALE);
+            for (var sl : sidebarLabels) ToolkitTheme.text(g, font, sl.text(), x + 14, sl.y(), (0x88 << 24) | (p.muted() & 0x00FFFFFF), 0.68f);
             ToolkitTheme.text(g, font, cachedHeaderTitle, layout.bodyX(), y + 13, p.text(), 1.05f);
             ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(cachedHeaderDesc), layout.bodyWidth() - 104), layout.bodyX(), y + 29, p.muted());
             if (!hasSubTabBar && topicBack == null) g.fill(layout.bodyX(), y + 44, layout.bodyX() + layout.bodyWidth(), y + 45, p.divider());
@@ -1539,8 +1539,7 @@ public final class ToolkitScreen extends Screen {
         }
         if (hasSubTabBar) {
             int by = y + (layout.compact() ? 79 : 44);
-            ToolkitTheme.fillRound(g, layout.bodyX(), by, layout.bodyWidth(), 22, 5, p.recessed());
-            ToolkitTheme.outlineRound(g, layout.bodyX(), by, layout.bodyWidth(), 22, 5, p.border());
+            g.fill(layout.bodyX(), by + 21, layout.bodyX() + layout.bodyWidth(), by + 22, p.divider());
         }
         g.enableScissor(layout.bodyX(), layout.bodyY(), layout.bodyX() + layout.bodyWidth(), layout.bodyY() + layout.viewport());
         for (var card : panels) { int off = card.top() - scroll; if (off < layout.viewport() && off + card.height() > 0) ToolkitTheme.card(g, layout.bodyX(), layout.bodyY() + off, layout.bodyWidth(), card.height(), 6, p.surface(), p.border()); }
