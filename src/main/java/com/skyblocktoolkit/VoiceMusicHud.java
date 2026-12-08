@@ -81,7 +81,10 @@ public final class VoiceMusicHud {
     }
     public static int width(Minecraft mc,boolean editor){var d=current(editor);return Math.min(mc.getWindow().getGuiScaledWidth()-12,Math.max(mc.font.width(d.title()),mc.font.width(d.detail()))+12);}
     public static int height(){return 30;}
-    public static int x(Minecraft mc,boolean editor){return Math.clamp(ToolkitConfig.get().voiceHudX,4,Math.max(4,mc.getWindow().getGuiScaledWidth()-width(mc,editor)-4));}
+    public static int x(Minecraft mc,boolean editor){
+        int sw=mc.getWindow().getGuiScaledWidth(),w=width(mc,editor),pw=editor?w:width(mc,true);
+        return HudAnchor.x(ToolkitConfig.get().voiceHudX,w,pw,sw,4,4);
+    }
     public static int y(Minecraft mc){return Math.clamp(ToolkitConfig.get().voiceHudY,4,Math.max(4,mc.getWindow().getGuiScaledHeight()-height()-4));}
     public static void render(GuiGraphicsExtractor g,Minecraft mc,boolean editor){
         var d=current(editor);int x=x(mc,editor),y=y(mc),w=width(mc,editor);

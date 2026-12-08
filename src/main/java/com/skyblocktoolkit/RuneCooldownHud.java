@@ -269,7 +269,9 @@ public final class RuneCooldownHud {
             .map(v -> new StyledCard(v.card, v.accentRgb, c.runeCooldownShowIcons ? resolveLiveIcon(mc, v) : ItemStack.EMPTY)).toList();
         Style s = c.runeCooldownHudStyle; float sc = scale(s);
         int w = (int) Math.ceil(baseWidth(mc, s, cards, c.runeCooldownShowIcons) * sc), h = height(s, cards.size());
-        renderAt(g, mc, cards, s, c.runeCooldownShowIcons, Math.clamp(c.runeCooldownHudX, 2, Math.max(2, g.guiWidth() - w - 2)), Math.clamp(c.runeCooldownHudY, 2, Math.max(2, g.guiHeight() - h - 2)), sc, g.guiHeight() - 4);
+        int rx = HudAnchor.x(c.runeCooldownHudX, w, width(), g.guiWidth(), 2, 12);
+        int ry = HudAnchor.y(c.runeCooldownHudY, h, previewHeight(), g.guiHeight(), 2);
+        renderAt(g, mc, cards, s, c.runeCooldownShowIcons, rx, ry, sc, g.guiHeight() - 4);
     }
 
     static void preview(GuiGraphicsExtractor g, Minecraft mc) {

@@ -124,11 +124,12 @@ public final class TreasureChestState {
         // Advance estimated cycles even while the countdown is hidden.
         String countdown=timer(now);
         List<HudRow> result=new ArrayList<>();
-        if(!lastThirtySeconds||spawnedActive||(deadline!=0&&deadline-now<=30_000))result.add(new HudRow(countdown, null, null));
-        if(showChests){
+        boolean showTimerRow = !lastThirtySeconds || (!spawnedActive && deadline != 0 && deadline - now <= 30_000);
+        if (showTimerRow) result.add(new HudRow(countdown, null, null));
+        if (showChests) {
             long detailsDuration = seconds * 1000L;
             var visible = chests.stream().filter(c -> now - c.at < detailsDuration).sorted(BY_RARITY).toList();
-            if (visible.isEmpty() && spawnedActive) {
+            if (visible.isEmpty() && spawnedActive && !lastThirtySeconds) {
                 result.add(HudRow.note("(no data)"));
             }
             for (var c : visible) {

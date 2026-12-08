@@ -104,13 +104,22 @@ public final class TreasureChestStateTest {
         s.syncSpawned();
         check(s.isSynced()&&s.isSpawned(),"spawned state counts as synced");
         check(s.lines(5000,120,true,true,false).equals(java.util.List.of("Treasure · Spawned","(no data)")),"spawned without discovery broadcasts shows (no data)");
-        check(s.lines(5000,120,true,true,true).equals(java.util.List.of("Treasure · Spawned","(no data)")),"spawned stays visible even in last-30s mode");
+        check(s.lines(5000,120,true,true,true).isEmpty(),"last-30s mode hides spawned header and (no data) so it does not stay on screen permanently");
         spawn(s,"Rare",5000);
         check(s.lines(5100,120,true,true,false).equals(java.util.List.of("Treasure · Spawned","Rare · Tomb · 3 left")),"discovered chests replace (no data) while spawned");
+        check(s.lines(5100,120,true,true,true).equals(java.util.List.of("Rare · Tomb · 3 left")),"last-30s mode still shows active discovered chests without permanent spawned header");
         s.sync(7190,6000);
         check(!s.isSpawned()&&s.timer(6000).contains("1:59:50"),"subsequent countdown sync clears spawned state");
         check(!BackgroundTreasureMenu.needsSync(true,false,true,1000+60_000L,1000),"freshly observed spawned state waits before polling");
         check(BackgroundTreasureMenu.needsSync(true,false,true,1000+121_000L,1000),"spawned state re-polls every 2m to catch the new countdown");
+        // Edge-sticky HUD anchoring (left/right, top/bottom)
+        check(HudAnchor.x(12, 100, 160, 640, 2, 12) == 12, "left-side HUD stays left-aligned when narrower");
+        check(HudAnchor.x(471, 100, 160, 640, 2, 12) == 531, "right-side HUD stays right-aligned when narrower (471+160-100=531)");
+        check(HudAnchor.x(471, 160, 160, 640, 2, 12) == 471, "right-side HUD matches saved X at preview width");
+        check(HudAnchor.x(471, 200, 160, 640, 2, 12) == 431, "right-side HUD expands leftward when wider");
+        check(HudAnchor.y(16, 20, 44, 420, 2) == 16, "top-side HUD stays top-aligned when shorter");
+        check(HudAnchor.y(360, 20, 44, 420, 2) == 384, "bottom-side HUD stays bottom-aligned when shorter (360+44-20=384)");
+        check(HudAnchor.y(360, 80, 44, 420, 2) == 324, "bottom-side HUD expands upward when taller");
         check(BackgroundTreasureMenu.isTreasureTitle("§6Treasure Chests")
                 && BackgroundTreasureMenu.isTreasureTitle("§6\uE38B Treasure Chest \uE38B")
                 && !BackgroundTreasureMenu.isTreasureTitle("Server Shop"),"treasure menu title filter");

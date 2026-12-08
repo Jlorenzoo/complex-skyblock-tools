@@ -154,8 +154,8 @@ public final class EarningsHud {
         var c = ToolkitConfig.get();
         float s = scale();
         int w = scaledWidth(mc.font, rows, c.earningsHudStyle, c.earningsShowIcons, s), h = scaledHeight(rows, c.earningsHudStyle, s);
-        int x = Math.clamp(ModConfig.getInstance().averageX(), 2, Math.max(2, g.guiWidth() - w - 2));
-        int y = Math.clamp(ModConfig.getInstance().averageY(), 2, Math.max(2, g.guiHeight() - h - 2));
+        int x = HudAnchor.x(ModConfig.getInstance().averageX(), w, editorWidth(mc), g.guiWidth(), 2, 12);
+        int y = HudAnchor.y(ModConfig.getInstance().averageY(), h, editorHeight(), g.guiHeight(), 2);
         renderRowsAt(g, mc.font, rows, c.earningsHudStyle, c.earningsShowIcons, x, y, s);
         return new ScreenRectangle(x, y, w, h);
     }

@@ -274,8 +274,8 @@ public final class ChefTimerTracker {
         var cfg = ToolkitConfig.get();
         int sw = mc.getWindow().getGuiScaledWidth();
         int w = width(mc, preview);
-        int raw = cfg.chefHudX < 0 ? sw - w - 12 : cfg.chefHudX;
-        return Math.clamp(raw, 2, Math.max(2, sw - w - 2));
+        int pw = preview ? w : width(mc, true);
+        return HudAnchor.x(cfg.chefHudX, w, pw, sw, 2, 12);
     }
 
     public static int y(Minecraft mc) {
@@ -285,7 +285,8 @@ public final class ChefTimerTracker {
     public static int y(Minecraft mc, boolean preview) {
         int sh = mc.getWindow().getGuiScaledHeight();
         int h = height(preview);
-        return Math.clamp(ToolkitConfig.get().chefHudY, 2, Math.max(2, sh - h - 2));
+        int ph = preview ? h : height(true);
+        return HudAnchor.y(ToolkitConfig.get().chefHudY, h, ph, sh, 2);
     }
 
     public static void render(GuiGraphicsExtractor g, Minecraft mc, boolean preview) {
@@ -302,9 +303,10 @@ public final class ChefTimerTracker {
         int bh = baseHeight(list, cfg.chefHudStyle);
         int scaledW = (int) Math.ceil(bw * s);
         int scaledH = (int) Math.ceil(bh * s);
-        int px = Math.clamp(cfg.chefHudX < 0 ? mc.getWindow().getGuiScaledWidth() - scaledW - 12 : cfg.chefHudX,
-                2, Math.max(2, mc.getWindow().getGuiScaledWidth() - scaledW - 2));
-        int py = Math.clamp(cfg.chefHudY, 2, Math.max(2, mc.getWindow().getGuiScaledHeight() - scaledH - 2));
+        int previewW = preview ? scaledW : width(mc, true);
+        int previewH = preview ? scaledH : height(true);
+        int px = HudAnchor.x(cfg.chefHudX, scaledW, previewW, mc.getWindow().getGuiScaledWidth(), 2, 12);
+        int py = HudAnchor.y(cfg.chefHudY, scaledH, previewH, mc.getWindow().getGuiScaledHeight(), 2);
         g.pose().pushMatrix();
         g.pose().translate(px, py);
         g.pose().scale(s, s);
