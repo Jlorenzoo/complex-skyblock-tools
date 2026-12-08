@@ -36,7 +36,9 @@ public final class ToolkitScreen extends Screen {
     private record SidebarLabel(String text, int y) {}
     private record SearchTopic(int page, String category, String section, String subPage) {}
     private record HaulAmount(int top, String title, String amount, ItemStack icon, int titleColor, int amountColor, int offset, int width, int height) {}
-    private record Panel(int top, int height) {}
+    private record Panel(int top, int height, int offset, int width) {
+        Panel(int top, int height) { this(top, height, 0, -1); }
+    }
     private record Control(AbstractWidget widget, int top, int rowHeight) { Control { top = ToolkitLayout.settingY(top); } }
     private record Label(Supplier<String> text, int top, int color, float scale, int offset) {
         Label { top = ToolkitLayout.settingY(top); scale *= ToolkitTheme.MENU_TEXT_SCALE; }
@@ -548,6 +550,16 @@ public final class ToolkitScreen extends Screen {
 
     private void bankTrackerPage() {
         var tk = ToolkitConfig.get();
+        if (inSub("HUD appearance")) {
+            toggle("Show shard icons", 16, () -> tk.bankShowIcons, () -> tk.bankShowIcons = !tk.bankShowIcons, ToolkitTheme.iconStack(Items.GOLD_NUGGET));
+            setting("Bank HUD scale", 40, () -> Math.round(tk.bankHudScale * 100) + "%", () -> tk.bankHudScale = tk.bankHudScale >= 1.5 ? .6 : Math.min(1.5, Math.round((tk.bankHudScale + .1) * 10) / 10.0), ToolkitTheme.iconStack(Items.GOLD_NUGGET));
+            sectionHeading("Appearance", 68);
+            int nextTop = styleSetting("Bank HUD style", 82, BankTracker.Style.values(), () -> tk.bankHudStyle, style -> tk.bankHudStyle = style,
+                style -> style.label, style -> style.description,
+                (style, g, mc, x, y, w, h) -> BankTracker.renderStylePreview(g, mc, style, x, y, w, h, tk.bankShowIcons));
+            if (searchTopic == null) button("Position in HUD", nextTop + 2, () -> go(5));
+            return;
+        }
         lastBankRev = BankTracker.STATE.revision();
         if (searchTopic == null && bankSelectedGroupId != null) {
             var selected = BankTracker.groupById(bankSelectedGroupId);
@@ -563,7 +575,7 @@ public final class ToolkitScreen extends Screen {
         toggleAt("Bank HUD", "Show your Bank HUD groups in gameplay.", 30, 0, half, () -> tk.bankHudEnabled, () -> tk.bankHudEnabled = !tk.bankHudEnabled, ToolkitTheme.iconStack(Items.GOLD_NUGGET));
         toggleAt("Only low banks", "Only show islands below the alert threshold; hides groups when all are stocked.", 30, half + 10, layout.bodyWidth() - half - 10, () -> tk.bankOnlyBelowThreshold, () -> tk.bankOnlyBelowThreshold = !tk.bankOnlyBelowThreshold, ToolkitTheme.iconStack(Items.GOLD_NUGGET));
         intSlider("Alert threshold", 54, tk.bankThreshold, 0, 2500, "%,d shards", v -> tk.bankThreshold = Math.clamp(v, 0, 2500));
-        setting("Bank HUD scale", 78, () -> Math.round(tk.bankHudScale * 100) + "%", () -> tk.bankHudScale = tk.bankHudScale >= 1.5 ? .6 : Math.min(1.5, Math.round((tk.bankHudScale + .1) * 10) / 10.0), ToolkitTheme.iconStack(Items.GOLD_NUGGET));
+        drill("HUD appearance", 78, () -> tk.bankHudStyle.label + " · " + Math.round(tk.bankHudScale * 100) + "%", "HUD appearance");
 
         sectionHeading("HUD groups", 108);
         int createTop = settingTop("Add group", 122, 24);
@@ -645,35 +657,42 @@ public final class ToolkitScreen extends Screen {
             emptyCard(top, "No island banks tracked yet.", "Deposits and minion shard refills in chat appear here automatically.");
             return;
         }
-        int dropW = layout.compact() ? 98 : 118;
-        for (var b : banks) {
-            int rel = relativeTop(top);
-            addPanel(top, 28);
+        boolean twoCols = layout.bodyWidth() >= 340;
+        int colGap = 6, colW = twoCols ? (layout.bodyWidth() - colGap) / 2 : layout.bodyWidth();
+        int dropW = twoCols ? 74 : (layout.compact() ? 98 : 118);
+        int closeSize = twoCols ? 16 : 18;
+        for (int i = 0; i < banks.size(); i++) {
+            var b = banks.get(i);
+            int col = twoCols ? i % 2 : 0;
+            int rowTop = top + (twoCols ? i / 2 : i) * 32;
+            int colOff = col * (colW + colGap);
+            int cellW = col == 1 ? layout.bodyWidth() - colOff : colW;
+            int cellR = layout.bodyX() + colOff + cellW;
+            int rel = relativeTop(rowTop);
+            addPanel(rowTop, 28, colOff, cellW);
             String island = b.island();
             boolean low = BankTracker.STATE.isLow(b, tk.bankThreshold);
             BankTracker.Group assigned = BankTracker.groupFor(island);
-            int bodyR = layout.bodyX() + layout.bodyWidth();
 
             var rm = addRenderableWidget(ToolkitButton.closeAction("Remove " + island, u -> {
                 BankTracker.removeIsland(island);
                 refreshBody();
-            }, bodyR - 23, layout.bodyY(), 18));
+            }, cellR - closeSize - 4, layout.bodyY(), closeSize));
             rm.setTooltip(Tooltip.create(Component.literal("Forget " + island)));
-            controls.add(new Control(rm, rel + 5, 18));
+            controls.add(new Control(rm, rel + (twoCols ? 6 : 5), closeSize));
 
             String btnLabel = assigned == null ? "Ungrouped" : assigned.name;
             var groupBtn = addRenderableWidget(ToolkitButton.pill(btnLabel, u -> openBankGroupDropdown(u, island, assigned),
-                    bodyR - 27 - dropW, layout.bodyY(), dropW, 20, assigned != null));
-            groupBtn.setTooltip(Tooltip.create(Component.literal("Assign " + island + " to a HUD group")));
+                    cellR - closeSize - 7 - dropW, layout.bodyY(), dropW, 20, assigned != null));
+            groupBtn.setTooltip(Tooltip.create(Component.literal("Assign " + island + " to a HUD group" + (assigned != null ? " (currently " + assigned.name + ")" : ""))));
             controls.add(new Control(groupBtn, rel + 4, 20));
 
-            int maxLeftW = Math.max(40, layout.bodyWidth() - 27 - dropW - 14);
+            int maxLeftW = Math.max(36, cellW - closeSize - dropW - 18);
             String titleLine = clipTo(island, maxLeftW, 1f);
-            String subText = String.format(Locale.ROOT, "%,d / %,d shards", b.balance(), b.capacity()) + (low ? " · LOW" : "");
+            String subText = String.format(Locale.ROOT, twoCols ? "%,d/%,d" : "%,d / %,d shards", b.balance(), b.capacity()) + (low ? " · LOW" : "");
             String subLine = clipTo(subText, maxLeftW, helpScale);
-            labels.add(new Label(() -> titleLine, rel + 5, pal.text(), 1f, 8));
-            labels.add(new Label(() -> subLine, rel + 15, low ? pal.error() : pal.muted(), helpScale, 8));
-            top += 32;
+            labels.add(new Label(() -> titleLine, rel + 5, pal.text(), 1f, colOff + 7));
+            labels.add(new Label(() -> subLine, rel + 15, low ? pal.error() : pal.muted(), helpScale, colOff + 7));
         }
     }
 
@@ -774,32 +793,42 @@ public final class ToolkitScreen extends Screen {
             emptyCard(top, "No island banks tracked yet.", "Deposits and minion shard refills in chat appear here automatically.");
             return;
         }
-        int pillW = 72;
-        for (String island : seen) {
-            int rel = relativeTop(top);
-            addPanel(top, 28);
+        List<String> islandList = new ArrayList<>(seen);
+        boolean twoCols = layout.bodyWidth() >= 340;
+        int colGap = 6, colW = twoCols ? (layout.bodyWidth() - colGap) / 2 : layout.bodyWidth();
+        int pillW = twoCols ? 58 : 72;
+        for (int i = 0; i < islandList.size(); i++) {
+            String island = islandList.get(i);
+            int col = twoCols ? i % 2 : 0;
+            int rowTop = top + (twoCols ? i / 2 : i) * 32;
+            int colOff = col * (colW + colGap);
+            int cellW = col == 1 ? layout.bodyWidth() - colOff : colW;
+            int cellR = layout.bodyX() + colOff + cellW;
+            int rel = relativeTop(rowTop);
+            addPanel(rowTop, 28, colOff, cellW);
             boolean inThis = group.islands.contains(island);
             BankTracker.Group other = BankTracker.groupFor(island);
             BankTrackerState.Bank bank = BankTracker.STATE.bank(island);
             boolean low = BankTracker.STATE.isLow(bank, tk.bankThreshold);
-            String pillLabel = inThis ? "Included" : (other != null ? "Move here" : "Add");
-            int bodyR = layout.bodyX() + layout.bodyWidth();
+            String pillLabel = inThis ? "Included" : (other != null ? (twoCols ? "Move" : "Move here") : "Add");
 
             var pill = addRenderableWidget(ToolkitButton.pill(pillLabel, u -> {
                 BankTracker.moveIsland(island, inThis ? null : group);
                 persist();
                 refreshBody();
-            }, bodyR - pillW - 6, layout.bodyY(), pillW, 20, inThis));
+            }, cellR - pillW - 5, layout.bodyY(), pillW, 20, inThis));
+            if (!inThis && other != null) {
+                pill.setTooltip(Tooltip.create(Component.literal("Move " + island + " from " + other.name + " to " + group.name)));
+            }
             controls.add(new Control(pill, rel + 4, 20));
 
-            int maxLeftW = Math.max(40, layout.bodyWidth() - pillW - 20);
+            int maxLeftW = Math.max(36, cellW - pillW - 18);
             String titleLine = clipTo(island, maxLeftW, 1f);
-            String bal = bank == null ? "Waiting for chat" : String.format(Locale.ROOT, "%,d / %,d shards", bank.balance(), bank.capacity()) + (low ? " · LOW" : "");
-            String subText = bal + (!inThis && other != null ? " · in " + other.name : "");
+            String bal = bank == null ? "Waiting for chat" : String.format(Locale.ROOT, twoCols ? "%,d/%,d" : "%,d / %,d shards", bank.balance(), bank.capacity()) + (low ? " · LOW" : "");
+            String subText = bal + (!inThis && other != null ? " · " + other.name : "");
             String subLine = clipTo(subText, maxLeftW, helpScale);
-            labels.add(new Label(() -> titleLine, rel + 5, pal.text(), 1f, 8));
-            labels.add(new Label(() -> subLine, rel + 15, low ? pal.error() : pal.muted(), helpScale, 8));
-            top += 32;
+            labels.add(new Label(() -> titleLine, rel + 5, pal.text(), 1f, colOff + 7));
+            labels.add(new Label(() -> subLine, rel + 15, low ? pal.error() : pal.muted(), helpScale, colOff + 7));
         }
     }
 
@@ -1769,7 +1798,8 @@ public final class ToolkitScreen extends Screen {
         labels.add(new Label(() -> sub, rel + 18, p.muted(), ToolkitTheme.MENU_HELP_SCALE / ToolkitTheme.MENU_TEXT_SCALE, 8));
         return top + 36;
     }
-    private void addPanel(int top, int h) { top = relativeTop(top); panels.add(new Panel(ToolkitLayout.settingY(top), ToolkitLayout.settingY(top + h) - ToolkitLayout.settingY(top))); contentHeight = Math.max(contentHeight, top + h); }
+    private void addPanel(int top, int h) { addPanel(top, h, 0, -1); }
+    private void addPanel(int top, int h, int offset, int width) { top = relativeTop(top); panels.add(new Panel(ToolkitLayout.settingY(top), ToolkitLayout.settingY(top + h) - ToolkitLayout.settingY(top), offset, width)); contentHeight = Math.max(contentHeight, top + h); }
     private void addHaulAmount(int top, String title, String amt, int tc, int ac) { top = relativeTop(top); haulAmounts.add(new HaulAmount(ToolkitLayout.settingY(top), title, amt, ItemStack.EMPTY, tc, ac, 0, layout.bodyWidth(), HAUL_ROW_H)); contentHeight = Math.max(contentHeight, top + HAUL_ROW_H); }
 
     // --- Dropdowns ---
@@ -1882,7 +1912,13 @@ public final class ToolkitScreen extends Screen {
             g.fill(layout.bodyX(), by + 21, layout.bodyX() + layout.bodyWidth(), by + 22, p.divider());
         }
         g.enableScissor(layout.bodyX(), layout.bodyY(), layout.bodyX() + layout.bodyWidth(), layout.bodyY() + layout.viewport());
-        for (var card : panels) { int off = card.top() - scroll; if (off < layout.viewport() && off + card.height() > 0) ToolkitTheme.card(g, layout.bodyX(), layout.bodyY() + off, layout.bodyWidth(), card.height(), 6, p.surface(), p.border()); }
+        for (var card : panels) {
+            int off = card.top() - scroll;
+            if (off < layout.viewport() && off + card.height() > 0) {
+                int cw = card.width() < 0 ? layout.bodyWidth() : card.width();
+                ToolkitTheme.card(g, layout.bodyX() + card.offset(), layout.bodyY() + off, cw, card.height(), 6, p.surface(), p.border());
+            }
+        }
         for (var r : haulAmounts) if (layout.fits(r.top(), r.height(), scroll)) {
             int ry = layout.bodyY() + r.top() - scroll, tx = layout.bodyX() + r.offset() + 7, rx = layout.bodyX() + r.offset() + r.width() - 7, ty = ry + 5;
             float sc = ToolkitTheme.MENU_TEXT_SCALE;

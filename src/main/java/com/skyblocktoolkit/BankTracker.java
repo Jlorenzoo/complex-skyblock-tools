@@ -23,8 +23,36 @@ import java.util.UUID;
 
 /** MC-facing bank tracker: chat hook, HUD rendering and banktracker.json persistence. */
 public final class BankTracker {
+    public enum Style {
+        CARD("Unified card", "Obsidian glass card with header & shard bars"),
+        PILL("Floating pills", "Borderless rounded pills, one per island"),
+        COMPACT("Slim strips", "Borderless tinted rows with inline fill bar"),
+        MINIMAL("Compact list", "Low-footprint dark box without progress bars"),
+        CLEAN("Clean text", "Borderless shadowed text with thin underline"),
+        TEXT_ONLY("Text only", "Ultra-minimal borderless text, numbers only");
+
+        public final String label, description;
+
+        Style(String label, String description) {
+            this.label = label;
+            this.description = description;
+        }
+
+        public static Style fromConfig(String v) {
+            if (v == null) return CARD;
+            return switch (v) {
+                case "PILL" -> PILL;
+                case "COMPACT" -> COMPACT;
+                case "MINIMAL" -> MINIMAL;
+                case "CLEAN" -> CLEAN;
+                case "TEXT_ONLY" -> TEXT_ONLY;
+                default -> CARD;
+            };
+        }
+    }
+
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final int BG_CARD = 0xC20C0F15;
+    private static final int BG_CARD = 0xC20C0F15, BG_STRIP = 0xA80C0F15, BG_PILL = 0xA60B0E14, BG_MINIMAL = 0xAC0C0F15;
     private static final int BORDER_GLASS = 0x26FFFFFF;
     private static final int COLOR_VALUE = 0xFFF5F7FB;
     private static final int COLOR_LABEL = 0xFFD9DEE8;
@@ -32,6 +60,10 @@ public final class BankTracker {
     private static final int COLOR_GOLD = 0xFFF5B731;
     private static final int COLOR_TRACK = 0xFF231D15;
     private static final int MAX_BASE_WIDTH = 220;
+    private static final List<Row> PREVIEW_ROWS = List.of(
+            new Row("Alt 1's Island", "2,061/2,500", 2061f / 2500f, false),
+            new Row("Alt 2's Island", "320/2,500", 320f / 2500f, true),
+            new Row("Alt 3's Island", "1,840/2,500", 1840f / 2500f, false));
 
     public static final BankTrackerState STATE = new BankTrackerState();
 
@@ -260,24 +292,58 @@ public final class BankTracker {
         return out;
     }
 
-    private static int baseWidth(Font font, List<Row> rows, String groupName) {
-        int max = 115;
+    private static int baseWidth(Font font, List<Row> rows, String groupName, Style style, boolean icons) {
+        int minW = switch (style) {
+            case MINIMAL, CLEAN, TEXT_ONLY -> 92;
+            default -> 115;
+        };
+        int max = minW;
         if (font == null) return max;
-        max = Math.max(max, ToolkitTheme.uiWidth(font, groupName, 0.78f) + 16);
-        for (var r : rows) {
-            max = Math.max(max, ToolkitTheme.uiWidth(font, r.label(), 0.78f) + 8 + ToolkitTheme.boldWidth(font, r.value(), 0.82f) + 27);
+        if (style == Style.CARD) {
+            max = Math.max(max, ToolkitTheme.uiWidth(font, groupName, 0.78f) + 16);
         }
-        return Math.clamp(max, 115, MAX_BASE_WIDTH);
+        float labelScale = switch (style) {
+            case MINIMAL -> 0.74f;
+            case PILL, COMPACT, CARD, TEXT_ONLY -> 0.78f;
+            case CLEAN -> 0.80f;
+        };
+        float valScale = switch (style) {
+            case MINIMAL -> 0.78f;
+            case PILL, COMPACT, CARD, TEXT_ONLY -> 0.82f;
+            case CLEAN -> 0.84f;
+        };
+        int overhead = switch (style) {
+            case CARD -> (icons ? 13 : 0) + 18;
+            case PILL -> (icons ? 12 : 6) + 20;
+            case COMPACT -> (icons ? 12 : 0) + 17;
+            case MINIMAL -> (icons ? 11 : 0) + 17;
+            case CLEAN -> (icons ? 12 : 0) + 6;
+            case TEXT_ONLY -> (icons ? 11 : 6) + 6;
+        };
+        for (var r : rows) {
+            max = Math.max(max, ToolkitTheme.uiWidth(font, r.label(), labelScale) + 6 + ToolkitTheme.boldWidth(font, r.value(), valScale) + overhead);
+        }
+        return Math.clamp(max, minW, MAX_BASE_WIDTH);
     }
 
-    private static int baseHeight(List<Row> rows) {
-        return 18 + rows.size() * 17;
+    private static int baseHeight(List<Row> rows, Style style) {
+        int n = rows.size();
+        return switch (style) {
+            case CARD -> 18 + n * 17;
+            case PILL -> Math.max(16, n * 19 - 3);
+            case COMPACT -> Math.max(15, n * 17 - 2);
+            case MINIMAL -> 4 + n * 12;
+            case CLEAN -> Math.max(13, n * 15 - 2);
+            case TEXT_ONLY -> Math.max(11, n * 11);
+        };
     }
 
     public static int width(Minecraft mc, Group g, boolean preview) {
         var rows = rowsFor(g, preview);
         if (rows.isEmpty() && !preview) return 0;
-        int bw = preview ? Math.max(baseWidth(mc.font, rows, g.name), 130) : baseWidth(mc.font, rows, g.name);
+        var cfg = ToolkitConfig.get();
+        int bw = baseWidth(mc.font, rows, g.name, cfg.bankHudStyle, cfg.bankShowIcons);
+        if (preview) bw = Math.max(bw, cfg.bankHudStyle == Style.CARD ? 130 : 112);
         float s = scale();
         int maxAllowed = mc != null ? (int) Math.min(MAX_BASE_WIDTH, (mc.getWindow().getGuiScaledWidth() - 4) / s) : MAX_BASE_WIDTH;
         return (int) Math.ceil(Math.min(maxAllowed, bw) * s);
@@ -286,7 +352,7 @@ public final class BankTracker {
     public static int height(Group g, boolean preview) {
         var rows = rowsFor(g, preview);
         if (rows.isEmpty() && !preview) return 0;
-        return (int) Math.ceil(baseHeight(rows) * scale());
+        return (int) Math.ceil(baseHeight(rows, ToolkitConfig.get().bankHudStyle) * scale());
     }
 
     public static int x(Minecraft mc, Group g, boolean preview) {
@@ -314,16 +380,27 @@ public final class BankTracker {
     public static void renderGroup(GuiGraphicsExtractor g, Minecraft mc, Group group, boolean preview) {
         var rows = rowsFor(group, preview);
         if (rows.isEmpty() && !preview) return;
+        var cfg = ToolkitConfig.get();
+        Style style = cfg.bankHudStyle;
+        boolean icons = cfg.bankShowIcons;
         float s = scale();
-        int bw = Math.min((int) Math.min(MAX_BASE_WIDTH, (mc.getWindow().getGuiScaledWidth() - 4) / s), baseWidth(mc.font, rows, group.name));
-        int bh = baseHeight(rows);
+        int bw = Math.min((int) Math.min(MAX_BASE_WIDTH, (mc.getWindow().getGuiScaledWidth() - 4) / s),
+                baseWidth(mc.font, rows, group.name, style, icons));
+        int bh = baseHeight(rows, style);
         int px = x(mc, group, preview);
         int py = y(mc, group, preview);
         g.pose().pushMatrix();
         g.pose().translate(px, py);
         g.pose().scale(s, s);
-        renderStyled(g, mc.font, rows, group.name, bw, bh);
+        renderStyled(g, mc.font, rows, group.name, bw, bh, style, icons);
         g.pose().popMatrix();
+    }
+
+    public static void renderStylePreview(GuiGraphicsExtractor g, Minecraft mc, Style style, int x, int y, int w, int h, boolean icons) {
+        int bw = baseWidth(mc.font, PREVIEW_ROWS, "My Islands", style, icons);
+        int bh = baseHeight(PREVIEW_ROWS, style);
+        ToolkitTheme.previewStage(g, x, y, w, h, Math.max(1, bw), Math.max(1, bh), 0.45f, 0.95f,
+                () -> renderStyled(g, mc.font, PREVIEW_ROWS, "My Islands", bw, bh, style, icons));
     }
 
     public static void render(GuiGraphicsExtractor g, Minecraft mc) {
@@ -335,26 +412,96 @@ public final class BankTracker {
         }
     }
 
-    private static void renderStyled(GuiGraphicsExtractor g, Font font, List<Row> rows, String groupName, int w, int h) {
+    private static void renderStyled(GuiGraphicsExtractor g, Font font, List<Row> rows, String groupName, int w, int h, Style style, boolean icons) {
+        ItemStack shard = icons ? ToolkitTheme.iconStack(Items.GOLD_NUGGET) : ItemStack.EMPTY;
         boolean anyLow = rows.stream().anyMatch(Row::low);
-        ToolkitTheme.fillRound(g, 0, 0, w, h, 4, BG_CARD);
-        ToolkitTheme.outlineRound(g, 0, 0, w, h, 4, anyLow ? 0x88E5254A : BORDER_GLASS);
-        g.fill(4, 1, w - 4, 2, anyLow ? COLOR_LOW : COLOR_GOLD);
-        // Header
-        ToolkitTheme.drawText(g, font, clip(font, groupName, (int) ((w - 16) / 0.78f)), 7, 5, COLOR_LABEL, 0.78f, false);
-        g.fill(7, 14, w - 7, 15, 0x1EFFFFFF);
-        ItemStack shard = ToolkitTheme.iconStack(Items.GOLD_NUGGET);
-        for (int i = 0; i < rows.size(); i++) {
-            var r = rows.get(i);
-            int ry = 16 + i * 17;
-            ToolkitTheme.drawItem(g, shard, 6, ry, 10);
-            int tx = 19;
-            int valueW = ToolkitTheme.boldWidth(font, r.value(), 0.82f);
-            int labelMaxW = Math.max(20, w - tx - valueW - 10);
-            ToolkitTheme.drawText(g, font, clip(font, r.label(), (int) (labelMaxW / 0.78f)), tx, ry + 2f, COLOR_LABEL, 0.78f, false);
-            ToolkitTheme.drawBoldText(g, font, r.value(), w - 6 - valueW, ry + 2f, r.low() ? COLOR_LOW : COLOR_VALUE, 0.82f, true);
-            ToolkitTheme.progressBar(g, 6, ry + 12, w - 12, 2, 1, r.progress(), COLOR_TRACK, r.low() ? COLOR_LOW : COLOR_GOLD);
+
+        switch (style) {
+            case CARD -> {
+                ToolkitTheme.fillRound(g, 0, 0, w, h, 4, BG_CARD);
+                ToolkitTheme.outlineRound(g, 0, 0, w, h, 4, anyLow ? 0x88E5254A : BORDER_GLASS);
+                g.fill(4, 1, w - 4, 2, anyLow ? COLOR_LOW : COLOR_GOLD);
+                ToolkitTheme.drawText(g, font, clip(font, groupName, (int) ((w - 16) / 0.78f)), 7, 5, COLOR_LABEL, 0.78f, false);
+                g.fill(7, 14, w - 7, 15, 0x1EFFFFFF);
+                for (int i = 0; i < rows.size(); i++) {
+                    var r = rows.get(i);
+                    int ry = 16 + i * 17;
+                    int tx = 6;
+                    if (!shard.isEmpty()) { ToolkitTheme.drawItem(g, shard, tx, ry, 10); tx += 13; }
+                    drawRowText(g, font, r, tx, ry + 2f, w - tx - 6, 0.78f, 0.82f, true);
+                    ToolkitTheme.progressBar(g, 6, ry + 12, w - 12, 2, 1, r.progress(), COLOR_TRACK, r.low() ? COLOR_LOW : COLOR_GOLD);
+                }
+            }
+            case PILL -> {
+                for (int i = 0; i < rows.size(); i++) {
+                    var r = rows.get(i);
+                    int ry = i * 19;
+                    int accent = r.low() ? COLOR_LOW : COLOR_GOLD;
+                    ToolkitTheme.fillRound(g, 0, ry, w, 16, 7, BG_PILL);
+                    int tx = 7;
+                    if (!shard.isEmpty()) { ToolkitTheme.drawItem(g, shard, tx, ry + 2, 10); tx += 12; }
+                    else { ToolkitTheme.fillRound(g, tx, ry + 6, 3, 3, 1, accent); tx += 6; }
+                    drawRowText(g, font, r, tx, ry + 3.5f, w - tx - 7, 0.78f, 0.82f, false);
+                    ToolkitTheme.progressBar(g, 8, ry + 13, w - 16, 2, 1, r.progress(), 0x55231D15, accent);
+                }
+            }
+            case COMPACT -> {
+                for (int i = 0; i < rows.size(); i++) {
+                    var r = rows.get(i);
+                    int ry = i * 17;
+                    int accent = r.low() ? COLOR_LOW : COLOR_GOLD;
+                    ToolkitTheme.fillRound(g, 0, ry, w, 15, 3, BG_STRIP);
+                    int fillW = Math.clamp(Math.round((w - 4) * r.progress()), 0, w - 4);
+                    if (fillW > 0) ToolkitTheme.fillRound(g, 3, ry + 1, fillW, 13, 2, 0x2A000000 | (accent & 0xFFFFFF));
+                    g.fill(1, ry + 2, 3, ry + 13, accent);
+                    int tx = 6;
+                    if (!shard.isEmpty()) { ToolkitTheme.drawItem(g, shard, tx, ry + 2, 10); tx += 12; }
+                    drawRowText(g, font, r, tx, ry + 4f, w - tx - 5, 0.78f, 0.82f, false);
+                }
+            }
+            case MINIMAL -> {
+                ToolkitTheme.fillRound(g, 0, 0, w, h, 3, BG_MINIMAL);
+                for (int i = 0; i < rows.size(); i++) {
+                    var r = rows.get(i);
+                    int ry = 2 + i * 12;
+                    int accent = r.low() ? COLOR_LOW : COLOR_GOLD;
+                    g.fill(1, ry + 1, 3, ry + 10, accent);
+                    int tx = 6;
+                    if (!shard.isEmpty()) { ToolkitTheme.drawItem(g, shard, tx, ry + 1, 8); tx += 11; }
+                    drawRowText(g, font, r, tx, ry + 2f, w - tx - 5, 0.74f, 0.78f, false);
+                }
+            }
+            case CLEAN -> {
+                for (int i = 0; i < rows.size(); i++) {
+                    var r = rows.get(i);
+                    int ry = i * 15;
+                    int accent = r.low() ? COLOR_LOW : COLOR_GOLD;
+                    int tx = 0;
+                    if (!shard.isEmpty()) { ToolkitTheme.drawItem(g, shard, tx, ry, 10); tx += 12; }
+                    drawRowText(g, font, r, tx, ry + 1.5f, w - tx, 0.80f, 0.84f, true);
+                    ToolkitTheme.progressBar(g, 0, ry + 11, w, 2, 0, r.progress(), 0x58231D15, accent);
+                }
+            }
+            case TEXT_ONLY -> {
+                for (int i = 0; i < rows.size(); i++) {
+                    var r = rows.get(i);
+                    int ry = i * 11;
+                    int accent = r.low() ? COLOR_LOW : COLOR_GOLD;
+                    int tx = 0;
+                    if (!shard.isEmpty()) { ToolkitTheme.drawItem(g, shard, tx, ry, 8); tx += 11; }
+                    else { ToolkitTheme.fillRound(g, tx, ry + 3, 3, 3, 1, accent); tx += 6; }
+                    drawRowText(g, font, r, tx, ry + 1f, w - tx, 0.78f, 0.82f, true);
+                }
+            }
         }
+    }
+
+    private static void drawRowText(GuiGraphicsExtractor g, Font font, Row r, int x, float y,
+                                    int maxW, float labelScale, float valueScale, boolean shadow) {
+        int valueW = ToolkitTheme.boldWidth(font, r.value(), valueScale);
+        int labelMaxW = Math.max(16, maxW - valueW - 5);
+        ToolkitTheme.drawText(g, font, clip(font, r.label(), (int) (labelMaxW / labelScale)), x, y, COLOR_LABEL, labelScale, shadow);
+        ToolkitTheme.drawBoldText(g, font, r.value(), x + maxW - valueW, y, r.low() ? COLOR_LOW : COLOR_VALUE, valueScale, shadow);
     }
 
     private static String clip(Font font, String text, int maxW) {

@@ -106,7 +106,8 @@ public final class ToolkitConfig {
     public int ahPriceNeutralRange=AuctionSlotOverlay.DEFAULT_NEUTRAL_RANGE;
     public boolean seasonalTierOverlay=true;
     public boolean seasonalTierHoldTab=true;
-    public boolean bankHudEnabled=true,bankOnlyBelowThreshold=false;
+    public boolean bankHudEnabled=true,bankOnlyBelowThreshold=false,bankShowIcons=true;
+    public BankTracker.Style bankHudStyle=BankTracker.Style.CARD;
     public int bankThreshold=BankTrackerState.DEFAULT_THRESHOLD;
     public double bankHudScale=1.0;
     public static ToolkitConfig get(){return INSTANCE;}
@@ -214,6 +215,7 @@ public final class ToolkitConfig {
             if(j.has("chefHudY"))chefHudY=Math.clamp(j.get("chefHudY").getAsInt(),0,10000);
             if(j.has("ahPriceNeutralRange"))ahPriceNeutralRange=AuctionSlotOverlay.clampNeutralRange(j.get("ahPriceNeutralRange").getAsInt());
             if(j.has("bankThreshold"))bankThreshold=Math.clamp(j.get("bankThreshold").getAsInt(),0,2500);
+            if(j.has("bankHudStyle"))bankHudStyle=BankTracker.Style.fromConfig(j.get("bankHudStyle").getAsString());
             if(j.has("bankHudScale")){double v=j.get("bankHudScale").getAsDouble();if(Double.isFinite(v))bankHudScale=Math.clamp(v,.6,1.5);}
             if(j.has("startupServer")&&!j.get("startupServer").isJsonNull())startupServer=j.get("startupServer").getAsString().trim();
         }catch(Exception e){System.err.println("[SkyblockToolkit] Settings could not be read: "+e.getMessage());}
@@ -419,6 +421,7 @@ public final class ToolkitConfig {
             j.addProperty("chefHudX",chefHudX);j.addProperty("chefHudY",chefHudY);
             j.addProperty("ahPriceNeutralRange",ahPriceNeutralRange);
             j.addProperty("bankThreshold",bankThreshold);
+            j.addProperty("bankHudStyle",bankHudStyle.name());
             j.addProperty("bankHudScale",bankHudScale);
             String json=GSON.toJson(j)+"\n";
             if(json.equals(lastSavedJson)&&Files.exists(path))return;

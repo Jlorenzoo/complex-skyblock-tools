@@ -1520,8 +1520,10 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         BankTracker.STATE.clear();
         for (var g : new java.util.ArrayList<>(BankTracker.groups())) { BankTracker.deleteGroup(g); }
         var tk = ToolkitConfig.get();
-        boolean oldEnabled = tk.bankHudEnabled, oldOnlyBelow = tk.bankOnlyBelowThreshold, oldLight = tk.lightMode;
+        boolean oldEnabled = tk.bankHudEnabled, oldOnlyBelow = tk.bankOnlyBelowThreshold, oldLight = tk.lightMode, oldIcons = tk.bankShowIcons;
+        var oldStyle = tk.bankHudStyle;
         int oldThreshold = tk.bankThreshold, oldScale = mc.options.guiScale().get();
+        double oldHudScale = tk.bankHudScale;
         try {
             mc.options.guiScale().set(2); mc.resizeGui();
             BankTracker.chat("[Jlo #3] ◆ [Pharaoh➕] JLorenzoo has deposited 266 gold shards to the bank.");
@@ -1566,6 +1568,27 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             check(mc.gui.screen().children().stream().anyMatch(c -> c instanceof Button b && b.visible && b.getMessage().getString().equals("Included")), "Group detail shows Included pill");
             assertControls(mc);
 
+            // Open HUD appearance sub-page, cycle styles & verify persistence
+            mc.setScreenAndShow(new ToolkitScreen(null, 2, "Bank tracker"));
+            pressTopic(mc, "HUD appearance");
+            check(mc.gui.screen().children().stream().anyMatch(c -> c instanceof Button b && b.visible && b.getMessage().getString().equals("< Bank tracker / HUD appearance")), "HUD appearance breadcrumb opens");
+            check(mc.gui.screen().children().stream().anyMatch(c -> c instanceof Button b && b.visible && matchesSetting(b, "Bank HUD style")), "Bank HUD style visible");
+            check(mc.gui.screen().children().stream().anyMatch(c -> c instanceof Button b && b.visible && matchesSetting(b, "Show shard icons")), "Show shard icons visible");
+            assertControls(mc);
+            selectDropdown(mc, "Bank HUD style", BankTracker.Style.TEXT_ONLY.ordinal());
+            pressTopic(mc, "Show shard icons");
+            check(tk.bankHudStyle == BankTracker.Style.TEXT_ONLY && !tk.bankShowIcons, "Bank style and icon toggle update config");
+            tk.save();
+            var ctor = ToolkitConfig.class.getDeclaredConstructor();
+            ctor.setAccessible(true);
+            var reloaded = ctor.newInstance();
+            check(reloaded.bankHudStyle == BankTracker.Style.TEXT_ONLY && reloaded.bankShowIcons == tk.bankShowIcons, "Bank style and icon toggle persist");
+
+            // Search finds the sub-page style control cleanly
+            search(mc, "Bank HUD style");
+            check(mc.gui.screen().children().stream().anyMatch(c -> c instanceof Button b && b.visible && matchesSetting(b, "Bank HUD style")), "Search finds Bank HUD style");
+            assertControls(mc);
+
             BankTracker.renameGroup(group, "My Islands");
             check(group.name.equals("My Islands"), "renameGroup updates name");
             check(BankTracker.removeIsland("Alt # 1") && BankTracker.STATE.bank("Alt # 1") == null, "removeIsland forgets tracked island");
@@ -1573,10 +1596,15 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             tk.bankOnlyBelowThreshold = true;
             tk.bankThreshold = 500;
             BankTracker.save();
-            // HUD geometry must stay on screen for the filled preview.
-            check(BankTracker.width(mc, group, true) > 0 && BankTracker.height(group, true) > 0, "Bank HUD geometry sane");
+            for (var style : BankTracker.Style.values()) {
+                check(BankTracker.Style.fromConfig(style.name()) == style, "Bank style parses: " + style.name());
+                tk.bankHudStyle = style;
+                check(BankTracker.width(mc, group, true) > 0 && BankTracker.height(group, true) > 0, "Bank HUD geometry sane for " + style.name());
+            }
         } finally {
-            tk.bankHudEnabled = oldEnabled; tk.bankOnlyBelowThreshold = oldOnlyBelow; tk.bankThreshold = oldThreshold; tk.lightMode = oldLight; tk.save();
+            tk.bankHudEnabled = oldEnabled; tk.bankOnlyBelowThreshold = oldOnlyBelow; tk.bankThreshold = oldThreshold;
+            tk.lightMode = oldLight; tk.bankHudStyle = oldStyle; tk.bankShowIcons = oldIcons; tk.bankHudScale = oldHudScale;
+            tk.save();
             mc.options.guiScale().set(oldScale); mc.resizeGui();
             BankTracker.STATE.clear();
             for (var g : new java.util.ArrayList<>(BankTracker.groups())) { BankTracker.deleteGroup(g); }
@@ -3298,6 +3326,8 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     cfg.bankHudEnabled=true;
                     cfg.bankOnlyBelowThreshold=false;
                     cfg.bankThreshold=500;
+                    cfg.bankShowIcons=true;
+                    cfg.bankHudStyle=BankTracker.Style.CARD;
                     cfg.save();
                     BankTracker.STATE.clear();
                     for(var g:new java.util.ArrayList<>(BankTracker.groups()))BankTracker.deleteGroup(g);
@@ -3307,6 +3337,8 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     BankTracker.STATE.setBank("Jlo #1",2500,2500,t);
                     BankTracker.STATE.setBank("Jlo #2",2037,2500,t);
                     BankTracker.STATE.setBank("Jlo #3",320,2500,t);
+                    BankTracker.STATE.setBank("Jlo #4",2500,2500,t);
+                    BankTracker.STATE.setBank("New Eridu",500,500,t);
                     BankTracker.STATE.setBank("ʙʟᴏᴏᴅʜᴏᴜɴᴅꜱ",265,2500,t);
                     var grp=BankTracker.createGroup("My Islands");
                     BankTracker.moveIsland("Jlo #1",grp);
@@ -3328,11 +3360,20 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     capture(mc,"bank-tracker-light");
                     assertControls(mc);
                     switchTheme(mc);
-                    pressTopic(mc,"Edit");
+                    pressTopic(mc,"HUD appearance");
+                    selectDropdown(mc,"Bank HUD style",BankTracker.Style.MINIMAL.ordinal());
                     assertControls(mc);
                     stage++;return;
                 }
                 if(stage==362){
+                    capture(mc,"bank-appearance-dark");
+                    assertControls(mc);
+                    mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE,0,0));
+                    pressTopic(mc,"Edit");
+                    assertControls(mc);
+                    stage++;return;
+                }
+                if(stage==363){
                     capture(mc,"bank-group-detail-dark");
                     assertControls(mc);
                     mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE,0,0));
@@ -3340,16 +3381,22 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     assertControls(mc);
                     stage++;return;
                 }
-                if(stage==363){
+                if(stage==364){
                     capture(mc,"bank-tracker-compact");
                     assertControls(mc);
-                    BankTracker.STATE.clear();
-                    for(var g:new java.util.ArrayList<>(BankTracker.groups()))BankTracker.deleteGroup(g);
-                    ToolkitConfig.get().lightMode=false;ToolkitConfig.get().save();
                     mc.getWindow().setWindowed(1280,800);mc.options.guiScale().set(2);mc.resizeGui();
+                    mc.setScreenAndShow(new BankStylesShowcaseScreen());
                     stage++;return;
                 }
-                if(stage==364){
+                if(stage==365){
+                    capture(mc,"bank-hud-styles");
+                    BankTracker.STATE.clear();
+                    for(var g:new java.util.ArrayList<>(BankTracker.groups()))BankTracker.deleteGroup(g);
+                    var cfg=ToolkitConfig.get();
+                    cfg.lightMode=false;cfg.bankHudStyle=BankTracker.Style.CARD;cfg.bankShowIcons=true;cfg.save();
+                    stage++;return;
+                }
+                if(stage==366){
                     if(Boolean.getBoolean("toolkit.bankPreviewOnly")){
                         Files.copy(output.resolve("bank-tracker.txt"),output.resolve("PASS.txt"));
                         System.exit(0);
@@ -3366,6 +3413,26 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             }catch(Throwable e){System.err.println("Menu smoke failed at stage "+stage);e.printStackTrace();System.exit(1);}
         });
     }
+    private static final class BankStylesShowcaseScreen extends Screen {
+        BankStylesShowcaseScreen() { super(Component.literal("Bank Styles")); }
+        @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float dt) {
+            g.fill(0, 0, width, height, 0xFF141821);
+            var mc = Minecraft.getInstance();
+            var styles = BankTracker.Style.values();
+            int cols = 3, cellW = 196, cellH = 120, gapX = 12, gapY = 24;
+            int startX = (width - (cols * cellW + (cols - 1) * gapX)) / 2;
+            int startY = (height - (2 * cellH + gapY)) / 2;
+            for (int i = 0; i < styles.length; i++) {
+                var st = styles[i];
+                int cx = startX + (i % cols) * (cellW + gapX);
+                int cy = startY + (i / cols) * (cellH + gapY);
+                ToolkitTheme.text(g, mc.font, st.label, cx + 4, cy, 0xFFF5F7FB);
+                ToolkitTheme.fillRound(g, cx, cy + 12, cellW, cellH - 12, 6, 0xFF0E1117);
+                BankTracker.renderStylePreview(g, mc, st, cx + 6, cy + 16, cellW - 12, cellH - 20, true);
+            }
+        }
+    }
+
     private EditBox priceInput(Minecraft mc,String name){
         return mc.gui.screen().children().stream()
             .filter(c->c instanceof EditBox e&&e.getMessage().getString().equals(name))
