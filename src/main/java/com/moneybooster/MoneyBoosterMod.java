@@ -39,6 +39,7 @@ public class MoneyBoosterMod implements ClientModInitializer {
             if (!overlay) {
                 BoosterManager.onChatMessage(message.getString());
                 com.skyblocktoolkit.GoldShardTracker.chat(message.getString());
+                com.skyblocktoolkit.BankTracker.chat(message.getString());
                 com.skyblocktoolkit.VoteKeyTracker.chat(message.getString());
             }
         });

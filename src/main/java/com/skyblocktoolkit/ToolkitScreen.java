@@ -25,7 +25,7 @@ public final class ToolkitScreen extends Screen {
     private static final DateTimeFormatter HISTORY_DATE = DateTimeFormatter.ofPattern("dd MMM HH:mm:ss");
     private static final DateTimeFormatter STATS_DATE = DateTimeFormatter.ofPattern("dd MMM HH:mm");
     static final int PRICES_PAGE = 14, HAUL_PAGE = 15;
-    private static final int OPTION_H = 16, RUNE_HUD_ID = 9, CATCH_HUD_ID = 10, CHEF_HUD_ID = 11, HAUL_ROW_H = 16, HAUL_ROW_STEP = 13;
+    private static final int OPTION_H = 16, RUNE_HUD_ID = 9, CATCH_HUD_ID = 10, CHEF_HUD_ID = 11, HAUL_ROW_H = 16, HAUL_ROW_STEP = 13, BANK_HUD_ID = 20;
     private static final int DOCK_PILL_W = 56, DOCK_PILL_H = 18, DOCK_GAP = 6, DOCK_PAD = 4;
     private static final int DOCK_W = DOCK_PILL_W * 2 + DOCK_GAP + DOCK_PAD * 2, DOCK_H = DOCK_PILL_H + 6;
 
@@ -80,6 +80,9 @@ public final class ToolkitScreen extends Screen {
     private final List<Panel> panels = new ArrayList<>();
 
     private static final Map<Integer, List<SubTab>> SECTIONS = Map.of(
+        2, List.of(
+            new SubTab("Trackers", "Track", "Toggle what Complexify tracks across farming, fishing & XP"),
+            new SubTab("Bank tracker", "Bank", "Per-island gold shard banks, groups & low alerts")),
         3, List.of(
             new SubTab("Regular", "Regular", "Fishing earnings window, alerts & catch popup"),
             new SubTab("Void Rod", "Void", seasonalSubtitle("void_rod", "Seasonal Fishing Rod · Bossbar depth & line-snap cues")),
@@ -513,6 +516,7 @@ public final class ToolkitScreen extends Screen {
     // --- Category builders (Main -> Sub -> Advanced/Appearance) ---
 
     private void farming() {
+        if (topic("Bank tracker")) { bankTrackerPage(); return; }
         var tk = ToolkitConfig.get(); var money = ModConfig.getInstance();
         sectionHeading("Activities & income", 16);
         toggleCell("Crop harvesting", 30, 0, () -> tk.cropHarvestHud, () -> tk.cropHarvestHud = !tk.cropHarvestHud, ToolkitTheme.iconStack(Items.WHEAT));
@@ -525,6 +529,82 @@ public final class ToolkitScreen extends Screen {
         sectionHeading("Boosters in averages", 132);
         toggleCell("Money boosters", 146, 0, money::includesBoostersInAverage, money::toggleAverageBoosters, ToolkitTheme.waterPotionStack());
         toggleCell("XP boosters", 146, 1, () -> tk.xpIncludesBoosters, () -> tk.xpIncludesBoosters = !tk.xpIncludesBoosters, ToolkitTheme.jumpPotionStack());
+    }
+
+    private String bankGroupDraft = "";
+
+    private void bankTrackerPage() {
+        var tk = ToolkitConfig.get();
+        sectionHeading("Bank HUD", 16);
+        toggle("Bank HUD", "Show per-island gold shard balances as HUD groups.", 30, () -> tk.bankHudEnabled, () -> tk.bankHudEnabled = !tk.bankHudEnabled, ToolkitTheme.iconStack(Items.GOLD_NUGGET));
+        toggle("Only show while under threshold", "Hide groups with no island below the alert threshold.", 54, () -> tk.bankOnlyBelowThreshold, () -> tk.bankOnlyBelowThreshold = !tk.bankOnlyBelowThreshold, ToolkitTheme.iconStack(Items.GOLD_NUGGET));
+        intSlider("Alert threshold", 78, tk.bankThreshold, 0, 2500, "%,d shards", v -> tk.bankThreshold = Math.clamp(v, 0, 2500));
+        setting("Bank HUD scale", 102, () -> Math.round(tk.bankHudScale * 100) + "%", () -> tk.bankHudScale = tk.bankHudScale >= 1.5 ? .6 : Math.min(1.5, Math.round((tk.bankHudScale + .1) * 10) / 10.0), ToolkitTheme.iconStack(Items.GOLD_NUGGET));
+
+        var banks = BankTracker.STATE.banks();
+        var groups = BankTracker.groups();
+        sectionHeading("Islands", 132);
+        if (banks.isEmpty()) {
+            label("No banks tracked yet. Chat deposits and minion refills fill this list.", 146);
+        }
+        int top = 146;
+        var pal = ToolkitTheme.palette();
+        for (var b : banks) {
+            boolean low = BankTracker.STATE.isLow(b, tk.bankThreshold);
+            String shown = String.format(Locale.ROOT, "%,d / %,d", b.balance(), b.capacity())
+                    + (low ? "  · LOW" : "") + "  ·  " + BankTracker.groupOf(b.island());
+            addHaulAmount(top, b.island(), shown, low ? ToolkitPalette.DARK.text() : pal.text(), low ? 0xFFE5254A : pal.muted());
+            // Assign button below each row
+            String island = b.island();
+            BankTracker.Group assigned = null;
+            for (var g : groups) if (g.islands.contains(island)) assigned = g;
+            String labelText = "Group: " + (assigned == null ? "Ungrouped" : assigned.name) + "  >";
+            BankTracker.Group captured = assigned;
+            addAction(() -> labelText, top + 14, 0, layout.bodyWidth(), () -> {
+                int idx = captured == null ? -1 : groups.indexOf(captured);
+                BankTracker.Group next = idx + 1 < groups.size() ? groups.get(idx + 1) : null;
+                BankTracker.moveIsland(island, next);
+                persist();
+                refreshBody();
+            });
+            top += 40;
+        }
+
+        sectionHeading("Groups", top);
+        int gTop = top + 14;
+        if (groups.isEmpty()) {
+            label("No groups yet. New islands stay in Ungrouped until you create a group.", gTop);
+            gTop += 16;
+        }
+        for (var g : groups) {
+            String gName = g.name;
+            BankTracker.Group captured = g;
+            label(() -> gName + " · " + captured.islands.size() + (captured.islands.size() == 1 ? " island" : " islands"), gTop, pal.text(), 1);
+            int btnW = (layout.bodyWidth() - 8) / 3;
+            addAction(() -> "Edit HUD", gTop + 14, 0, btnW, () -> go(5));
+            addAction(() -> "Delete", gTop + 14, btnW + 8, btnW, () -> {
+                BankTracker.deleteGroup(captured);
+                persist();
+                refreshBody();
+            });
+            gTop += 42;
+        }
+        String[] draft = {bankGroupDraft};
+        int fieldTop = relativeTop(gTop);
+        labels.add(new Label(() -> "New group name", fieldTop + 5, ToolkitTheme.palette().text(), 1, 6));
+        var field = addRenderableWidget(new EditBox(font, layout.bodyX() + layout.bodyWidth() - 150, layout.bodyY() + fieldTop + 5 - scroll, 140, 14, Component.literal("New group name")));
+        field.setBordered(false); field.setTextShadow(false); field.setMaxLength(32);
+        field.setValue(draft[0]); field.setTextColor(ToolkitTheme.palette().text());
+        field.setTooltip(Tooltip.create(Component.literal("e.g. Jlo's islands or Jelly's islands")));
+        field.setResponder(t -> bankGroupDraft = t);
+        settingFields.add(field); controls.add(new Control(field, fieldTop + 5, 14)); contentHeight = Math.max(contentHeight, fieldTop + 22);
+        int addTop = settingTop("Add group", gTop + 22, 20);
+        if (addTop >= 0) addAction(() -> "Add group", addTop, 0, layout.bodyWidth(), () -> {
+            BankTracker.createGroup(bankGroupDraft);
+            bankGroupDraft = "";
+            persist();
+            refreshBody();
+        });
     }
 
     private void fishing() {
@@ -630,7 +710,9 @@ public final class ToolkitScreen extends Screen {
                 "Edit", 4, null, "Chef timer", ToolkitTheme.iconStack(Items.CAKE));
             toggleWithDetail("Catch popup", null, 174, () -> cfg.catchPopupHud, () -> cfg.catchPopupHud = !cfg.catchPopupHud,
                 "Edit", 4, null, "Catch popup", ToolkitTheme.iconStack(Items.TROPICAL_FISH));
-            toggleWithDetail("Auction & item overlays", "AH/BW price outlines & seasonal tier badges.", 198,
+            toggleWithDetail("Bank groups", "Per-island gold shard banks in draggable HUD groups.", 198, () -> cfg.bankHudEnabled, () -> cfg.bankHudEnabled = !cfg.bankHudEnabled,
+                "Edit", 2, "Bank tracker", "Bank tracker", ToolkitTheme.iconStack(Items.GOLD_NUGGET));
+            toggleWithDetail("Auction & item overlays", "AH/BW price outlines & seasonal tier badges.", 222,
                 () -> cfg.ahPriceOutlines || cfg.seasonalTierOverlay,
                 () -> {
                     boolean next = !(cfg.ahPriceOutlines || cfg.seasonalTierOverlay);
@@ -639,14 +721,14 @@ public final class ToolkitScreen extends Screen {
                 },
                 "Edit", 4, null, "Auction & item overlays", ToolkitTheme.iconStack(Items.GOLD_INGOT));
 
-            sectionHeading("Quick toggles", 228);
-            toggleCell("XP timer", 242, 0, () -> cfg.xpBoosterHud, () -> cfg.xpBoosterHud = !cfg.xpBoosterHud, ToolkitTheme.jumpPotionStack());
-            toggleCell("Fishing earnings", 242, 1, () -> cfg.fishEarningsHud, () -> cfg.fishEarningsHud = !cfg.fishEarningsHud, ToolkitTheme.iconStack(Items.COD));
-            toggleCell("XP per hour", 266, 0, () -> cfg.xpEarningsHud, () -> cfg.xpEarningsHud = !cfg.xpEarningsHud, ToolkitTheme.iconStack(Items.EXPERIENCE_BOTTLE));
-            toggleCell("Harvest / hour", 266, 1, () -> cfg.cropHarvestHud, () -> cfg.cropHarvestHud = !cfg.cropHarvestHud, ToolkitTheme.iconStack(Items.GOLDEN_HOE));
-            toggleCell("Voice & music", 290, 0, () -> cfg.voiceMusicHud, () -> cfg.voiceMusicHud = !cfg.voiceMusicHud, ToolkitTheme.iconStack(Items.MUSIC_DISC_CAT));
-            toggleCell("Rate test info", 290, 1, () -> cfg.rateTestHud, () -> cfg.rateTestHud = !cfg.rateTestHud, ToolkitTheme.iconStack(Items.CLOCK));
-            toggleCell("Potion icons", 314, 0, () -> cfg.showStatusEffects, () -> cfg.showStatusEffects = !cfg.showStatusEffects, ToolkitTheme.iconStack(Items.POTION));
+            sectionHeading("Quick toggles", 252);
+            toggleCell("XP timer", 266, 0, () -> cfg.xpBoosterHud, () -> cfg.xpBoosterHud = !cfg.xpBoosterHud, ToolkitTheme.jumpPotionStack());
+            toggleCell("Fishing earnings", 266, 1, () -> cfg.fishEarningsHud, () -> cfg.fishEarningsHud = !cfg.fishEarningsHud, ToolkitTheme.iconStack(Items.COD));
+            toggleCell("XP per hour", 290, 0, () -> cfg.xpEarningsHud, () -> cfg.xpEarningsHud = !cfg.xpEarningsHud, ToolkitTheme.iconStack(Items.EXPERIENCE_BOTTLE));
+            toggleCell("Harvest / hour", 290, 1, () -> cfg.cropHarvestHud, () -> cfg.cropHarvestHud = !cfg.cropHarvestHud, ToolkitTheme.iconStack(Items.GOLDEN_HOE));
+            toggleCell("Voice & music", 314, 0, () -> cfg.voiceMusicHud, () -> cfg.voiceMusicHud = !cfg.voiceMusicHud, ToolkitTheme.iconStack(Items.MUSIC_DISC_CAT));
+            toggleCell("Rate test info", 314, 1, () -> cfg.rateTestHud, () -> cfg.rateTestHud = !cfg.rateTestHud, ToolkitTheme.iconStack(Items.CLOCK));
+            toggleCell("Potion icons", 338, 0, () -> cfg.showStatusEffects, () -> cfg.showStatusEffects = !cfg.showStatusEffects, ToolkitTheme.iconStack(Items.POTION));
             return;
         }
         if (inSub("Booster timers")) {
@@ -1655,19 +1737,25 @@ public final class ToolkitScreen extends Screen {
 
     private List<HudPart> hudParts() {
         var mc = Minecraft.getInstance(); var c = ToolkitConfig.get(); String bone = BoneLeggingsTracker.previewLabel();
-        return List.of(
+        var parts = new ArrayList<HudPart>(List.of(
             new HudPart(2, BoosterStatsManager.averageLabel(), EarningsHud.editorX(mc, width), EarningsHud.editorY(height), c.cropEarningsHud || c.fishEarningsHud || c.xpEarningsHud || c.cropHarvestHud),
             new HudPart(6, bone, BoosterHudOverlay.boneLeggingsX(mc, bone), BoosterHudOverlay.boneLeggingsY(mc), c.boneLeggingsHud),
             new HudPart(7, "Treasure chests", TreasureChestTracker.x(mc, true), TreasureChestTracker.y(mc, true), c.treasureChestHud),
             new HudPart(8, "Voice & music", VoiceMusicHud.x(mc, true), VoiceMusicHud.y(mc), c.voiceMusicHud),
             new HudPart(RUNE_HUD_ID, "Rune cooldowns", RuneCooldownHud.x(width), RuneCooldownHud.previewY(height), c.runeCooldownHudVisible),
             new HudPart(CATCH_HUD_ID, "Catch popup", CatchPopupHud.x(mc), CatchPopupHud.y(mc), c.catchPopupHud),
-            new HudPart(CHEF_HUD_ID, "Chef timer", ChefTimerTracker.x(mc, true), ChefTimerTracker.y(mc), c.chefTimerEnabled && c.chefTimerHud));
+            new HudPart(CHEF_HUD_ID, "Chef timer", ChefTimerTracker.x(mc, true), ChefTimerTracker.y(mc), c.chefTimerEnabled && c.chefTimerHud)));
+        var bankGroups = BankTracker.groups();
+        for (int i = 0; i < bankGroups.size(); i++) {
+            var g = bankGroups.get(i);
+            parts.add(new HudPart(BANK_HUD_ID + i, "Bank · " + g.name, BankTracker.x(mc, g, true), BankTracker.y(mc, g, true), c.bankHudEnabled && g.visible));
+        }
+        return parts;
     }
-    private int partW(HudPart p, Minecraft mc) { return switch (p.id()) { case CHEF_HUD_ID -> ChefTimerTracker.width(mc, true); case CATCH_HUD_ID -> CatchPopupHud.width(mc); case RUNE_HUD_ID -> RuneCooldownHud.width(); case 8 -> VoiceMusicHud.width(mc, true); case 7 -> TreasureChestTracker.width(mc, true); case 6 -> BoneLeggingsTracker.getWidth(mc); case 2 -> EarningsHud.editorWidth(mc); default -> font.width(p.text()); }; }
-    private int partH(HudPart p) { return switch (p.id()) { case CHEF_HUD_ID -> ChefTimerTracker.height(); case CATCH_HUD_ID -> CatchPopupHud.height(); case RUNE_HUD_ID -> RuneCooldownHud.previewHeight(); case 8 -> VoiceMusicHud.height(); case 7 -> TreasureChestTracker.height(true); case 6 -> BoneLeggingsTracker.getHeight(); case 2 -> EarningsHud.editorHeight(); default -> 11; }; }
-    private static String hudName(int id) { return switch (id) { case 1 -> "Booster timers"; case 2 -> "Earnings"; case 6 -> "Bone Leggings"; case 7 -> "Treasure chests"; case 8 -> "Voice & music"; case RUNE_HUD_ID -> "Rune cooldowns"; case CATCH_HUD_ID -> "Catch popup"; case CHEF_HUD_ID -> "Chef timer"; default -> "HUD element"; }; }
-    private static boolean hudVis(int id) { var c = ToolkitConfig.get(); return switch (id) { case 1 -> c.boosterHud || c.xpBoosterHud; case 2 -> c.cropEarningsHud || c.fishEarningsHud || c.xpEarningsHud || c.cropHarvestHud; case 6 -> c.boneLeggingsHud; case 7 -> c.treasureChestHud; case 8 -> c.voiceMusicHud; case RUNE_HUD_ID -> c.runeCooldownHudVisible; case CATCH_HUD_ID -> c.catchPopupHud; case CHEF_HUD_ID -> c.chefTimerEnabled && c.chefTimerHud; default -> true; }; }
+    private int partW(HudPart p, Minecraft mc) { if (p.id() >= BANK_HUD_ID && p.id() < BANK_HUD_ID + BankTracker.groups().size()) return BankTracker.width(mc, BankTracker.groups().get(p.id() - BANK_HUD_ID), true); return switch (p.id()) { case CHEF_HUD_ID -> ChefTimerTracker.width(mc, true); case CATCH_HUD_ID -> CatchPopupHud.width(mc); case RUNE_HUD_ID -> RuneCooldownHud.width(); case 8 -> VoiceMusicHud.width(mc, true); case 7 -> TreasureChestTracker.width(mc, true); case 6 -> BoneLeggingsTracker.getWidth(mc); case 2 -> EarningsHud.editorWidth(mc); default -> font.width(p.text()); }; }
+    private int partH(HudPart p) { if (p.id() >= BANK_HUD_ID && p.id() < BANK_HUD_ID + BankTracker.groups().size()) return BankTracker.height(BankTracker.groups().get(p.id() - BANK_HUD_ID), true); return switch (p.id()) { case CHEF_HUD_ID -> ChefTimerTracker.height(); case CATCH_HUD_ID -> CatchPopupHud.height(); case RUNE_HUD_ID -> RuneCooldownHud.previewHeight(); case 8 -> VoiceMusicHud.height(); case 7 -> TreasureChestTracker.height(true); case 6 -> BoneLeggingsTracker.getHeight(); case 2 -> EarningsHud.editorHeight(); default -> 11; }; }
+    private static String hudName(int id) { if (id >= BANK_HUD_ID && id < BANK_HUD_ID + BankTracker.groups().size()) return "Bank · " + BankTracker.groups().get(id - BANK_HUD_ID).name; return switch (id) { case 1 -> "Booster timers"; case 2 -> "Earnings"; case 6 -> "Bone Leggings"; case 7 -> "Treasure chests"; case 8 -> "Voice & music"; case RUNE_HUD_ID -> "Rune cooldowns"; case CATCH_HUD_ID -> "Catch popup"; case CHEF_HUD_ID -> "Chef timer"; default -> "HUD element"; }; }
+    private static boolean hudVis(int id) { if (id >= BANK_HUD_ID && id < BANK_HUD_ID + BankTracker.groups().size()) return ToolkitConfig.get().bankHudEnabled && BankTracker.groups().get(id - BANK_HUD_ID).visible; var c = ToolkitConfig.get(); return switch (id) { case 1 -> c.boosterHud || c.xpBoosterHud; case 2 -> c.cropEarningsHud || c.fishEarningsHud || c.xpEarningsHud || c.cropHarvestHud; case 6 -> c.boneLeggingsHud; case 7 -> c.treasureChestHud; case 8 -> c.voiceMusicHud; case RUNE_HUD_ID -> c.runeCooldownHudVisible; case CATCH_HUD_ID -> c.catchPopupHud; case CHEF_HUD_ID -> c.chefTimerEnabled && c.chefTimerHud; default -> true; }; }
 
     private int hoveredHudId(double mx, double my, Minecraft mc, int bx, int by, List<HudPart> parts) {
         if (hitBox(mx, my, dockX(), dockY(), DOCK_W, DOCK_H)) return 0;
@@ -1722,7 +1810,8 @@ public final class ToolkitScreen extends Screen {
                     BoosterHudOverlay.renderArrowPill(g, cx + 24, py, false, dn, dn && hitEye(mx, my, cx + 24, py));
                 }
             } else {
-                switch (p.id()) { case CHEF_HUD_ID -> ChefTimerTracker.render(g, mc, true); case CATCH_HUD_ID -> CatchPopupHud.render(g, mc, true); case RUNE_HUD_ID -> RuneCooldownHud.preview(g, mc); case 8 -> VoiceMusicHud.render(g, mc, true); case 7 -> TreasureChestTracker.render(g, mc, true); case 6 -> BoneLeggingsTracker.renderWidget(g, mc, p.x(), p.y(), true); }
+                if (p.id() >= BANK_HUD_ID && p.id() < BANK_HUD_ID + BankTracker.groups().size()) BankTracker.renderGroup(g, mc, BankTracker.groups().get(p.id() - BANK_HUD_ID), true);
+                else switch (p.id()) { case CHEF_HUD_ID -> ChefTimerTracker.render(g, mc, true); case CATCH_HUD_ID -> CatchPopupHud.render(g, mc, true); case RUNE_HUD_ID -> RuneCooldownHud.preview(g, mc); case 8 -> VoiceMusicHud.render(g, mc, true); case 7 -> TreasureChestTracker.render(g, mc, true); case 6 -> BoneLeggingsTracker.renderWidget(g, mc, p.x(), p.y(), true); }
                 BoosterHudOverlay.renderEditFrame(g, font, p.x() - 2, p.y() - 2, pw + 4, ph + 4, p.visible(), pa, badge);
                 int ex = eyeX(p.x(), pw); BoosterHudOverlay.renderEyePill(g, ex, p.y() - 2, p.visible(), hitEye(mx, my, ex, p.y() - 2));
             }
@@ -1874,7 +1963,8 @@ public final class ToolkitScreen extends Screen {
                 }
                 if (hitEye(e.x(), e.y(), eyeX(p.x(), pw), p.y() - 2)) {
                     selectedHudId = p.id();
-                    if (p.id() == 6) cfg.boneLeggingsHud = !cfg.boneLeggingsHud; else if (p.id() == 7) cfg.treasureChestHud = !cfg.treasureChestHud;
+                    if (p.id() >= BANK_HUD_ID && p.id() < BANK_HUD_ID + BankTracker.groups().size()) { var g = BankTracker.groups().get(p.id() - BANK_HUD_ID); g.visible = !g.visible; BankTracker.save(); }
+                    else if (p.id() == 6) cfg.boneLeggingsHud = !cfg.boneLeggingsHud; else if (p.id() == 7) cfg.treasureChestHud = !cfg.treasureChestHud;
                     else if (p.id() == 8) cfg.voiceMusicHud = !cfg.voiceMusicHud; else if (p.id() == RUNE_HUD_ID) cfg.runeCooldownHudVisible = !cfg.runeCooldownHudVisible;
                     else if (p.id() == CATCH_HUD_ID) cfg.catchPopupHud = !cfg.catchPopupHud;
                     else if (p.id() == CHEF_HUD_ID) { if (!cfg.chefTimerEnabled) { cfg.chefTimerEnabled = true; cfg.chefTimerHud = true; } else cfg.chefTimerHud = !cfg.chefTimerHud; }
@@ -1928,6 +2018,14 @@ public final class ToolkitScreen extends Screen {
     }
     private boolean moveHudPart(int id, int rx, int ry, boolean snap) {
         var mc = Minecraft.getInstance(); var cfg = ToolkitConfig.get();
+        if (id >= BANK_HUD_ID && id < BANK_HUD_ID + BankTracker.groups().size()) {
+            var g = BankTracker.groups().get(id - BANK_HUD_ID);
+            int pw = BankTracker.width(mc, g, true), ph = BankTracker.height(g, true);
+            g.x = clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap);
+            g.y = clampSnapY(ry, ph, 2, Math.max(2, height - ph - 2), snap);
+            BankTracker.save();
+            return true;
+        }
         switch (id) {
             case CATCH_HUD_ID -> { int pw = CatchPopupHud.width(mc), ph = CatchPopupHud.height(); cfg.catchPopupPosition = CatchPopupState.Position.CUSTOM; cfg.catchPopupHudX = clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap); cfg.catchPopupHudY = clampSnapY(ry, ph, 2, Math.max(2, height - ph - 2), snap); return true; }
             case CHEF_HUD_ID -> { int pw = ChefTimerTracker.width(mc, true), ph = ChefTimerTracker.height(); cfg.chefHudX = clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap); cfg.chefHudY = clampSnapY(ry, ph, 2, Math.max(2, height - ph - 2), snap); return true; }

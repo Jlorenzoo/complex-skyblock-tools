@@ -146,6 +146,11 @@ public final class ToolkitMod implements ClientModInitializer {
                 if(ToolkitConfig.get().catchPopupHud&&mc.player!=null&&mc.gui.screen()==null&&!mc.gui.hud.isHidden()&&!BlackoutManager.isActive())CatchPopupHud.render(g,mc,false);
             });
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+            net.minecraft.resources.Identifier.fromNamespaceAndPath("skyblocktoolkit","bank_groups"),
+            (g,delta)->{var mc=net.minecraft.client.Minecraft.getInstance();
+                if(ToolkitConfig.get().bankHudEnabled&&mc.player!=null&&mc.gui.screen()==null&&!mc.gui.hud.isHidden()&&!BlackoutManager.isActive())BankTracker.render(g,mc);
+            });
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
             net.minecraft.resources.Identifier.fromNamespaceAndPath("skyblocktoolkit","earnings_details"),
             (g,delta)->{
                 if(!BlackoutManager.isActive())
@@ -212,6 +217,8 @@ public final class ToolkitMod implements ClientModInitializer {
                     new CommandRoute("farming",2,null),
                     new CommandRoute("farm",2,null),
                     new CommandRoute("skills",2,null),
+                    new CommandRoute("bank",2,"Bank tracker"),
+                    new CommandRoute("banks",2,"Bank tracker"),
                     new CommandRoute("fishing",3,null),
                     new CommandRoute("fish",3,null),
                     new CommandRoute("voidrod",3,"Void Rod"),

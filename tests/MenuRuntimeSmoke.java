@@ -1076,11 +1076,45 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             .append(Component.literal("Pharaoh Sword").withStyle(style -> style.withHoverEvent(link)));
     }
 
+    private void checkBankTracker(net.minecraft.client.Minecraft mc) throws Exception {
+        BankTracker.STATE.clear();
+        for (var g : new java.util.ArrayList<>(BankTracker.groups())) { BankTracker.deleteGroup(g); }
+        var tk = ToolkitConfig.get();
+        boolean oldEnabled = tk.bankHudEnabled, oldOnlyBelow = tk.bankOnlyBelowThreshold;
+        int oldThreshold = tk.bankThreshold;
+        try {
+            BankTracker.chat("[Jlo #3] ◆ [Pharaoh➕] JLorenzoo has deposited 266 gold shards to the bank.");
+            BankTracker.chat("[Jlo #2] ◆ [Common] [Lvl. 9] Fish Fisher Minion has withdrawn 24 shards. (Action Refill) (2,061/2,500 Shards)");
+            check(BankTracker.STATE.size() == 2, "Bank tracker follows island chat prefixes");
+            check(BankTracker.STATE.bank("Jlo #3").balance() == 266, "Bank deposit tracked");
+            check(BankTracker.STATE.bank("Jlo #2").balance() == 2061, "Bank minion refill balance tracked");
+            mc.setScreenAndShow(new ToolkitScreen(null, 2, "Bank tracker"));
+            check(mc.gui.screen() instanceof ToolkitScreen, "Bank tracker tab opens");
+            check(mc.gui.screen().children().stream().anyMatch(c -> c instanceof Button b && b.visible && b.getMessage().getString().startsWith("Only show while under threshold")), "Bank threshold toggle visible");
+            var group = BankTracker.createGroup("Jlo's islands");
+            BankTracker.moveIsland("Jlo #2", group);
+            BankTracker.moveIsland("Jlo #3", group);
+            check(BankTracker.groupOf("Jlo #2").equals("Jlo's islands"), "Bank group assignment works");
+            check(BankTracker.STATE.visible(group.islands, true, 500).size() == 1, "Bank only-below-threshold filter works");
+            check(BankTracker.STATE.isLow(BankTracker.STATE.bank("Jlo #3"), 500), "Bank low balance flags red");
+            tk.bankOnlyBelowThreshold = true;
+            tk.bankThreshold = 500;
+            BankTracker.save();
+            // HUD geometry must stay on screen for the filled preview.
+            check(BankTracker.width(mc, group, true) > 0 && BankTracker.height(group, true) > 0, "Bank HUD geometry sane");
+        } finally {
+            tk.bankHudEnabled = oldEnabled; tk.bankOnlyBelowThreshold = oldOnlyBelow; tk.bankThreshold = oldThreshold; tk.save();
+            BankTracker.STATE.clear();
+            for (var g : new java.util.ArrayList<>(BankTracker.groups())) { BankTracker.deleteGroup(g); }
+        }
+        Files.writeString(outputPath().resolve("bank-tracker.txt"), "PASS: island deposits, minion refills, groups and threshold filtering\n");
+    }
+
     private void checkShardSettings(net.minecraft.client.Minecraft mc) throws Exception {
         var cfg=ToolkitConfig.get();boolean enabled=cfg.includeGoldShards;double price=cfg.goldShardPrice;
         mc.setScreenAndShow(new ToolkitScreen(null,2));
-        search(mc,"gold shards income");
-        press(mc,"Include gold shards in income");
+        search(mc,"gold shards");
+        press(mc,"Gold shards");
         check(cfg.includeGoldShards!=enabled,"Shard inclusion widget works");
         search(mc,"gold shard value");
         var field=priceInput(mc,"Gold shard");
@@ -1684,6 +1718,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 }
                 if(stage==-1){capture(mc,"voicechat-onboarding");stage++;return;}
                 if(stage==0){
+                    checkBankTracker(mc);
                     checkShardSettings(mc);checkTreasureSettings(mc);checkPassiveIncome(mc);checkRoundedIncome();checkVoidRod();
                     checkEarningsDetailsKey(mc);
                     if(Boolean.getBoolean("toolkit.testStartupConnect")){
@@ -1715,7 +1750,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 }
                 if(stage==1){
                     check(mc.gui.screen().children().stream().anyMatch(c->c instanceof Button b
-                        &&matchesSetting(b,"Clear Harvest textures")),"Fresh menu opens directly to Farming crops");
+                        &&matchesSetting(b,"Crop harvesting")),"Fresh menu opens directly to Farming crops");
                     press(mc,"Boost");
                     pressTopic(mc,"Timers & alerts");
                     capture(mc,"menu-0");
