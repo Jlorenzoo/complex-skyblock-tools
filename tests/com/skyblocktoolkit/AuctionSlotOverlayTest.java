@@ -66,14 +66,18 @@ public final class AuctionSlotOverlayTest {
         checkEq(AuctionSlotOverlay.COLOR_NEAR_AVG,  AuctionSlotOverlay.priceOutlineColor(10, 10), "10% with 10% range -> yellow");
         checkEq(AuctionSlotOverlay.COLOR_BELOW_AVG, AuctionSlotOverlay.priceOutlineColor(-11, 10), "-11% with 10% range -> green");
 
-        // Corner markers: ▼ green below · = amber near · ▲ red above.
-        checkEq("▼", AuctionSlotOverlay.priceMarkerSymbol(-45, 20), "-45% below -> down arrow");
-        checkEq("▼", AuctionSlotOverlay.priceMarkerSymbol(-21, 20), "-21% below -> down arrow");
-        checkEq("=", AuctionSlotOverlay.priceMarkerSymbol(0, 20), "0% -> equals");
-        checkEq("=", AuctionSlotOverlay.priceMarkerSymbol(20, 20), "20% boundary -> equals");
-        checkEq("=", AuctionSlotOverlay.priceMarkerSymbol(-20, 20), "-20% boundary -> equals");
-        checkEq("▲", AuctionSlotOverlay.priceMarkerSymbol(21, 20), "21% above -> up arrow");
-        checkEq("▲", AuctionSlotOverlay.priceMarkerSymbol(53, 20), "53% above -> up arrow");
+        // Behind-item rounded glow fill colors + translucent rim checks.
+        checkEq(AuctionSlotOverlay.FILL_ABOVE_AVG, AuctionSlotOverlay.priceFillColor(53, 20), "53% above -> red fill");
+        checkEq(AuctionSlotOverlay.FILL_NEAR_AVG,  AuctionSlotOverlay.priceFillColor(0, 20),  "0% -> amber fill");
+        checkEq(AuctionSlotOverlay.FILL_NEAR_AVG,  AuctionSlotOverlay.priceFillColor(20, 20), "20% boundary -> amber fill");
+        checkEq(AuctionSlotOverlay.FILL_NEAR_AVG,  AuctionSlotOverlay.priceFillColor(-20, 20), "-20% boundary -> amber fill");
+        checkEq(AuctionSlotOverlay.FILL_BELOW_AVG, AuctionSlotOverlay.priceFillColor(-21, 20), "-21% below -> green fill");
+        check(((AuctionSlotOverlay.FILL_NEAR_AVG >>> 24) & 0xFF) < ((AuctionSlotOverlay.FILL_BELOW_AVG >>> 24) & 0xFF),
+                "Neutral fill quieter than deal fill");
+        for (int c : new int[]{AuctionSlotOverlay.FILL_BELOW_AVG, AuctionSlotOverlay.FILL_NEAR_AVG, AuctionSlotOverlay.FILL_ABOVE_AVG}) {
+            int alpha = (c >>> 24) & 0xFF;
+            check(alpha > 0 && alpha < 0x80, "Fill glow stays translucent: " + Integer.toHexString(alpha));
+        }
     }
 
     private static void testSeasonalTierParsing() {

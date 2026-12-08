@@ -28,6 +28,12 @@ public abstract class ChestHaulMixin implements ChestHaul.ContainerAccess {
         toolkit$haul.register(client, leftPos, topPos, imageWidth, imageHeight, screen.width, screen.height);
     }
 
+    @Inject(method = "extractBackground", at = @At("TAIL"))
+    private void toolkit$renderSlotBackgrounds(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float tick, CallbackInfo ci) {
+        var screen = (AbstractContainerScreen<?>) (Object) this;
+        AuctionSlotOverlay.renderBackground(graphics, screen, leftPos, topPos);
+    }
+
     @Inject(method = "extractContents", at = @At("TAIL"))
     private void toolkit$renderHaul(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float tick, CallbackInfo ci) {
         var screen = (AbstractContainerScreen<?>) (Object) this;

@@ -19,14 +19,17 @@ import net.minecraft.world.item.component.ItemLore;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * Renders Auction House / Bid Wars market price markers and seasonal item tier badges
- * on container slots, and identifies AH/BW menus so Chest Haul stays out of the way.
+ * Renders Auction House / Bid Wars behind-item market price glows and subtle
+ * seasonal item tier numerals on container slots, and identifies AH/BW menus so Chest Haul stays out of the way.
  */
 public final class AuctionSlotOverlay {
-    // Full-strength hues, but only a tiny corner glyph — visibility comes from shape, not border area.
-    public static final int COLOR_BELOW_AVG = 0xFF34D36A; // Emerald green: good deal (below avg)
-    public static final int COLOR_NEAR_AVG  = 0xFFF5C542; // Warm amber: near / at avg
-    public static final int COLOR_ABOVE_AVG = 0xFFE5394F; // Crimson red: overpriced (above avg)
+    // Soft rounded slot glow rendered behind the item sprite on Tab.
+    public static final int COLOR_BELOW_AVG = 0xCC34D36A; // Crisp emerald rim: good deal (below avg)
+    public static final int COLOR_NEAR_AVG  = 0x68F5C542; // Gentle warm amber rim: near / at avg
+    public static final int COLOR_ABOVE_AVG = 0xA8E5394F; // Soft crimson rim: overpriced (above avg)
+    public static final int FILL_BELOW_AVG  = 0x5822C55E; // Soft emerald slot glow
+    public static final int FILL_NEAR_AVG   = 0x24F5C542; // Whisper-soft amber tint
+    public static final int FILL_ABOVE_AVG  = 0x46E5394F; // Soft crimson slot glow
     public static final int MIN_NEUTRAL_RANGE = 5;
     public static final int MAX_NEUTRAL_RANGE = 50;
     public static final int DEFAULT_NEUTRAL_RANGE = 20;
@@ -107,6 +110,14 @@ public final class AuctionSlotOverlay {
         return COLOR_NEAR_AVG;
     }
 
+    /** Soft translucent slot fill rendered behind the item sprite. */
+    public static int priceFillColor(int deltaPercent, int neutralRangePercent) {
+        int range = clampNeutralRange(neutralRangePercent);
+        if (deltaPercent > range) return FILL_ABOVE_AVG;
+        if (deltaPercent < -range) return FILL_BELOW_AVG;
+        return FILL_NEAR_AVG;
+    }
+
     /**
      * Extracts the seasonal tier Roman numeral (e.g. "II") from the first seasonal
      * ability/set-bonus lore line directly under the item name, or null if not seasonal.
@@ -149,91 +160,73 @@ public final class AuctionSlotOverlay {
     }
 
     /**
-     * Renders slot price outlines and seasonal tier badges on any container screen.
-     * Both overlays are Tab-only: invisible unless Tab is held, so menus stay clean.
+     * Renders soft rounded market price glow behind slot items while Tab is held in /ah or /bw.
      */
-    public static void render(GuiGraphicsExtractor g, AbstractContainerScreen<?> screen, int leftPos, int topPos) {
+    public static void renderBackground(GuiGraphicsExtractor g, AbstractContainerScreen<?> screen, int leftPos, int topPos) {
         var cfg = ToolkitConfig.get();
-        boolean showPrices = cfg.ahPriceOutlines;
-        boolean showTiers = cfg.seasonalTierOverlay;
-        if (!showPrices && !showTiers) return;
-
+        if (!cfg.ahPriceOutlines) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.font == null) return;
-        if (!isTabHeld(mc, screen)) return;
-
-        boolean inAuctionMenu = isAuctionOrBidWars(screen.getTitle().getString());
-        boolean priceActive = showPrices && inAuctionMenu;
-        boolean tierActive = showTiers;
-        if (!priceActive && !tierActive) return;
+        if (mc == null || !isTabHeld(mc, screen)) return;
+        if (!isAuctionOrBidWars(screen.getTitle().getString())) return;
 
         int neutralRange = clampNeutralRange(cfg.ahPriceNeutralRange);
-        Font font = mc.font;
-
         for (Slot slot : screen.getMenu().slots) {
             if (!slot.isActive() || !slot.hasItem()) continue;
-            ItemStack stack = slot.getItem();
-            SlotInfo info = analyze(stack);
-            if (info == null) continue;
+            SlotInfo info = analyze(slot.getItem());
+            if (info == null || info.marketDeltaPercent() == null) continue;
 
             int sx = leftPos + slot.x;
             int sy = topPos + slot.y;
-
-            if (priceActive && info.marketDeltaPercent() != null) {
-                drawPriceMarker(g, font, info.marketDeltaPercent(), neutralRange, sx, sy);
-            }
-
-            if (tierActive && info.seasonalTier() != null) {
-                drawTierBadge(g, font, info.seasonalTier(), sx, sy);
-            }
+            int delta = info.marketDeltaPercent();
+            ToolkitTheme.fillRound(g, sx, sy, 16, 16, 3, priceFillColor(delta, neutralRange));
+            ToolkitTheme.outlineRound(g, sx, sy, 16, 16, 4, priceOutlineColor(delta, neutralRange));
         }
     }
 
-    /** "▼" below avg (green) · "=" near avg (amber) · "▲" above avg (red) — matches the market lore symbols. */
-    public static String priceMarkerSymbol(int deltaPercent, int neutralRangePercent) {
-        int range = clampNeutralRange(neutralRangePercent);
-        if (deltaPercent > range) return "▲";
-        if (deltaPercent < -range) return "▼";
-        return "=";
+    /**
+     * Renders subtle seasonal tier Roman numerals in the top-left slot corner while Tab is held.
+     */
+    public static void render(GuiGraphicsExtractor g, AbstractContainerScreen<?> screen, int leftPos, int topPos) {
+        if (!ToolkitConfig.get().seasonalTierOverlay) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.font == null || !isTabHeld(mc, screen)) return;
+
+        Font font = mc.font;
+        for (Slot slot : screen.getMenu().slots) {
+            if (!slot.isActive() || !slot.hasItem()) continue;
+            SlotInfo info = analyze(slot.getItem());
+            if (info == null || info.seasonalTier() == null) continue;
+            drawTierBadge(g, font, info.seasonalTier(), leftPos + slot.x, topPos + slot.y);
+        }
     }
 
-    /** Small corner glyph in the top-right slot corner with a dark halo so it reads over any sprite. */
-    private static void drawPriceMarker(GuiGraphicsExtractor g, Font font, int deltaPercent, int neutralRangePercent, int sx, int sy) {
-        String glyph = priceMarkerSymbol(deltaPercent, neutralRangePercent);
-        int color = priceOutlineColor(deltaPercent, neutralRangePercent);
-        float scale = 0.6f;
-        float w = ToolkitTheme.boldWidth(font, glyph, scale);
-        float tx = sx + 16 - w - 1;
-        float ty = sy + 1;
-        float offset = 0.55f;
-        int halo = 0xCC080A10;
-        ToolkitTheme.drawBoldText(g, font, glyph, tx - offset, ty, halo, scale, false);
-        ToolkitTheme.drawBoldText(g, font, glyph, tx + offset, ty, halo, scale, false);
-        ToolkitTheme.drawBoldText(g, font, glyph, tx, ty - offset, halo, scale, false);
-        ToolkitTheme.drawBoldText(g, font, glyph, tx, ty + offset, halo, scale, false);
-        ToolkitTheme.drawBoldText(g, font, glyph, tx, ty, color, scale, false);
-    }
-
-    /** Rounded glass chip in the top-left slot corner: dark translucent fill, tinted edge, bold numeral. */
+    /** Crisp, small vanilla-serif Roman numeral in the top-left slot corner with a tight dark outline. */
     private static void drawTierBadge(GuiGraphicsExtractor g, Font font, String tier, int sx, int sy) {
-        float scale = 0.5f;
-        int textW = ToolkitTheme.boldWidth(font, tier, scale);
-        int w = textW + 4;
-        int h = 7;
-        int bx = sx + 1;
-        int by = sy + 1;
+        float scale = 0.62f;
         int color = tierColor(tier);
-        ToolkitTheme.fillRound(g, bx, by, w, h, 3, 0xCC0B0D14);
-        ToolkitTheme.outlineRound(g, bx, by, w, h, 3, 0x80 | (color & 0x00FFFFFF));
-        ToolkitTheme.drawBoldText(g, font, tier, bx + 2, by + 1.1f, color, scale, false);
+        int outline = 0xE007090E;
+        float d = 0.75f; // ~0.46 GUI px = 1 crisp screen px at GUI scale 2-3
+        drawVanillaScaled(g, font, tier, sx + 1.0f - d * scale, sy + 1.0f, outline, scale);
+        drawVanillaScaled(g, font, tier, sx + 1.0f + d * scale, sy + 1.0f, outline, scale);
+        drawVanillaScaled(g, font, tier, sx + 1.0f, sy + 1.0f - d * scale, outline, scale);
+        drawVanillaScaled(g, font, tier, sx + 1.0f, sy + 1.0f + d * scale, outline, scale);
+        drawVanillaScaled(g, font, tier, sx + 1.0f, sy + 1.0f, color, scale);
+    }
+
+    private static void drawVanillaScaled(GuiGraphicsExtractor g, Font font, String text, float x, float y, int color, float scale) {
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
+        g.pose().scale(scale, scale);
+        g.text(font, text, 0, 0, color, false);
+        g.pose().popMatrix();
     }
 
     private static int tierColor(String tier) {
         return switch (tier) {
-            case "I" -> 0xFFE7ECF5;
-            case "II" -> 0xFF6FE3F0;
-            case "III" -> 0xFFFFCE5E;
-            default -> 0xFFFF7A9B;
+            case "I" -> 0xFFF4F7FC;
+            case "II" -> 0xFF5EEAD4;
+            case "III" -> 0xFFFFD15C;
+            default -> 0xFFFF6B8A;
         };
     }
 

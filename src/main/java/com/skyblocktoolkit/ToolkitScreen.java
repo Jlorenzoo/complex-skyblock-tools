@@ -712,7 +712,7 @@ public final class ToolkitScreen extends Screen {
                 "Edit", 4, null, "Catch popup", ToolkitTheme.iconStack(Items.TROPICAL_FISH));
             toggleWithDetail("Bank groups", "Per-island gold shard banks in draggable HUD groups.", 198, () -> cfg.bankHudEnabled, () -> cfg.bankHudEnabled = !cfg.bankHudEnabled,
                 "Edit", 2, "Bank tracker", "Bank tracker", ToolkitTheme.iconStack(Items.GOLD_NUGGET));
-            toggleWithDetail("Auction & item overlays", "AH/BW price markers & seasonal tier chips.", 222,
+            toggleWithDetail("Auction & item overlays", "AH/BW price glow & seasonal tier numerals.", 222,
                 () -> cfg.ahPriceOutlines || cfg.seasonalTierOverlay,
                 () -> {
                     boolean next = !(cfg.ahPriceOutlines || cfg.seasonalTierOverlay);
@@ -819,13 +819,13 @@ public final class ToolkitScreen extends Screen {
                 (style, g, mc, x, y, w, h) -> CatchPopupHud.renderStylePreview(g, mc, style, x, y, w, h));
         }
         if (inSub("Auction & item overlays")) {
-            sectionHeading("Market price markers", 16);
-            toggle("AH & BW price markers", "Hold Tab in /ah or /bw: ▼ green below avg · = amber near avg · ▲ red above avg.", 30,
+            sectionHeading("Market price glow", 16);
+            toggle("AH & BW price glow", "Hold Tab in /ah or /bw: subtle slot glow behind items (green below · amber near · red above avg).", 30,
                 () -> cfg.ahPriceOutlines, () -> cfg.ahPriceOutlines = !cfg.ahPriceOutlines, ToolkitTheme.iconStack(Items.GOLD_INGOT));
             intSlider("Yellow neutral range", 62, cfg.ahPriceNeutralRange, AuctionSlotOverlay.MIN_NEUTRAL_RANGE, AuctionSlotOverlay.MAX_NEUTRAL_RANGE, "±%d%%",
                 v -> cfg.ahPriceNeutralRange = AuctionSlotOverlay.clampNeutralRange(v));
             sectionHeading("Seasonal tier badges", 94);
-            toggle("Seasonal item tier badge", "Hold Tab: Roman tier chip in the top-left slot corner.", 108,
+            toggle("Seasonal item tier badge", "Hold Tab: small crisp Roman tier numeral in the top-left slot corner.", 108,
                 () -> cfg.seasonalTierOverlay, () -> cfg.seasonalTierOverlay = !cfg.seasonalTierOverlay, ToolkitTheme.iconStack(Items.BONE));
         }
     }
