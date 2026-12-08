@@ -23,9 +23,13 @@ import org.lwjgl.glfw.GLFW;
  * on container slots, and identifies AH/BW menus so Chest Haul stays out of the way.
  */
 public final class AuctionSlotOverlay {
-    public static final int COLOR_BELOW_AVG = 0xFF34D36A; // Green: good deal (below avg)
-    public static final int COLOR_NEAR_AVG  = 0xFFF5C542; // Yellow: near / at avg
-    public static final int COLOR_ABOVE_AVG = 0xFFE5394F; // Red: overpriced (above avg)
+    // Deliberately low-alpha: visible at a glance over any sprite, but quiet on Tab.
+    public static final int COLOR_BELOW_AVG = 0x5934D36A; // Subtle emerald green: good deal (below avg)
+    public static final int COLOR_NEAR_AVG  = 0x38F5C542; // Soft warm amber: near / at avg
+    public static final int COLOR_ABOVE_AVG = 0x55E5394F; // Soft crimson red: overpriced (above avg)
+    private static final int FILL_BELOW_AVG = 0x1C34D36A;
+    private static final int FILL_NEAR_AVG  = 0x06F5C542;
+    private static final int FILL_ABOVE_AVG = 0x10E5394F;
     public static final int MIN_NEUTRAL_RANGE = 5;
     public static final int MAX_NEUTRAL_RANGE = 50;
     public static final int DEFAULT_NEUTRAL_RANGE = 20;
@@ -122,6 +126,7 @@ public final class AuctionSlotOverlay {
             if (firstNonBlank == null) firstNonBlank = cleaned;
             String lower = cleaned.toLowerCase(Locale.ROOT);
             if (lower.contains("crate exclusive")
+                    || lower.contains("exclusive")
                     || lower.contains("seasonal sets")
                     || lower.contains("seasonal crate")
                     || lower.contains("seasonal item")) {
@@ -146,7 +151,10 @@ public final class AuctionSlotOverlay {
         return m.find() ? m.group(1) : null;
     }
 
-    /** Renders slot price outlines and seasonal tier badges on any container screen. */
+    /**
+     * Renders slot price outlines and seasonal tier badges on any container screen.
+     * Both overlays are Tab-only: invisible unless Tab is held, so menus stay clean.
+     */
     public static void render(GuiGraphicsExtractor g, AbstractContainerScreen<?> screen, int leftPos, int topPos) {
         var cfg = ToolkitConfig.get();
         boolean showPrices = cfg.ahPriceOutlines;
@@ -155,10 +163,11 @@ public final class AuctionSlotOverlay {
 
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.font == null) return;
+        if (!isTabHeld(mc, screen)) return;
 
-        boolean tierActive = showTiers && (!cfg.seasonalTierHoldTab || isTabHeld(mc, screen));
         boolean inAuctionMenu = isAuctionOrBidWars(screen.getTitle().getString());
         boolean priceActive = showPrices && inAuctionMenu;
+        boolean tierActive = showTiers;
         if (!priceActive && !tierActive) return;
 
         int neutralRange = clampNeutralRange(cfg.ahPriceNeutralRange);
@@ -174,8 +183,9 @@ public final class AuctionSlotOverlay {
             int sy = topPos + slot.y;
 
             if (priceActive && info.marketDeltaPercent() != null) {
-                int color = priceOutlineColor(info.marketDeltaPercent(), neutralRange);
-                g.outline(sx, sy, 16, 16, color);
+                int delta = info.marketDeltaPercent();
+                g.fill(sx, sy, sx + 16, sy + 16, priceFillColor(delta, neutralRange));
+                g.outline(sx, sy, 16, 16, priceOutlineColor(delta, neutralRange));
             }
 
             if (tierActive && info.seasonalTier() != null) {
@@ -184,21 +194,33 @@ public final class AuctionSlotOverlay {
         }
     }
 
+    private static int priceFillColor(int deltaPercent, int neutralRangePercent) {
+        int range = clampNeutralRange(neutralRangePercent);
+        if (deltaPercent > range) return FILL_ABOVE_AVG;
+        if (deltaPercent < -range) return FILL_BELOW_AVG;
+        return FILL_NEAR_AVG;
+    }
+
+    /** Rounded glass chip in the top-left slot corner: dark translucent fill, tinted edge, bold numeral. */
     private static void drawTierBadge(GuiGraphicsExtractor g, Font font, String tier, int sx, int sy) {
-        float scale = 0.58f;
-        int tw = Math.max(4, Math.round(ToolkitTheme.textWidth(font, tier) * scale));
-        int bw = Math.min(14, tw + 2);
-        int bh = 7;
-        g.fill(sx, sy, sx + bw, sy + bh, 0xCC0D1016);
-        ToolkitTheme.drawBoldText(g, font, tier, sx + 1, sy + 1, tierColor(tier), scale, true);
+        float scale = 0.62f;
+        int textW = ToolkitTheme.boldWidth(font, tier, scale);
+        int w = textW + 6;
+        int h = 8;
+        int bx = sx + 1;
+        int by = sy + 1;
+        int color = tierColor(tier);
+        ToolkitTheme.fillRound(g, bx, by, w, h, 4, 0xCC0B0D14);
+        ToolkitTheme.outlineRound(g, bx, by, w, h, 4, 0x80 | (color & 0x00FFFFFF));
+        ToolkitTheme.drawBoldText(g, font, tier, bx + 3, by + 1.3f, color, scale, false);
     }
 
     private static int tierColor(String tier) {
         return switch (tier) {
-            case "I" -> 0xFFE8EDF5;
-            case "II" -> 0xFF5CE1E6;
-            case "III" -> 0xFFF5C542;
-            default -> 0xFFFF5C8A;
+            case "I" -> 0xFFE7ECF5;
+            case "II" -> 0xFF6FE3F0;
+            case "III" -> 0xFFFFCE5E;
+            default -> 0xFFFF7A9B;
         };
     }
 

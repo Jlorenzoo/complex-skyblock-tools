@@ -65,6 +65,12 @@ public final class AuctionSlotOverlayTest {
         checkEq(AuctionSlotOverlay.COLOR_ABOVE_AVG, AuctionSlotOverlay.priceOutlineColor(12, 10), "12% above with 10% range -> red");
         checkEq(AuctionSlotOverlay.COLOR_NEAR_AVG,  AuctionSlotOverlay.priceOutlineColor(10, 10), "10% with 10% range -> yellow");
         checkEq(AuctionSlotOverlay.COLOR_BELOW_AVG, AuctionSlotOverlay.priceOutlineColor(-11, 10), "-11% with 10% range -> green");
+
+        // Outlines stay subtle but visible: translucent edge, never opaque.
+        for (int c : new int[]{AuctionSlotOverlay.COLOR_BELOW_AVG, AuctionSlotOverlay.COLOR_NEAR_AVG, AuctionSlotOverlay.COLOR_ABOVE_AVG}) {
+            int alpha = (c >>> 24) & 0xFF;
+            check(alpha > 0x20 && alpha < 0x70, "Outline alpha subtle but visible: " + Integer.toHexString(alpha));
+        }
     }
 
     private static void testSeasonalTierParsing() {

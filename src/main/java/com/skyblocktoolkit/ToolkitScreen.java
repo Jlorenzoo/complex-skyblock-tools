@@ -738,15 +738,13 @@ public final class ToolkitScreen extends Screen {
         }
         if (inSub("Auction & item overlays")) {
             sectionHeading("Market price outlines", 16);
-            toggle("AH & BW price outlines", "Green below avg · Yellow near avg · Red above avg.", 30,
+            toggle("AH & BW price outlines", "Hold Tab in /ah or /bw: green below avg · yellow near avg · red above avg.", 30,
                 () -> cfg.ahPriceOutlines, () -> cfg.ahPriceOutlines = !cfg.ahPriceOutlines, ToolkitTheme.iconStack(Items.GOLD_INGOT));
             intSlider("Yellow neutral range", 62, cfg.ahPriceNeutralRange, AuctionSlotOverlay.MIN_NEUTRAL_RANGE, AuctionSlotOverlay.MAX_NEUTRAL_RANGE, "±%d%%",
                 v -> cfg.ahPriceNeutralRange = AuctionSlotOverlay.clampNeutralRange(v));
             sectionHeading("Seasonal tier badges", 94);
-            toggle("Seasonal item tier badge", "Show Roman tier numeral in top-left slot corner.", 108,
+            toggle("Seasonal item tier badge", "Hold Tab: Roman tier chip in the top-left slot corner.", 108,
                 () -> cfg.seasonalTierOverlay, () -> cfg.seasonalTierOverlay = !cfg.seasonalTierOverlay, ToolkitTheme.iconStack(Items.BONE));
-            setting("Tier badge trigger", 140, () -> cfg.seasonalTierHoldTab ? "Hold Tab" : "Always visible",
-                () -> cfg.seasonalTierHoldTab = !cfg.seasonalTierHoldTab);
         }
     }
 
