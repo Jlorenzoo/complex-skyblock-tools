@@ -428,10 +428,48 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         private final ItemStack boneLeggings;
 
         ShowcaseOverlayScreen(int mode, int frame, ItemStack boneLeggings) {
-            super(Component.literal("Complexify 2.0 Showcase"));
+            super(Component.literal("Complexify Showcase"));
             this.mode = mode;
             this.frame = frame;
             this.boneLeggings = boneLeggings;
+        }
+
+        private void drawShowcaseHotbar(GuiGraphicsExtractor g, Minecraft mc) {
+            int hbW = 182, hbH = 22;
+            int hx = (width - hbW) / 2;
+            int hy = height - 26;
+            // Vanilla-style XP level bar directly above hotbar
+            int xpY = hy - 7;
+            g.fill(hx, xpY, hx + hbW, xpY + 4, 0xCC0D120F);
+            g.fill(hx + 1, xpY + 1, hx + 118, xpY + 3, 0xFF6CD943);
+            g.outline(hx, xpY, hbW, 4, 0xFF000000);
+            ToolkitTheme.drawBoldText(g, mc.font, "48", width / 2 - mc.font.width("48") / 2, xpY - 6f, 0xFF80FF20, 0.82f, true);
+            // Hotbar background & 9 slots
+            g.fill(hx, hy, hx + hbW, hy + hbH, 0xAA16181F);
+            g.outline(hx, hy, hbW, hbH, 0xCC090B0E);
+            for (int i = 0; i < 9; i++) {
+                int sx = hx + 1 + i * 20;
+                g.fill(sx + 1, hy + 2, sx + 19, hy + 20, 0x660B0D12);
+            }
+            // Selected slot 0 highlight frame
+            g.outline(hx, hy, 22, hbH, 0xFFF5F7FB);
+            g.outline(hx + 1, hy + 1, 20, hbH - 2, 0x99CBD5E1);
+            var rod = new ItemStack(Items.FISHING_ROD);
+            rod.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+            ItemStack[] barItems = {
+                rod,
+                new ItemStack(Items.DIAMOND_HOE),
+                new ItemStack(Items.COD),
+                new ItemStack(Items.GOLD_NUGGET),
+                new ItemStack(Items.GOLDEN_CARROT),
+                new ItemStack(Items.BLUE_SHULKER_BOX),
+                new ItemStack(Items.CHEST),
+                new ItemStack(Items.ENDER_PEARL),
+                new ItemStack(Items.COMPASS)
+            };
+            for (int i = 0; i < barItems.length; i++) {
+                g.item(barItems[i], hx + 3 + i * 20, hy + 3);
+            }
         }
 
         @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float dt) {
@@ -439,42 +477,41 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             g.fill(0, 0, width, height, 0x2607090F);
             switch (mode) {
                 case 0, 1 -> {
-                    String[] money = {"$514.82M/h", "$518.40M/h", "$523.33M/h", "$526.91M/h", "$528.74M/h", "$531.12M/h"};
-                    String[] xp = {"1.81M/h", "1.83M/h", "1.84M/h", "1.86M/h", "1.87M/h", "1.89M/h"};
-                    String[] harvest = {"157.4K/h", "158.1K/h", "159.2K/h", "160.0K/h", "160.8K/h", "161.5K/h"};
+                    String[] money = {"$137.51M/h", "$138.14M/h", "$138.89M/h", "$139.42M/h", "$140.05M/h", "$140.68M/h"};
+                    String[] harvest = {"158.3K/h", "158.9K/h", "159.4K/h", "160.1K/h", "160.8K/h", "161.4K/h"};
                     int idx = Math.clamp(frame, 0, money.length - 1);
                     var rows = java.util.List.of(
                         new EarningsHud.StatRow(EarningsHudStack.Row.MONEY, "Money", "~" + money[idx], "Earning: ~" + money[idx],
                             EarningsHud.emerald(), EarningsHud.moneyAccent(), true, false,
-                            java.util.List.of(EarningsHud.shard(), EarningsHud.key(), EarningsHud.hoe())),
-                        new EarningsHud.StatRow(EarningsHudStack.Row.XP, "XP", xp[idx], "XP (60s): " + xp[idx],
-                            EarningsHud.xpBottle(), ToolkitTheme.XP_TIMER, true, false, java.util.List.of()),
+                            java.util.List.of(EarningsHud.shard())),
                         new EarningsHud.StatRow(EarningsHudStack.Row.HARVEST, "Harvest", harvest[idx], "Harvest (60s): " + harvest[idx],
                             EarningsHud.wheat(), EarningsHud.realmAccent(), true, false, java.util.List.of()));
                     var bounds = EarningsHud.renderStack(g, mc, rows);
-                    if (mode == 1) {
+                    if (mode == 0) {
+                        RuneCooldownHud.preview(g, mc);
+                    } else {
                         var details = java.util.List.of(
                             new EarningsHud.IncomeDetail(EarningsHud.emerald(), EarningsHud.moneyAccent(),
-                                "Base + Boost (+39%)", "$241.50M/h", "Purse + sell wands", 241_500_000),
+                                "Base + Boost (+39%)", "$48.20M/h", "Purse + sell wands", 48_200_000),
                             new EarningsHud.IncomeDetail(EarningsHud.shard(), EarningsHud.shardAccent(),
-                                "Gold shards", "$95.92M/h", "780/h x $212.5M / 1.728K", 95_920_000),
-                            new EarningsHud.IncomeDetail(EarningsHud.key(), EarningsHud.keyAccent(),
-                                "Vote keys", "$23.32M/h", "12/h x $1.94M / ea", 23_320_000),
+                                "Gold shards", "$89.31M/h", "726/h x $212.5M / 1.728K", 89_310_000),
                             new EarningsHud.IncomeDetail(EarningsHud.hoe(), EarningsHud.realmAccent(),
-                                "Realm payment", "$162.59M/h", "159.2K/h x $1.02B / 1M", 162_590_000));
+                                "Realm payment", "$161.50M/h", "158.3K/h x $1.02B / 1M", 161_500_000));
                         EarningsHud.renderDetails(g, mc.font, details, bounds.left(), bounds.top(), bounds);
                     }
                 }
                 case 2 -> {
-                    String[] fishRates = {"~$44.6M/h", "~$46.1M/h", "~$48.2M/h", "~$49.8M/h", "~$51.4M/h", "~$52.7M/h"};
+                    g.fillGradient(0, 0, width, height, 0xFF152232, 0xFF0E1724);
+                    drawShowcaseHotbar(g, mc);
+                    String[] fishRates = {"~$46.1M/h", "~$48.2M/h", "~$49.8M/h", "~$51.4M/h", "~$52.7M/h", "~$53.4M/h"};
                     int idx = Math.clamp(frame, 0, fishRates.length - 1);
                     EarningsHud.renderStack(g, mc, java.util.List.of(EarningsHud.fishMoneyRow("Fishing: " + fishRates[idx])));
+                    if (idx >= 2) {
+                        ToolkitTheme.fillRound(g, 14, 34, 154, 16, 3, 0xB80C0F15);
+                        ToolkitTheme.drawItem(g, ToolkitTheme.iconStack(Items.FISHING_ROD), 18, 37, 10);
+                        ToolkitTheme.drawText(g, mc.font, "30.4m Max Depth · Bite", 31, 38.5f, 0xFF7DD3FC, 0.78f, false);
+                    }
                     CatchPopupHud.render(g, mc, false);
-                    g.fill(14, 152, 232, 174, 0xCC0B0E14);
-                    ToolkitTheme.outlineRound(g, 14, 152, 218, 22, 4, 0xFF38BDF8);
-                    ToolkitTheme.drawItem(g, ToolkitTheme.iconStack(Items.FISHING_ROD), 19, 156, 13);
-                    g.text(mc.font, "30.4m Max Depth · Pebble Splash", 36, 159, 0xFF7DD3FC, true);
-                    VisualAlertOverlay.render(g, width, height);
                 }
                 case 3 -> BankTracker.render(g, mc);
                 case 4 -> TreasureChestTracker.render(g, mc, false);
@@ -490,10 +527,10 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 case 7 -> {
                     RuneCooldownHud.preview(g, mc);
                     if (boneLeggings != null && !boneLeggings.isEmpty()) {
-                        BoneLeggingsTracker.renderEffectIcon(g, boneLeggings, 22, 82, true, true);
-                        g.text(mc.font, "Speed", 48, 86, 0xFF6EE7F9, true);
-                        BoneLeggingsTracker.renderEffectIcon(g, boneLeggings, 22, 114, false, true);
-                        g.text(mc.font, "Regen", 48, 118, 0xFFF48FB1, true);
+                        BoneLeggingsTracker.renderEffectIcon(g, boneLeggings, 18, 66, true, true);
+                        g.text(mc.font, "Speed", 44, 70, 0xFF6EE7F9, true);
+                        BoneLeggingsTracker.renderEffectIcon(g, boneLeggings, 18, 98, false, true);
+                        g.text(mc.font, "Regen", 44, 102, 0xFFF48FB1, true);
                     }
                 }
             }
@@ -516,7 +553,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 mc.options.guiScale().set(2);
                 mc.resizeGui();
                 cfg.lightMode = false;
-                cfg.earningsHudStyle = EarningsHud.Style.PANEL;
+                cfg.earningsHudStyle = EarningsHud.Style.HORIZONTAL;
                 cfg.earningsShowIcons = true;
                 cfg.earningsHudSize = 110;
                 cfg.treasureHudStyle = TreasureChestTracker.Style.CARD;
@@ -527,12 +564,13 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 cfg.chefDisplayMode = ChefTimerTracker.DisplayMode.ALL;
                 cfg.boosterHudStyle = BoosterTimerHud.Style.CARD;
                 cfg.boosterShowIcons = true;
-                cfg.runeCooldownHudStyle = RuneCooldownHud.Style.COMPACT;
+                cfg.runeCooldownHudStyle = RuneCooldownHud.Style.PANEL;
                 cfg.runeCooldownHudVisible = true;
                 cfg.runeCooldownShowIcons = true;
-                cfg.runeCooldownHudSize = 100;
+                cfg.runeCooldownHudSize = 110;
                 cfg.catchPopupHud = true;
                 cfg.catchPopupStyle = CatchPopupHud.Style.FLOATING_PILL;
+                cfg.catchPopupPosition = com.fishingpings.CatchPopupState.Position.ABOVE_HOTBAR;
                 cfg.bankHudEnabled = true;
                 cfg.bankThreshold = 500;
                 cfg.bankHudScale = 1.15;
@@ -575,16 +613,18 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 cfg.treasureHudX = 435; cfg.treasureHudY = 12;
                 cfg.chefHudX = 435; cfg.chefHudY = 195;
                 cfg.voiceHudY = 165;
-                modCfg.setAveragePosition(12, 76);
+                modCfg.setAveragePosition(12, 14);
+                cfg.runeCooldownHudX = 12; cfg.runeCooldownHudY = 35;
                 mc.setScreenAndShow(new ToolkitScreen(null, 5));
             }
             case 4 -> {
                 capture(mc, "hub-edit-hud");
                 cfg.treasureHudX = 16; cfg.treasureHudY = 16;
                 cfg.chefHudX = 16; cfg.chefHudY = 16;
-                cfg.runeCooldownHudX = 16; cfg.runeCooldownHudY = 16;
-                cfg.catchPopupPosition = com.fishingpings.CatchPopupState.Position.CUSTOM;
-                cfg.catchPopupHudX = 14; cfg.catchPopupHudY = 44;
+                cfg.runeCooldownHudX = 14; cfg.runeCooldownHudY = 35;
+                cfg.earningsHudStyle = EarningsHud.Style.HORIZONTAL;
+                cfg.earningsHudSize = 110;
+                cfg.runeCooldownHudStyle = RuneCooldownHud.Style.PANEL;
                 modCfg.setAveragePosition(14, 14);
                 mc.setScreenAndShow(new ShowcaseOverlayScreen(0, 0, boneSample));
             }
@@ -597,10 +637,14 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 capture(mc, "income-bd-" + (step - 11));
                 if (step < 14) mc.setScreenAndShow(new ShowcaseOverlayScreen(1, step - 10, boneSample));
                 else {
+                    // Use GUI scale 3 (445x260 = 1335x780 -> crisp centered hotbar & readable pills)
+                    mc.getWindow().setWindowed(1335, 780);
+                    mc.options.guiScale().set(3);
+                    mc.resizeGui();
+                    cfg.earningsHudSize = 100;
+                    modCfg.setAveragePosition(14, 12);
+                    cfg.catchPopupPosition = com.fishingpings.CatchPopupState.Position.ABOVE_HOTBAR;
                     CatchPopupHud.STATE.reset();
-                    CatchPopupHud.STATE.onTick(true, true, false, java.util.List.of(), java.util.List.of(), now - 300);
-                    CatchPopupHud.STATE.onTick(true, false, false, java.util.List.of(), java.util.List.of(
-                        new com.fishingpings.CatchPopupState.InventoryItem("cod", "Raw Cod", "minecraft:cod", 3)), now);
                     mc.setScreenAndShow(new ShowcaseOverlayScreen(2, 0, boneSample));
                 }
             }
@@ -608,6 +652,10 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 capture(mc, "fishing-" + (step - 15));
                 int f = step - 15;
                 if (f == 0) {
+                    CatchPopupHud.STATE.onTick(true, true, false, java.util.List.of(), java.util.List.of(), now - 300);
+                    CatchPopupHud.STATE.onTick(true, false, false, java.util.List.of(), java.util.List.of(
+                        new com.fishingpings.CatchPopupState.InventoryItem("cod", "Raw Cod", "minecraft:cod", 3)), now);
+                } else if (f == 1) {
                     CatchPopupHud.STATE.onTick(true, true, false, java.util.List.of(), java.util.List.of(), now - 200);
                     CatchPopupHud.STATE.onTick(true, false, false, java.util.List.of(), java.util.List.of(
                         new com.fishingpings.CatchPopupState.InventoryItem("shard", "Gold Shard", "minecraft:gold_nugget", 13)), now);
@@ -622,6 +670,10 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 }
                 if (step < 20) mc.setScreenAndShow(new ShowcaseOverlayScreen(2, f + 1, boneSample));
                 else {
+                    mc.getWindow().setWindowed(1280, 800);
+                    mc.options.guiScale().set(2);
+                    mc.resizeGui();
+                    cfg.earningsHudSize = 110;
                     VisualAlertOverlay.reset();
                     mc.setScreenAndShow(new AuctionHousePreview(false));
                 }
@@ -653,15 +705,15 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             }
             case 25 -> {
                 capture(mc, "haul-summary");
-                BankTracker.STATE.setBank("Jlo #2", 2061, 2500, now);
-                BankTracker.STATE.setBank("Jlo #3", 320, 2500, now);
-                BankTracker.STATE.setBank("Jlo #4", 1840, 2500, now);
-                var grp = BankTracker.groups().isEmpty() ? BankTracker.createGroup("Main Islands") : BankTracker.groups().getFirst();
-                grp.name = "Main Islands";
+                BankTracker.STATE.setBank("Alt 1's Island", 2061, 2500, now);
+                BankTracker.STATE.setBank("Alt 2's Island", 320, 2500, now);
+                BankTracker.STATE.setBank("Alt 3's Island", 1840, 2500, now);
+                var grp = BankTracker.groups().isEmpty() ? BankTracker.createGroup("My Islands") : BankTracker.groups().getFirst();
+                grp.name = "My Islands";
                 grp.x = 16; grp.y = 16; grp.visible = true;
-                BankTracker.moveIsland("Jlo #2", grp);
-                BankTracker.moveIsland("Jlo #3", grp);
-                BankTracker.moveIsland("Jlo #4", grp);
+                BankTracker.moveIsland("Alt 1's Island", grp);
+                BankTracker.moveIsland("Alt 2's Island", grp);
+                BankTracker.moveIsland("Alt 3's Island", grp);
                 mc.setScreenAndShow(new ShowcaseOverlayScreen(3, 0, boneSample));
             }
             case 26 -> {
@@ -672,43 +724,39 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 TreasureChestTracker.chat(Component.literal("An Epic Treasure Chest was discovered in PHARAOH'S TOMB"));
                 TreasureChestTracker.chat(Component.literal("A Legendary Treasure Chest was discovered in PHARAOH'S TOMB"));
                 TreasureChestTracker.chat(Component.literal("A Mythical Treasure Chest was discovered in PHARAOH'S REALM"));
-                TreasureChestTracker.chat(Component.literal("JLorenzoo opened the Treasure Chest and received: Gold Shards 110x"));
-                var swordMsg = Component.literal("Alex opened the Mythical Treasure Chest in PHARAOH'S REALM and received: Pharaoh's Sword");
+                TreasureChestTracker.chat(Component.literal("Player1 opened the Treasure Chest and received: Gold Shards 110x"));
+                var swordMsg = Component.literal("Player2 opened the Mythical Treasure Chest in PHARAOH'S REALM and received: Pharaoh's Sword");
                 TreasureChestTracker.chat(swordMsg);
                 mc.setScreenAndShow(new ShowcaseOverlayScreen(4, 0, boneSample));
             }
             case 27 -> {
                 capture(mc, "treasure-hud");
                 ChefTimerTracker.STATE.reset();
-                ChefTimerTracker.STATE.setCurrentIsland("Eh nah Eh nah");
-                ChefTimerTracker.STATE.onChatStart("✔ Deposited 10 ingredients.", now - 21_348_000L, true, 21600);
-                ChefTimerTracker.STATE.setCurrentIsland("New Eridu");
-                ChefTimerTracker.STATE.onChatStart("✔ Deposited 12 ingredients.", now - 20_710_000L, true, 21600);
+                ChefTimerTracker.STATE.setCurrentIsland("Alt 1's Island");
+                ChefTimerTracker.STATE.onChatStart("✔ Deposited 10 ingredients.", now - 21_594_000L, true, 21600);
+                ChefTimerTracker.STATE.setCurrentIsland("Alt 2's Island");
+                ChefTimerTracker.STATE.onChatStart("✔ Deposited 12 ingredients.", now - 20_706_000L, true, 21600);
                 mc.setScreenAndShow(new ShowcaseOverlayScreen(5, 0, boneSample));
             }
             case 28, 29, 30, 31, 32 -> {
                 capture(mc, "chef-" + (step - 28));
                 int cf = step - 28;
-                if (cf == 0) {
+                if (cf < 3) {
+                    long elapsed1 = 21_595_000L + (cf + 1) * 1_500L;
+                    long elapsed2 = 20_707_000L + (cf + 1) * 1_500L;
                     ChefTimerTracker.STATE.reset();
-                    ChefTimerTracker.STATE.setCurrentIsland("Eh nah Eh nah");
-                    ChefTimerTracker.STATE.onChatStart("✔ Deposited 10 ingredients.", now - 21_480_000L, true, 21600);
-                    ChefTimerTracker.STATE.setCurrentIsland("New Eridu");
-                    ChefTimerTracker.STATE.onChatStart("✔ Deposited 12 ingredients.", now - 20_850_000L, true, 21600);
-                } else if (cf == 1) {
+                    ChefTimerTracker.STATE.setCurrentIsland("Alt 1's Island");
+                    ChefTimerTracker.STATE.onChatStart("✔ Deposited 10 ingredients.", now - elapsed1, true, 21600);
+                    ChefTimerTracker.STATE.setCurrentIsland("Alt 2's Island");
+                    ChefTimerTracker.STATE.onChatStart("✔ Deposited 12 ingredients.", now - elapsed2, true, 21600);
+                } else if (cf == 3) {
                     ChefTimerTracker.STATE.reset();
-                    ChefTimerTracker.STATE.setCurrentIsland("Eh nah Eh nah");
-                    ChefTimerTracker.STATE.onChatStart("✔ Deposited 10 ingredients.", now - 21_595_000L, true, 21600);
-                    ChefTimerTracker.STATE.setCurrentIsland("New Eridu");
-                    ChefTimerTracker.STATE.onChatStart("✔ Deposited 12 ingredients.", now - 20_950_000L, true, 21600);
-                } else if (cf == 2) {
-                    ChefTimerTracker.STATE.reset();
-                    ChefTimerTracker.STATE.setCurrentIsland("Eh nah Eh nah");
+                    ChefTimerTracker.STATE.setCurrentIsland("Alt 1's Island");
                     ChefTimerTracker.STATE.onChatStart("✔ Deposited 10 ingredients.", now - 21_602_000L, true, 21600);
                     ChefTimerTracker.STATE.tickReady(now, true);
-                    ChefTimerTracker.STATE.setCurrentIsland("New Eridu");
-                    ChefTimerTracker.STATE.onChatStart("✔ Deposited 12 ingredients.", now - 20_955_000L, true, 21600);
-                    VisualAlertOverlay.triggerChefDone("Mythical Chef", 10, "Eh nah Eh nah");
+                    ChefTimerTracker.STATE.setCurrentIsland("Alt 2's Island");
+                    ChefTimerTracker.STATE.onChatStart("✔ Deposited 12 ingredients.", now - 20_712_000L, true, 21600);
+                    VisualAlertOverlay.triggerChefDone("Mythical Chef", 10, "Alt 1's Island");
                 }
                 if (step < 32) mc.setScreenAndShow(new ShowcaseOverlayScreen(5, cf + 1, boneSample));
                 else {
@@ -720,6 +768,8 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             case 33 -> {
                 capture(mc, "booster-hud");
                 VisualAlertOverlay.reset();
+                cfg.runeCooldownHudX = 16; cfg.runeCooldownHudY = 16;
+                cfg.runeCooldownHudStyle = RuneCooldownHud.Style.PANEL;
                 mc.setScreenAndShow(new ShowcaseOverlayScreen(7, 0, boneSample));
             }
             case 34 -> {
@@ -731,7 +781,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 capture(mc, "stats-items");
             }
             case 36 -> {
-                Files.writeString(output.resolve("PASS.txt"), "PASS: captured Complexify 2.0 README showcase frames\n");
+                Files.writeString(output.resolve("PASS.txt"), "PASS: captured Complexify README showcase frames\n");
                 mc.stop();
             }
         }

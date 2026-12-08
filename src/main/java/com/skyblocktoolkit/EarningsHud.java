@@ -21,8 +21,8 @@ public final class EarningsHud {
         public final String label, description;
         Style(String label, String description) { this.label = label; this.description = description; }
         public static Style fromConfig(String v) {
-            if (v == null) return CLEAN;
-            return switch (v) { case "PANEL" -> PANEL; case "COMPACT" -> COMPACT; case "HORIZONTAL" -> HORIZONTAL; case "CLASSIC" -> CLASSIC; default -> CLEAN; };
+            if (v == null) return HORIZONTAL;
+            return switch (v) { case "CLEAN" -> CLEAN; case "PANEL" -> PANEL; case "COMPACT" -> COMPACT; case "CLASSIC" -> CLASSIC; default -> HORIZONTAL; };
         }
     }
 

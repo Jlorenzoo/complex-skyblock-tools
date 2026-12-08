@@ -79,10 +79,10 @@ public final class ChefTimerTracker {
             COLOR_LABEL = 0xFFD9DEE8, COLOR_MUTED = 0xFF9BA3B5, COLOR_TRACK = 0xFF231D15;
     private static final int MAX_BASE_WIDTH = 210;
     private static final List<RenderRow> PREVIEW_ALL = List.of(
-            new RenderRow("Eh nah Eh nah", "4:12", "", 0.28f, false),
-            new RenderRow("New Eridu", "14:50", "", 0.98f, false));
+            new RenderRow("Alt 1's Island", "4:12", "", 0.28f, false),
+            new RenderRow("Alt 2's Island", "14:50", "", 0.98f, false));
     private static final List<RenderRow> PREVIEW_NEXT = List.of(
-            new RenderRow("Eh nah Eh nah", "4:12", "+1", 0.28f, false));
+            new RenderRow("Alt 1's Island", "4:12", "+1", 0.28f, false));
     private static Object connection;
 
     private ChefTimerTracker() {}

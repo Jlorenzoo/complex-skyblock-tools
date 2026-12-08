@@ -202,8 +202,8 @@ public final class BankTracker {
         List<BankTrackerState.Bank> banks = preview ? null : STATE.visible(g.islands, cfg.bankOnlyBelowThreshold, cfg.bankThreshold);
         if (preview) {
             banks = new ArrayList<>();
-            banks.add(new BankTrackerState.Bank("Jlo #2", 2061, 2500, 0, 0, 0));
-            banks.add(new BankTrackerState.Bank("Jlo #3", 320, 2500, 0, 0, 0));
+            banks.add(new BankTrackerState.Bank("Alt 1's Island", 2061, 2500, 0, 0, 0));
+            banks.add(new BankTrackerState.Bank("Alt 2's Island", 320, 2500, 0, 0, 0));
         }
         var out = new ArrayList<Row>(banks.size());
         for (var b : banks) {

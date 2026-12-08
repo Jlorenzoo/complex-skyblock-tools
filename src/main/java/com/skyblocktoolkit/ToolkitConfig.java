@@ -62,7 +62,7 @@ public final class ToolkitConfig {
     public com.fishingpings.CatchPopupState.Position catchPopupPosition=com.fishingpings.CatchPopupState.Position.ABOVE_HOTBAR;
     public int catchPopupHudX=-1,catchPopupHudY=-1;
     private List<EarningsHudStack.Row> earningsHudOrder=EarningsHudStack.DEFAULT_ORDER;
-    public EarningsHud.Style earningsHudStyle=EarningsHud.Style.CLEAN;
+    public EarningsHud.Style earningsHudStyle=EarningsHud.Style.HORIZONTAL;
     public boolean earningsShowIcons=true;
     public int earningsHudSize=EarningsHud.DEFAULT_SIZE;
     public ChestHaul.Style haulOverlayStyle=ChestHaul.Style.CARD;
@@ -83,7 +83,7 @@ public final class ToolkitConfig {
     public double highlightOpacity=.39;
     public boolean boneLeggingsSpeedAlert=true;
     public boolean soulmateCooldownSound,shuffleDeckCooldownSound,otherSeasonalCooldownSounds;
-    RuneCooldownHud.Style runeCooldownHudStyle=RuneCooldownHud.Style.SERVER;
+    RuneCooldownHud.Style runeCooldownHudStyle=RuneCooldownHud.Style.PANEL;
     boolean runeCooldownHudVisible=true;
     boolean runeCooldownShowIcons=true;
     int runeCooldownHudX=RuneCooldownHud.DEFAULT_X,runeCooldownHudY=RuneCooldownHud.DEFAULT_Y;

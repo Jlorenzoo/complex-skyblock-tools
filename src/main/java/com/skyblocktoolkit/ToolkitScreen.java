@@ -1843,7 +1843,7 @@ public final class ToolkitScreen extends Screen {
 
     private void resetHudPositions() {
         var cfg = ToolkitConfig.get(); var c = ModConfig.getInstance();
-        c.setPosition(ModConfig.Position.TOP_CENTER); c.setOffset(0, 0); c.setAveragePosition(12, 42);
+        c.setPosition(ModConfig.Position.TOP_CENTER); c.setOffset(0, 0); c.setAveragePosition(12, 12);
         cfg.setEarningsHudOrder(EarningsHudStack.DEFAULT_ORDER);
         cfg.fishHudX = 12; cfg.fishHudY = 58; cfg.xpHudX = 12; cfg.xpHudY = 74; cfg.cropHarvestHudX = 12; cfg.cropHarvestHudY = 90;
         cfg.boneLeggingsHudX = -1; cfg.boneLeggingsHudY = 12; cfg.treasureHudX = -1; cfg.treasureHudY = 48; cfg.voiceHudX = 12; cfg.voiceHudY = 110;

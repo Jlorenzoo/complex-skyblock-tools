@@ -32,12 +32,12 @@ public final class RuneCooldownHud {
         boolean isCustom() { return this != SERVER; }
         boolean matchesEarningsSize() { return this == PANEL || this == INLINE; }
         static Style fromConfig(String v) {
-            if (v == null) return SERVER;
-            return switch (v) { case "CUSTOM", "HIDDEN", "COMPACT" -> COMPACT; case "DETAILED" -> DETAILED; case "PANEL" -> PANEL; case "INLINE" -> INLINE; case "BADGES" -> BADGES; case "MINIMAL" -> MINIMAL; default -> SERVER; };
+            if (v == null) return PANEL;
+            return switch (v) { case "CUSTOM", "HIDDEN", "COMPACT" -> COMPACT; case "DETAILED" -> DETAILED; case "INLINE" -> INLINE; case "BADGES" -> BADGES; case "MINIMAL" -> MINIMAL; case "SERVER" -> SERVER; default -> PANEL; };
         }
     }
 
-    static final int DEFAULT_X = 12, DEFAULT_Y = 10, DEFAULT_SIZE = 80;
+    static final int DEFAULT_X = 12, DEFAULT_Y = 31, DEFAULT_SIZE = 80;
     static final List<Integer> SIZES = List.of(60, 70, 80, 90, 100, 110, 120, 130, 140, 150);
 
     private record ColorSpan(int start, int end, int rgb) {}

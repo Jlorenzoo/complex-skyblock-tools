@@ -23,7 +23,7 @@ public class ModConfig {
     public boolean isHistoryMoneyOnly(){return historyMoneyOnly;}
     public void toggleHistoryFilter(){historyMoneyOnly=!historyMoneyOnly;save();}
     private boolean averageEnabled;
-    private int averageX=12,averageY=42;
+    private int averageX=12,averageY=12;
     public boolean isAverageEnabled(){return averageEnabled;}
     public void toggleAverage(){averageEnabled=!averageEnabled;BoosterStatsManager.resetAverage();save();}
     public int averageX(){return averageX;}

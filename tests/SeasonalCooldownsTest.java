@@ -179,9 +179,10 @@ public final class SeasonalCooldownsTest {
                 "Search finds Shuffle Deck in HUD & Overlays / Rune cooldowns");
         check(ToolkitSearch.find("rune cooldown size").stream().anyMatch(result -> "Rune cooldown size".equals(result.setting())),
                 "Search finds the rune HUD size control");
-        check(cfg.runeCooldownHudVisible && cfg.runeCooldownShowIcons && cfg.runeCooldownHudStyle == RuneCooldownHud.Style.SERVER,
-            "Existing profiles default to visible server cards with tool icons enabled");
-        check(RuneCooldownHud.Style.fromConfig("HIDDEN") == RuneCooldownHud.Style.COMPACT
+        check(cfg.runeCooldownHudVisible && cfg.runeCooldownShowIcons && cfg.runeCooldownHudStyle == RuneCooldownHud.Style.PANEL,
+            "New profiles default to visible unified panel with tool icons enabled");
+        check(RuneCooldownHud.Style.fromConfig("SERVER") == RuneCooldownHud.Style.SERVER
+                && RuneCooldownHud.Style.fromConfig("HIDDEN") == RuneCooldownHud.Style.COMPACT
                 && RuneCooldownHud.Style.fromConfig("CUSTOM") == RuneCooldownHud.Style.COMPACT
                 && RuneCooldownHud.Style.fromConfig("DETAILED") == RuneCooldownHud.Style.DETAILED
                 && RuneCooldownHud.Style.fromConfig("PANEL") == RuneCooldownHud.Style.PANEL
