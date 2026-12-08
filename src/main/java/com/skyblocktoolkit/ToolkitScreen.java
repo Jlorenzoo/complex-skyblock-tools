@@ -29,7 +29,9 @@ public final class ToolkitScreen extends Screen {
     private static final int DOCK_PILL_W = 56, DOCK_PILL_H = 18, DOCK_GAP = 6, DOCK_PAD = 4;
     private static final int DOCK_W = DOCK_PILL_W * 2 + DOCK_GAP + DOCK_PAD * 2, DOCK_H = DOCK_PILL_H + 6;
 
-    private record Dropdown(Button anchor, List<String> labels, int selected, IntConsumer choose) {}
+    private record Dropdown(Button anchor, List<String> labels, int selected, IntConsumer choose, IntConsumer preview) {
+        Dropdown(Button anchor, List<String> labels, int selected, IntConsumer choose) { this(anchor, labels, selected, choose, null); }
+    }
     private record SubTab(String label, String compact, String summary) {}
     private record SidebarLabel(String text, int y) {}
     private record SearchTopic(int page, String category, String section, String subPage) {}
@@ -78,42 +80,32 @@ public final class ToolkitScreen extends Screen {
     private final List<Panel> panels = new ArrayList<>();
 
     private static final Map<Integer, List<SubTab>> SECTIONS = Map.of(
-        2, List.of(
-            new SubTab("Crops & HUDs", "Crops", "Clear Harvest, crop earnings & harvest rate"),
-            new SubTab("Shards & Realm", "Shards", "Gold shards, Vote Keys & Realm crop payments")),
         3, List.of(
-            new SubTab("Regular", "Regular", "Fishing earnings, bite & depleted alerts"),
-            new SubTab("Void Rod", "Void", seasonalSubtitle("void_rod", "Seasonal Fishing Rod · Reel depth & line-snap cues")),
-            new SubTab("Oni Rod", "Oni", seasonalSubtitle("oni_rod", "Seasonal Fishing Rod · Cursed Energy chime & earnings"))),
+            new SubTab("Regular", "Regular", "Fishing earnings window, alerts & catch popup"),
+            new SubTab("Void Rod", "Void", seasonalSubtitle("void_rod", "Seasonal Fishing Rod · Bossbar depth & line-snap cues")),
+            new SubTab("Oni Rod", "Oni", seasonalSubtitle("oni_rod", "Seasonal Fishing Rod · Cursed Energy chime"))),
         1, List.of(
             new SubTab("Timers & alerts", "Timers", "Money & XP timers, appearance & alert banners"),
             new SubTab("Coconuts", "Coconuts", "Sound, banners & minimum boost threshold"),
             new SubTab("History", "History", "Bonus earnings, coconut procs & item log")),
         13, List.of(
             new SubTab("Item stats", "Items", "Individual items, sessions & area breakdown"),
-            new SubTab("Rate tests", "Rates", "Measure hourly money or Minecraft XP rate"),
-            new SubTab("XP & Mining", "XP", "XP per hour HUD & booster accounting")),
+            new SubTab("Rate tests", "Rates", "Measure hourly money or Minecraft XP rate")),
         PRICES_PAGE, List.of(
             new SubTab("Farming & GC", "General", "GC exchange rate, Realm crops, shards & Vote Keys"),
             new SubTab("Fish (/pw)", "/pw", "Fish estimate source, Fish Market sync & /pw rates"),
             new SubTab("Fish (/sell)", "/sell", "Base prices, current prices & fish shop"),
             new SubTab("Shared", "Sync", "Automatic updates for everyone using the mod")),
-        4, List.of(
-            new SubTab("All HUDs", "All", "Visibility, styles & positions"),
-            new SubTab("Earnings & Voice", "Stats", "Earnings HUD appearance & Voice/Music status"),
-            new SubTab("Runes & Gear", "Runes", "Rune cooldowns, sounds & Bone Leggings HUD"),
-            new SubTab("Treasure", "Chest", "Treasure chest timer, discoveries & appearance"),
-            new SubTab("Chef", "Chef", "Auto-start timer when depositing Chef ingredients")),
         6, List.of(
             new SubTab("Keybinds", "Keys", "Global keybinds & tooltip copy"),
-            new SubTab("Display & AFK", "AFK", "Fullbright, potion icons & AFK blackout screen"),
+            new SubTab("Display & AFK", "AFK", "Clear Harvest, fullbright, potion icons & AFK blackout"),
             new SubTab("Chat & Sounds", "Chat", "Chat copy, appearance, sale alerts & Sound Library"),
             new SubTab("Updates", "Update", "Auto-join, resource packs & mod updates")));
 
     private record Category(int page, String title, String compact, String icon) {}
 
     private static final List<Category> CATEGORIES = List.of(
-        new Category(2, "Farming", "Farm", "farm"),
+        new Category(2, "Trackers", "Track", "farm"),
         new Category(3, "Fishing", "Fish", "fish"),
         new Category(1, "Boosters", "Boost", "boost"),
         new Category(HAUL_PAGE, "Current Haul", "Haul", "haul"),
@@ -360,7 +352,7 @@ public final class ToolkitScreen extends Screen {
         }
         boolean spacious = h >= 350;
         int labelGap = spacious ? 10 : 8, pitch = spacious ? 22 : 20, curY = y + (spacious ? 72 : 68);
-        int[] groupStarts = {0, 3, 6}; String[] groupTitles = {"GAMEPLAY", "ECONOMY", "INTERFACE"}; int gIdx = 0;
+        int[] groupStarts = {0, 2, 6}; String[] groupTitles = {"GAMEPLAY", "ECONOMY", "INTERFACE"}; int gIdx = 0;
         for (int i = 0; i < CATEGORIES.size(); i++) {
             if (gIdx < groupStarts.length && i == groupStarts[gIdx]) {
                 if (i > 0) curY += spacious ? 6 : 3;
@@ -470,9 +462,12 @@ public final class ToolkitScreen extends Screen {
             buildSubHeader();
             String topic = activeTopic();
             cachedHeaderTitle = categoryTitle(page);
-            cachedHeaderDesc = subPage != null ? (topic + " · " + subPage)
+            cachedHeaderDesc = subPage != null ? (topic != null ? topic + " · " + subPage : subPage)
                 : (page == 1 && "History".equals(topic) && boosterHistorySelectedId >= 0 && BoosterStatsManager.history().find(boosterHistorySelectedId) != null) ? "Extra booster earnings · shop trades excluded"
-                : subTabs().stream().filter(t -> t.label().equals(topic)).map(SubTab::summary).findFirst().orElse(page == HAUL_PAGE ? "Chest scans, /sell values & booster profit" : "");
+                : subTabs().stream().filter(t -> t.label().equals(topic)).map(SubTab::summary).findFirst().orElse(
+                    page == HAUL_PAGE ? "Chest scans, /sell values & booster profit"
+                    : page == 2 ? "Toggle what Complexify tracks across farming, fishing & XP"
+                    : page == 4 ? "Toggle HUDs and click Edit to configure settings & appearance" : "");
             buildTopic(page);
         }
         contentHeight = ToolkitLayout.settingY(contentHeight);
@@ -519,87 +514,57 @@ public final class ToolkitScreen extends Screen {
 
     private void farming() {
         var tk = ToolkitConfig.get(); var money = ModConfig.getInstance();
-        if (topic("Crops & HUDs")) {
-            toggle("Clear Harvest textures", "Dim immature crops to spot ready plants.", 16, ClearHarvest::isEnabled, () -> ClearHarvest.toggle(Minecraft.getInstance()));
-            toggle("Crop earnings HUD", 48, () -> tk.cropEarningsHud, () -> tk.cropEarningsHud = !tk.cropEarningsHud);
-            toggle("Harvest per hour HUD", 72, () -> tk.cropHarvestHud, () -> tk.cropHarvestHud = !tk.cropHarvestHud);
-            toggle("Include boosters in crop average", 96, money::includesBoostersInAverage, money::toggleAverageBoosters);
-            if (searchTopic == null) { addPanel(120, 22); cardText(CropHarvestTracker::averageLabel, 127, ToolkitTheme.palette().accent(), 1, 8); }
-            link("Edit prices", 148, PRICES_PAGE, "Farming & GC");
-            button("Compare income: Rate tests", 174, () -> { tk.rateTestXp = false; openTarget(13, "Rate tests", null); });
-        }
-        if (topic("Shards & Realm")) {
-            toggle("Include gold shards in income", "Silent farming drops need a held hoe.", 16, () -> tk.includeGoldShards, () -> tk.includeGoldShards = !tk.includeGoldShards);
-            toggle("Include Vote Keys in earnings HUD", 48, () -> tk.includeVoteKeys, () -> tk.includeVoteKeys = !tk.includeVoteKeys);
-            toggle("Include Realm crop payments", "Add harvest rate to earnings only in Realm.", 72, () -> tk.realmCropIncome, () -> tk.realmCropIncome = !tk.realmCropIncome);
-            if (searchTopic == null) { addPanel(98, 34); cardText(GoldShardTracker::label, 104, ToolkitTheme.palette().accent(), 1, 8); cardText(CropHarvestTracker::realmIncomeLabel, 117, ToolkitTheme.palette().text(), 1, 8); }
-            link("Edit farming prices", 138, PRICES_PAGE, "Farming & GC");
-        }
+        sectionHeading("Activities & income", 16);
+        toggleCell("Crop harvesting", 30, 0, () -> tk.cropHarvestHud, () -> tk.cropHarvestHud = !tk.cropHarvestHud, ToolkitTheme.iconStack(Items.WHEAT));
+        toggleCell("Money (crops)", 30, 1, () -> tk.cropEarningsHud, () -> tk.cropEarningsHud = !tk.cropEarningsHud, ToolkitTheme.iconStack(Items.EMERALD));
+        toggleCell("Money (fishing)", 54, 0, () -> tk.fishEarningsHud, () -> tk.fishEarningsHud = !tk.fishEarningsHud, ToolkitTheme.iconStack(Items.COD));
+        toggleCell("Gold shards", 54, 1, () -> tk.includeGoldShards, () -> tk.includeGoldShards = !tk.includeGoldShards, ToolkitTheme.iconStack(Items.GOLD_NUGGET));
+        toggleCell("Vote keys", 78, 0, () -> tk.includeVoteKeys, () -> tk.includeVoteKeys = !tk.includeVoteKeys, ToolkitTheme.iconStack(Items.TRIPWIRE_HOOK));
+        toggleCell("Realm crops", 78, 1, () -> tk.realmCropIncome, () -> tk.realmCropIncome = !tk.realmCropIncome, ToolkitTheme.iconStack(Items.GOLDEN_HOE));
+        toggleCell("XP per hour", 102, 0, () -> tk.xpEarningsHud, () -> tk.xpEarningsHud = !tk.xpEarningsHud, ToolkitTheme.iconStack(Items.EXPERIENCE_BOTTLE));
+        sectionHeading("Boosters in averages", 132);
+        toggleCell("Money boosters", 146, 0, money::includesBoostersInAverage, money::toggleAverageBoosters, ToolkitTheme.waterPotionStack());
+        toggleCell("XP boosters", 146, 1, () -> tk.xpIncludesBoosters, () -> tk.xpIncludesBoosters = !tk.xpIncludesBoosters, ToolkitTheme.jumpPotionStack());
     }
 
     private void fishing() {
         var f = ToolkitMod.FISHING; var fc = f.settings(); var tk = ToolkitConfig.get();
         if (topic("Regular")) {
             if (inMain()) {
-                toggle("Fishing earnings HUD", 16, () -> tk.fishEarningsHud, () -> tk.fishEarningsHud = !tk.fishEarningsHud);
-                setting("Earnings window", 40, () -> fc.earningsWindow == 60 ? "60 seconds" : "5 minutes", () -> fc.earningsWindow = fc.earningsWindow == 60 ? 300 : 60);
-                if (searchTopic == null) { addPanel(64, 22); cardText(() -> fc.hasPrices() ? ToolkitMod.fishingLabel() : "Set fish prices to estimate earnings.", 71, ToolkitTheme.palette().text(), 1, 8); }
-                toggleWithDetail("Depleted area", null, 92, () -> fc.warningEnabled, () -> { fc.warningEnabled = !fc.warningEnabled; f.warningChanged(); },
-                    "Sounds", page, "Regular", "Sounds & volume");
-                toggleWithDetail("Catch popup", null, 118, () -> tk.catchPopupHud, () -> tk.catchPopupHud = !tk.catchPopupHud,
-                    "Options", page, "Regular", "Catch popup options");
-                link("Edit fish prices", 144, PRICES_PAGE, "Fish (/pw)");
-            }
-            if (inSub("Catch popup options")) {
-                int options = styleSetting("Catch popup style", CatchPopupHud.Style.values(), () -> tk.catchPopupStyle, style -> tk.catchPopupStyle = style,
-                    style -> style.label, style -> style.description,
-                    (style, g, mc, x, y, w, h) -> CatchPopupHud.renderStylePreview(g, mc, style, x, y, w, h));
-                setting("Catch popup position", options, () -> tk.catchPopupPosition.label, () -> {
-                    tk.catchPopupPosition = tk.catchPopupPosition.nextPreset();
-                    tk.catchPopupHudX = -1;
-                    tk.catchPopupHudY = -1;
-                });
-                button("Preview catch popup", options + 24, CatchPopupHud::preview);
-                button("Move catch popup", options + 48, () -> { go(5); selectedHudId = CATCH_HUD_ID; });
+                setting("Earnings window", 16, () -> fc.earningsWindow == 60 ? "60 seconds" : "5 minutes", () -> fc.earningsWindow = fc.earningsWindow == 60 ? 300 : 60, ToolkitTheme.iconStack(Items.CLOCK));
+                toggleWithDetail("Depleted area", null, 40, () -> fc.warningEnabled, () -> { fc.warningEnabled = !fc.warningEnabled; f.warningChanged(); },
+                    "Sounds", page, "Regular", "Sounds & volume", ToolkitTheme.iconStack(Items.BELL));
+                toggleWithDetail("Catch popup", null, 64, () -> tk.catchPopupHud, () -> tk.catchPopupHud = !tk.catchPopupHud,
+                    "Edit", 4, null, "Catch popup", ToolkitTheme.iconStack(Items.TROPICAL_FISH));
+                link("Edit fish prices", 88, PRICES_PAGE, "Fish (/pw)");
             }
             if (inSub("Sounds & volume")) {
-                dropdown("Bite sound", 16, () -> fc.biteSound.label, this::openBiteSounds);
-                slider("Bite sound volume", 40, fc.biteSoundVolume, FishingConfig.MAX_BITE_SOUND_VOLUME, v -> fc.biteSoundVolume = (float) v);
-                button("Preview bite sound", 66, f::previewBite);
-                dropdown("Depleted alert sound", 96, () -> tk.audioChoice(ToolkitAudio.Cue.DEPLETED).label, a -> openAudioSamples(a, ToolkitAudio.Cue.DEPLETED));
-                slider("Fishing alert volume", 120, fc.volume, 3, v -> fc.volume = (float) v);
-                button("Preview depleted warning", 146, f::previewWarning);
+                biteSoundBlock(16);
+                soundBlock("Depleted alert sound", 64, ToolkitAudio.Cue.DEPLETED);
             }
         }
         if (topic("Void Rod")) {
             if (inMain()) {
-                toggleCell("Ready to reel", 16, 0, () -> fc.depthEnabled, () -> fc.depthEnabled = !fc.depthEnabled);
-                toggleCell("Snapped line (Void Rod)", 16, 1, () -> fc.snapEnabled, () -> fc.snapEnabled = !fc.snapEnabled);
-                label("Target depth for the Void Rod reel alert.", 44);
-                reelDepth(58);
-                drill("Sounds & previews", 102, () -> tk.audioChoice(ToolkitAudio.Cue.READY).label, "Sounds & previews");
+                toggleCell("Ready to reel", 16, 0, () -> fc.depthEnabled, () -> fc.depthEnabled = !fc.depthEnabled, ToolkitTheme.customModelStack(Items.FISHING_ROD, 50f));
+                toggleCell("Snapped line (Void Rod)", 16, 1, () -> fc.snapEnabled, () -> fc.snapEnabled = !fc.snapEnabled, ToolkitTheme.iconStack(Items.FISHING_ROD));
+                reelDepth(44);
+                drill("Sounds & volume", 86, () -> tk.audioChoice(ToolkitAudio.Cue.READY).label, "Sounds & previews");
             }
             if (inSub("Sounds & previews")) {
-                dropdown("Ready alert sound", 16, () -> tk.audioChoice(ToolkitAudio.Cue.READY).label, a -> openAudioSamples(a, ToolkitAudio.Cue.READY));
-                dropdown("Snap alert sound", 40, () -> tk.audioChoice(ToolkitAudio.Cue.SNAP).label, a -> openAudioSamples(a, ToolkitAudio.Cue.SNAP));
-                slider("Fishing alert volume", 64, fc.volume, 3, v -> fc.volume = (float) v);
-                pair(() -> "Preview ready", f::previewDepth, () -> "Preview snap", f::previewSnap, 90);
+                soundBlock("Ready alert sound", 16, ToolkitAudio.Cue.READY);
+                soundBlock("Snap alert sound", 64, ToolkitAudio.Cue.SNAP);
             }
         }
         if (topic("Oni Rod")) {
             if (inMain()) {
                 toggleWithDetail("Oni Rod full-energy chime", "Two rising cues lead into the full-energy chime.", 16,
-                    () -> fc.oniEnergyAlert, () -> fc.oniEnergyAlert = !fc.oniEnergyAlert, "Sounds", page, "Oni Rod", "Chime sounds & previews");
-                toggle("Fishing earnings HUD", 48, () -> tk.fishEarningsHud, () -> tk.fishEarningsHud = !tk.fishEarningsHud);
-                label("Fishing HUD uses up to 1 hour of Oni rewards.", 72);
-                link("Edit fish prices", 90, PRICES_PAGE, "Fish (/pw)");
+                    () -> fc.oniEnergyAlert, () -> fc.oniEnergyAlert = !fc.oniEnergyAlert, "Sounds", page, "Oni Rod", "Chime sounds & previews", ToolkitTheme.iconStack(Items.BLAZE_POWDER));
+                link("Edit fish prices", 40, PRICES_PAGE, "Fish (/pw)");
             }
             if (inSub("Chime sounds & previews")) {
-                dropdown("Two away sound", 16, () -> tk.audioChoice(ToolkitAudio.Cue.ONI_TWO).label, a -> openAudioSamples(a, ToolkitAudio.Cue.ONI_TWO));
-                dropdown("One away sound", 40, () -> tk.audioChoice(ToolkitAudio.Cue.ONI_ONE).label, a -> openAudioSamples(a, ToolkitAudio.Cue.ONI_ONE));
-                dropdown("Full energy sound", 64, () -> tk.audioChoice(ToolkitAudio.Cue.ONI_FULL).label, a -> openAudioSamples(a, ToolkitAudio.Cue.ONI_FULL));
-                pair(() -> "Preview two away", () -> f.previewOniCue(FishingSignals.OniCue.TWO_AWAY), () -> "Preview one away", () -> f.previewOniCue(FishingSignals.OniCue.ONE_AWAY), 92);
-                button("Preview full energy", 116, () -> f.previewOniCue(FishingSignals.OniCue.FULL));
+                soundBlock("Two away sound", 16, ToolkitAudio.Cue.ONI_TWO);
+                soundBlock("One away sound", 64, ToolkitAudio.Cue.ONI_ONE);
+                soundBlock("Full energy sound", 112, ToolkitAudio.Cue.ONI_FULL);
             }
         }
     }
@@ -608,27 +573,22 @@ public final class ToolkitScreen extends Screen {
         var tk = ToolkitConfig.get();
         if (topic("Timers & alerts")) {
             if (inMain()) {
-                toggleCell("Money timer", 16, 0, () -> tk.boosterHud, () -> tk.boosterHud = !tk.boosterHud);
-                toggleCell("XP timer", 16, 1, () -> tk.xpBoosterHud, () -> tk.xpBoosterHud = !tk.xpBoosterHud);
-                if (searchTopic == null) {
-                    addPanel(40, 34);
-                    cardText(() -> timerStatus(BoosterTimers.Type.MONEY), 46, ToolkitTheme.palette().moneyText(), 1, 8);
-                    cardText(() -> timerStatus(BoosterTimers.Type.XP), 59, ToolkitTheme.palette().xpText(), 1, 8);
-                }
-                toggle("5-second reminder", "Soft highlight when a visible timer is ending.", 80, () -> tk.boosterReminder, () -> tk.boosterReminder = !tk.boosterReminder);
-                drill("Appearance & style", 114, () -> tk.boosterHudStyle.label, "Appearance & style");
+                toggleCell("Money timer", 16, 0, () -> tk.boosterHud, () -> tk.boosterHud = !tk.boosterHud, ToolkitTheme.waterPotionStack());
+                toggleCell("XP timer", 16, 1, () -> tk.xpBoosterHud, () -> tk.xpBoosterHud = !tk.xpBoosterHud, ToolkitTheme.jumpPotionStack());
+                toggle("5-second reminder", "Soft highlight when a visible timer is ending.", 40, () -> tk.boosterReminder, () -> tk.boosterReminder = !tk.boosterReminder, ToolkitTheme.iconStack(Items.CLOCK));
+                drill("Appearance & style", 64, () -> tk.boosterHudStyle.label, "Appearance & style");
                 int alertCount = (tk.moneyVisualAlert ? 1 : 0) + (tk.xpVisualAlert ? 1 : 0) + (tk.boosterExpiringAlert ? 1 : 0) + (tk.expiringFlash ? 1 : 0);
-                drill("Banners & flashes", 138, () -> alertCount + " active", "Banners & flashes");
+                drill("Banners & flashes", 88, () -> alertCount + " active", "Banners & flashes");
             }
             if (inSub("Appearance & style")) {
-                int options = styleSetting("Booster timer style", BoosterTimerHud.Style.values(), () -> tk.boosterHudStyle, style -> tk.boosterHudStyle = style,
+                toggle("Show timer icons", 16, () -> tk.boosterShowIcons, () -> tk.boosterShowIcons = !tk.boosterShowIcons);
+                styleSetting("Booster timer style", 44, BoosterTimerHud.Style.values(), () -> tk.boosterHudStyle, style -> tk.boosterHudStyle = style,
                     style -> style.label, style -> style.description,
                     (style, g, mc, x, y, w, h) -> BoosterTimerHud.renderStylePreview(g, mc, style, x, y, w, h, tk.boosterShowIcons));
-                toggle("Show timer icons", options, () -> tk.boosterShowIcons, () -> tk.boosterShowIcons = !tk.boosterShowIcons);
             }
             if (inSub("Banners & flashes")) {
-                toggle("Money alert", 16, () -> tk.moneyVisualAlert, () -> tk.moneyVisualAlert = !tk.moneyVisualAlert);
-                toggle("XP alert", 40, () -> tk.xpVisualAlert, () -> tk.xpVisualAlert = !tk.xpVisualAlert);
+                toggle("Money alert", 16, () -> tk.moneyVisualAlert, () -> tk.moneyVisualAlert = !tk.moneyVisualAlert, ToolkitTheme.waterPotionStack());
+                toggle("XP alert", 40, () -> tk.xpVisualAlert, () -> tk.xpVisualAlert = !tk.xpVisualAlert, ToolkitTheme.jumpPotionStack());
                 toggle("Ending banner", 64, () -> tk.boosterExpiringAlert, () -> tk.boosterExpiringAlert = !tk.boosterExpiringAlert);
                 toggle("Ending screen flash", 88, () -> tk.expiringFlash, () -> tk.expiringFlash = !tk.expiringFlash);
                 pair(() -> "Preview money", VisualAlertOverlay::previewMoneyAlert, () -> "Preview XP", VisualAlertOverlay::previewXpAlert, 116);
@@ -637,16 +597,16 @@ public final class ToolkitScreen extends Screen {
         }
         if (topic("Coconuts")) {
             if (inMain()) {
-                toggleCell("Coconut sound", 16, 0, () -> tk.coconutSoundEnabled, () -> tk.coconutSoundEnabled = !tk.coconutSoundEnabled);
-                toggleCell("Coconut banner", 16, 1, () -> tk.coconutVisualAlert, () -> tk.coconutVisualAlert = !tk.coconutVisualAlert);
-                toggle("Coconut screen flash", 40, () -> tk.coconutFlash, () -> tk.coconutFlash = !tk.coconutFlash);
-                thresholdField(66);
-                hintFor("Minimum boost (%)", () -> "0 = every money boost", 86);
-                drill("Sound & previews", 104, () -> tk.audioChoice(ToolkitAudio.Cue.COCONUT).label, "Sound & previews");
+                var coco = ToolkitTheme.customModelStack(Items.COOKIE, 25f);
+                toggleCell("Coconut sound", 16, 0, () -> tk.coconutSoundEnabled, () -> tk.coconutSoundEnabled = !tk.coconutSoundEnabled, coco);
+                toggleCell("Coconut banner", 16, 1, () -> tk.coconutVisualAlert, () -> tk.coconutVisualAlert = !tk.coconutVisualAlert, coco);
+                toggle("Coconut screen flash", 40, () -> tk.coconutFlash, () -> tk.coconutFlash = !tk.coconutFlash, ToolkitTheme.iconStack(Items.GLOWSTONE_DUST));
+                thresholdField(64);
+                drill("Sound & previews", 88, () -> tk.audioChoice(ToolkitAudio.Cue.COCONUT).label, "Sound & previews");
             }
             if (inSub("Sound & previews")) {
-                dropdown("Coconut alert sound", 16, () -> tk.audioChoice(ToolkitAudio.Cue.COCONUT).label, a -> openAudioSamples(a, ToolkitAudio.Cue.COCONUT));
-                pair(() -> "Preview sound", CoconutNotifier::preview, () -> "Preview coconut", VisualAlertOverlay::previewCoconutAlert, 44);
+                soundBlock("Coconut alert sound", 16, ToolkitAudio.Cue.COCONUT);
+                button("Preview coconut", 64, VisualAlertOverlay::previewCoconutAlert);
             }
         }
         if (topic("History")) boosterHistory();
@@ -654,154 +614,119 @@ public final class ToolkitScreen extends Screen {
 
     private void hudOverlays() {
         var cfg = ToolkitConfig.get();
-        if (topic("All HUDs")) {
-            int half = (layout.bodyWidth() - 8) / 2;
-            int editTop = settingTop("Edit HUD positions", 16, 20);
-            if (editTop >= 0) addAction(() -> "Edit HUD positions", editTop, 0, searchTopic == null ? half : layout.bodyWidth(), () -> go(5));
-            int resetTop = settingTop("Reset HUD positions", 16, 20);
-            if (resetTop >= 0) addAction(() -> System.currentTimeMillis() < hudResetConfirmUntil ? "Confirm reset" : "Reset HUD positions", resetTop, searchTopic == null ? half + 8 : 0, searchTopic == null ? layout.bodyWidth() - 8 - half : layout.bodyWidth(), () -> {
-                long now = System.currentTimeMillis();
-                if (now < hudResetConfirmUntil) { resetHudPositions(); hudResetConfirmUntil = 0; } else hudResetConfirmUntil = now + 3000L;
+        if (inMain()) {
+            sectionHeading("Configurable HUDs", 16);
+            toggleWithDetail("Booster timers", null, 30, () -> cfg.boosterHud, () -> cfg.boosterHud = !cfg.boosterHud,
+                "Edit", 4, null, "Booster timers", ToolkitTheme.waterPotionStack());
+            toggleWithDetail("Earnings HUD", null, 54, () -> cfg.cropEarningsHud, () -> cfg.cropEarningsHud = !cfg.cropEarningsHud,
+                "Edit", 4, null, "Earnings HUD", ToolkitTheme.iconStack(Items.WHEAT));
+            toggleWithDetail("Rune cooldowns", null, 78, () -> cfg.runeCooldownHudVisible, () -> cfg.runeCooldownHudVisible = !cfg.runeCooldownHudVisible,
+                "Edit", 4, null, "Rune cooldowns", ToolkitTheme.iconStack(Items.AMETHYST_SHARD));
+            toggleWithDetail("Treasure chest timer", "Auto-syncs & persists across teleports.", 102, () -> cfg.treasureChestHud, () -> cfg.treasureChestHud = !cfg.treasureChestHud,
+                "Edit", 4, null, "Treasure chests", ToolkitTheme.iconStack(Items.CHEST_MINECART));
+            toggleWithDetail("Bone Leggings", null, 126, () -> cfg.boneLeggingsHud, () -> cfg.boneLeggingsHud = !cfg.boneLeggingsHud,
+                "Edit", 4, null, "Bone Leggings", BoneLeggingsTracker.getItemStack(Minecraft.getInstance()));
+            toggleWithDetail("Chef timer", "Per-island timer; starts on ingredient deposit.", 150, () -> cfg.chefTimerEnabled, () -> { cfg.chefTimerEnabled = !cfg.chefTimerEnabled; if (!cfg.chefTimerEnabled) ChefTimerTracker.clear(); },
+                "Edit", 4, null, "Chef timer", ToolkitTheme.iconStack(Items.CAKE));
+            toggleWithDetail("Catch popup", null, 174, () -> cfg.catchPopupHud, () -> cfg.catchPopupHud = !cfg.catchPopupHud,
+                "Edit", 4, null, "Catch popup", ToolkitTheme.iconStack(Items.TROPICAL_FISH));
+
+            sectionHeading("Quick toggles", 204);
+            toggleCell("XP timer", 218, 0, () -> cfg.xpBoosterHud, () -> cfg.xpBoosterHud = !cfg.xpBoosterHud, ToolkitTheme.jumpPotionStack());
+            toggleCell("Fishing earnings", 218, 1, () -> cfg.fishEarningsHud, () -> cfg.fishEarningsHud = !cfg.fishEarningsHud, ToolkitTheme.iconStack(Items.COD));
+            toggleCell("XP per hour", 242, 0, () -> cfg.xpEarningsHud, () -> cfg.xpEarningsHud = !cfg.xpEarningsHud, ToolkitTheme.iconStack(Items.EXPERIENCE_BOTTLE));
+            toggleCell("Harvest / hour", 242, 1, () -> cfg.cropHarvestHud, () -> cfg.cropHarvestHud = !cfg.cropHarvestHud, ToolkitTheme.iconStack(Items.GOLDEN_HOE));
+            toggleCell("Voice & music", 266, 0, () -> cfg.voiceMusicHud, () -> cfg.voiceMusicHud = !cfg.voiceMusicHud, ToolkitTheme.iconStack(Items.MUSIC_DISC_CAT));
+            toggleCell("Rate test info", 266, 1, () -> cfg.rateTestHud, () -> cfg.rateTestHud = !cfg.rateTestHud, ToolkitTheme.iconStack(Items.CLOCK));
+            toggleCell("Potion icons", 290, 0, () -> cfg.showStatusEffects, () -> cfg.showStatusEffects = !cfg.showStatusEffects, ToolkitTheme.iconStack(Items.POTION));
+            return;
+        }
+        if (inSub("Booster timers")) {
+            toggleCell("Money timer", 16, 0, () -> cfg.boosterHud, () -> cfg.boosterHud = !cfg.boosterHud, ToolkitTheme.waterPotionStack());
+            toggleCell("XP timer", 16, 1, () -> cfg.xpBoosterHud, () -> cfg.xpBoosterHud = !cfg.xpBoosterHud, ToolkitTheme.jumpPotionStack());
+            toggleCell("5-second reminder", 40, 0, () -> cfg.boosterReminder, () -> cfg.boosterReminder = !cfg.boosterReminder, ToolkitTheme.iconStack(Items.CLOCK));
+            toggleCell("Show timer icons", 40, 1, () -> cfg.boosterShowIcons, () -> cfg.boosterShowIcons = !cfg.boosterShowIcons);
+            sectionHeading("Appearance", 68);
+            styleSetting("Booster timer style", 82, BoosterTimerHud.Style.values(), () -> cfg.boosterHudStyle, style -> cfg.boosterHudStyle = style,
+                style -> style.label, style -> style.description,
+                (style, g, mc, x, y, w, h) -> BoosterTimerHud.renderStylePreview(g, mc, style, x, y, w, h, cfg.boosterShowIcons));
+        }
+        if (inSub("Earnings HUD")) {
+            toggleCell("Crop earnings", 16, 0, () -> cfg.cropEarningsHud, () -> cfg.cropEarningsHud = !cfg.cropEarningsHud, ToolkitTheme.iconStack(Items.WHEAT));
+            toggleCell("Fishing earnings", 16, 1, () -> cfg.fishEarningsHud, () -> cfg.fishEarningsHud = !cfg.fishEarningsHud, ToolkitTheme.iconStack(Items.COD));
+            toggleCell("XP per hour", 40, 0, () -> cfg.xpEarningsHud, () -> cfg.xpEarningsHud = !cfg.xpEarningsHud, ToolkitTheme.iconStack(Items.EXPERIENCE_BOTTLE));
+            toggleCell("Harvest / hour", 40, 1, () -> cfg.cropHarvestHud, () -> cfg.cropHarvestHud = !cfg.cropHarvestHud, ToolkitTheme.iconStack(Items.GOLDEN_HOE));
+            toggle("Show stat icons", 64, () -> cfg.earningsShowIcons, () -> cfg.earningsShowIcons = !cfg.earningsShowIcons);
+            dropdown("Earnings HUD size", 88, () -> cfg.earningsHudSize + "%", a -> openDropdown(a, EarningsHud.SIZES, cfg.earningsHudSize, sz -> sz + "%", sz -> cfg.earningsHudSize = sz));
+            sectionHeading("Appearance", 116);
+            styleSetting("Earnings HUD style", 130, EarningsHud.Style.values(), () -> cfg.earningsHudStyle, style -> cfg.earningsHudStyle = style,
+                style -> style.label, style -> style.description,
+                (style, g, mc, x, y, w, h) -> EarningsHud.renderStylePreview(g, mc, style, x, y, w, h, cfg.earningsShowIcons));
+        }
+        if (inSub("Rune cooldowns")) {
+            toggle("Show tool icons", 16, () -> cfg.runeCooldownShowIcons, () -> cfg.runeCooldownShowIcons = !cfg.runeCooldownShowIcons);
+            dropdown("Rune cooldown size", 40, () -> cfg.runeCooldownHudSize + "%", a -> openDropdown(a, RuneCooldownHud.SIZES, cfg.runeCooldownHudSize, sz -> sz + "%", sz -> {
+                cfg.runeCooldownHudSize = sz; if (!cfg.runeCooldownHudStyle.isCustom()) cfg.runeCooldownHudStyle = RuneCooldownHud.Style.COMPACT;
+            }));
+            sectionHeading("Cooldown sounds", 68);
+            toggleCell("Soulmate", 82, 0, () -> cfg.soulmateCooldownSound, () -> cfg.soulmateCooldownSound = !cfg.soulmateCooldownSound);
+            toggleCell("Shuffle Deck", 82, 1, () -> cfg.shuffleDeckCooldownSound, () -> cfg.shuffleDeckCooldownSound = !cfg.shuffleDeckCooldownSound);
+            toggle("Other seasonal abilities", 106, () -> cfg.otherSeasonalCooldownSounds, () -> cfg.otherSeasonalCooldownSounds = !cfg.otherSeasonalCooldownSounds);
+            soundBlock("Cooldown sound", 130, ToolkitAudio.Cue.SEASONAL_COOLDOWN);
+            sectionHeading("Appearance", 180);
+            styleSetting("Rune cooldown display", 194, RuneCooldownHud.Style.values(), () -> cfg.runeCooldownHudStyle, style -> cfg.runeCooldownHudStyle = style,
+                style -> style.label, style -> style.description,
+                (style, g, mc, x, y, w, h) -> RuneCooldownHud.renderStylePreview(g, mc, style, x, y, w, h, cfg.runeCooldownShowIcons));
+        }
+        if (inSub("Treasure chests")) {
+            toggle("Auto-sync timer (/treasurechest)", 16, () -> cfg.treasureAutoSync, () -> cfg.treasureAutoSync = !cfg.treasureAutoSync);
+            toggleCell("Only show last 30s", 40, 0, () -> cfg.treasureLastThirtySeconds, () -> cfg.treasureLastThirtySeconds = !cfg.treasureLastThirtySeconds);
+            toggleCell("Discovered chests", 40, 1, () -> cfg.treasureShowChests, () -> cfg.treasureShowChests = !cfg.treasureShowChests);
+            toggleCell("Reward estimates", 64, 0, () -> cfg.treasureInferOpens, () -> cfg.treasureInferOpens = !cfg.treasureInferOpens);
+            toggleCell("Show treasure icons", 64, 1, () -> cfg.treasureShowIcons, () -> cfg.treasureShowIcons = !cfg.treasureShowIcons);
+            toggle("Treasure background", 88, () -> cfg.treasureBackground, () -> cfg.treasureBackground = !cfg.treasureBackground);
+            setting("Chest details duration", 112, () -> cfg.treasureDetailsSeconds + "s", () -> cfg.treasureDetailsSeconds = cfg.treasureDetailsSeconds >= 300 ? 30 : cfg.treasureDetailsSeconds + 30);
+            setting("Treasure HUD scale", 136, () -> Math.round(cfg.treasureScale * 100) + "%", () -> cfg.treasureScale = cfg.treasureScale >= 1.5 ? .6 : Math.min(1.5, Math.round((cfg.treasureScale + .1) * 10) / 10.0));
+            sectionHeading("Appearance", 164);
+            styleSetting("Treasure HUD style", 178, TreasureChestTracker.Style.values(), () -> cfg.treasureHudStyle, style -> cfg.treasureHudStyle = style,
+                style -> style.label, style -> style.description,
+                (style, g, mc, x, y, w, h) -> TreasureChestTracker.renderStylePreview(g, mc, style, x, y, w, h, cfg.treasureShowIcons));
+        }
+        if (inSub("Bone Leggings")) {
+            toggleCell("Always visible", 16, 0, () -> cfg.boneLeggingsAlwaysVisible, () -> cfg.boneLeggingsAlwaysVisible = !cfg.boneLeggingsAlwaysVisible);
+            toggleCell("Subtle background", 16, 1, () -> cfg.boneLeggingsBackground, () -> cfg.boneLeggingsBackground = !cfg.boneLeggingsBackground);
+            toggle("Audio chime alert", 40, () -> cfg.boneLeggingsSpeedAlert, () -> cfg.boneLeggingsSpeedAlert = !cfg.boneLeggingsSpeedAlert);
+            soundBlock("Speed chime sound", 64, ToolkitAudio.Cue.SPEED);
+            setting("Display style", 114, () -> BoneLeggingsTracker.styleName(cfg.boneLeggingsHudStyle), () -> cfg.boneLeggingsHudStyle = (cfg.boneLeggingsHudStyle + 1) % 4);
+        }
+        if (inSub("Chef timer")) {
+            chefDurationField(16);
+            toggleCell("Show countdown HUD", 40, 0, () -> cfg.chefTimerHud, () -> cfg.chefTimerHud = !cfg.chefTimerHud);
+            toggleCell("Show chef icon", 40, 1, () -> cfg.chefShowIcons, () -> cfg.chefShowIcons = !cfg.chefShowIcons);
+            toggleCell("On-screen popup", 64, 0, () -> cfg.chefTimerPopup, () -> cfg.chefTimerPopup = !cfg.chefTimerPopup);
+            toggleCell("Screen border flash", 64, 1, () -> cfg.chefTimerFlash, () -> cfg.chefTimerFlash = !cfg.chefTimerFlash);
+            toggle("Sound alert", 88, () -> cfg.chefTimerSound, () -> cfg.chefTimerSound = !cfg.chefTimerSound);
+            soundBlock("Chef alert sound", 112, ToolkitAudio.Cue.CHEF_TIMER);
+            setting("Chef HUD display", 162, () -> cfg.chefDisplayMode.label, () -> cfg.chefDisplayMode = cfg.chefDisplayMode.next());
+            setting("Chef HUD scale", 186, () -> Math.round(cfg.chefHudScale * 100) + "%",
+                () -> cfg.chefHudScale = cfg.chefHudScale >= 1.5 ? .6 : Math.min(1.5, Math.round((cfg.chefHudScale + .1) * 10) / 10.0));
+            pair(() -> "Preview popup", VisualAlertOverlay::previewChefAlert, () -> "Clear timer", ChefTimerTracker::clear, 210);
+            sectionHeading("Appearance", 238);
+            styleSetting("Chef HUD style", 252, ChefTimerTracker.Style.values(), () -> cfg.chefHudStyle, style -> cfg.chefHudStyle = style,
+                style -> style.label, style -> style.description,
+                (style, g, mc, x, y, w, h) -> ChefTimerTracker.renderStylePreview(g, mc, style, x, y, w, h, cfg.chefShowIcons, cfg.chefDisplayMode));
+        }
+        if (inSub("Catch popup")) {
+            setting("Catch popup position", 16, () -> cfg.catchPopupPosition.label, () -> {
+                cfg.catchPopupPosition = cfg.catchPopupPosition.nextPreset();
+                cfg.catchPopupHudX = -1;
+                cfg.catchPopupHudY = -1;
             });
-            toggleWithDetail("Money timer", null, 44, () -> cfg.boosterHud, () -> cfg.boosterHud = !cfg.boosterHud,
-                "Style", 1, "Timers & alerts", "Appearance & style");
-            toggleWithDetail("Crop earnings", null, 68, () -> cfg.cropEarningsHud, () -> cfg.cropEarningsHud = !cfg.cropEarningsHud,
-                "Style", 4, "Earnings & Voice", "Earnings appearance");
-            toggleWithDetail("Show rune cooldowns", null, 92, () -> cfg.runeCooldownHudVisible, () -> cfg.runeCooldownHudVisible = !cfg.runeCooldownHudVisible,
-                "Style", 4, "Runes & Gear", "Rune appearance");
-            toggleWithDetail("Treasure chest timer", null, 116, () -> cfg.treasureChestHud, () -> cfg.treasureChestHud = !cfg.treasureChestHud,
-                "Style", 4, "Treasure", "Appearance & timing");
-            toggleWithDetail("Bone Leggings", null, 140, () -> cfg.boneLeggingsHud, () -> cfg.boneLeggingsHud = !cfg.boneLeggingsHud,
-                "Style", 4, "Runes & Gear", "Bone Leggings style");
-            toggleCell("XP timer", 164, 0, () -> cfg.xpBoosterHud, () -> cfg.xpBoosterHud = !cfg.xpBoosterHud);
-            toggleCell("Fishing earnings", 164, 1, () -> cfg.fishEarningsHud, () -> cfg.fishEarningsHud = !cfg.fishEarningsHud);
-            toggleCell("XP per hour", 188, 0, () -> cfg.xpEarningsHud, () -> cfg.xpEarningsHud = !cfg.xpEarningsHud);
-            toggleCell("Harvest / hour", 188, 1, () -> cfg.cropHarvestHud, () -> cfg.cropHarvestHud = !cfg.cropHarvestHud);
-            toggleCell("Voice & music status", 212, 0, () -> cfg.voiceMusicHud, () -> cfg.voiceMusicHud = !cfg.voiceMusicHud);
-            toggleCell("Rate test info", 212, 1, () -> cfg.rateTestHud, () -> cfg.rateTestHud = !cfg.rateTestHud);
-            toggleCell("Potion icons", 236, 0, () -> cfg.showStatusEffects, () -> cfg.showStatusEffects = !cfg.showStatusEffects);
-            toggleCell("Catch popup", 236, 1, () -> cfg.catchPopupHud, () -> cfg.catchPopupHud = !cfg.catchPopupHud);
-            toggleCell("Chef timer", 260, 0, () -> cfg.chefTimerEnabled, () -> { cfg.chefTimerEnabled = !cfg.chefTimerEnabled; if (!cfg.chefTimerEnabled) ChefTimerTracker.clear(); });
-        }
-        if (topic("Earnings & Voice")) {
-            if (inMain()) {
-                toggleCell("Crop earnings", 16, 0, () -> cfg.cropEarningsHud, () -> cfg.cropEarningsHud = !cfg.cropEarningsHud);
-                toggleCell("Fishing earnings", 16, 1, () -> cfg.fishEarningsHud, () -> cfg.fishEarningsHud = !cfg.fishEarningsHud);
-                toggleCell("XP per hour", 40, 0, () -> cfg.xpEarningsHud, () -> cfg.xpEarningsHud = !cfg.xpEarningsHud);
-                toggleCell("Harvest / hour", 40, 1, () -> cfg.cropHarvestHud, () -> cfg.cropHarvestHud = !cfg.cropHarvestHud);
-                drill("Earnings appearance", 66, () -> cfg.earningsHudStyle.label + " · " + cfg.earningsHudSize + "%", "Earnings appearance");
-                sectionHeading("Voice & music", 98);
-                toggle("Voice & music status", "Shows source switches, mute state and input warnings.", 114, () -> cfg.voiceMusicHud, () -> cfg.voiceMusicHud = !cfg.voiceMusicHud);
-                if (searchTopic == null) {
-                    addPanel(148, 52);
-                    cardText(() -> "Use Sonar Stream as the voice microphone for music.", 154, ToolkitTheme.palette().text(), 1, 8);
-                    cardText(() -> "Voice-chat mute stops every source · Sonar selects music/mic.", 168, ToolkitTheme.palette().muted(), 1, 8);
-                    cardText(() -> "Status shows routing; it does not confirm audio delivery.", 182, ToolkitTheme.palette().muted(), 1, 8);
-                }
-                button("Edit HUD positions", 206, () -> go(5));
-            }
-            if (inSub("Earnings appearance")) {
-                int options = styleSetting("Earnings HUD style", EarningsHud.Style.values(), () -> cfg.earningsHudStyle, style -> cfg.earningsHudStyle = style,
-                    style -> style.label, style -> style.description,
-                    (style, g, mc, x, y, w, h) -> EarningsHud.renderStylePreview(g, mc, style, x, y, w, h, cfg.earningsShowIcons));
-                toggle("Show stat icons", options, () -> cfg.earningsShowIcons, () -> cfg.earningsShowIcons = !cfg.earningsShowIcons);
-                dropdown("Earnings HUD size", options + 24, () -> cfg.earningsHudSize + "%", a -> openDropdown(a, EarningsHud.SIZES, cfg.earningsHudSize, sz -> sz + "%", sz -> cfg.earningsHudSize = sz));
-                button("Move earnings HUD", options + 48, () -> { go(5); selectedHudId = 2; });
-            }
-        }
-        if (topic("Runes & Gear")) {
-            if (inMain()) {
-                toggleWithDetail("Show rune cooldowns", null, 16, () -> cfg.runeCooldownHudVisible, () -> cfg.runeCooldownHudVisible = !cfg.runeCooldownHudVisible,
-                    "Style", page, "Runes & Gear", "Rune appearance");
-                int soundsOn = (cfg.soulmateCooldownSound ? 1 : 0) + (cfg.shuffleDeckCooldownSound ? 1 : 0) + (cfg.otherSeasonalCooldownSounds ? 1 : 0);
-                drill("Cooldown sounds", 42, () -> soundsOn == 0 ? "Off" : soundsOn + " active", "Cooldown sounds");
-                sectionHeading("Bone Leggings", 74);
-                toggleWithDetail("HUD overlay", null, 90, () -> cfg.boneLeggingsHud, () -> cfg.boneLeggingsHud = !cfg.boneLeggingsHud,
-                    "Style", page, "Runes & Gear", "Bone Leggings style");
-                toggle("Audio chime alert", 114, () -> cfg.boneLeggingsSpeedAlert, () -> cfg.boneLeggingsSpeedAlert = !cfg.boneLeggingsSpeedAlert);
-            }
-            if (inSub("Rune appearance")) {
-                int options = styleSetting("Rune cooldown display", RuneCooldownHud.Style.values(), () -> cfg.runeCooldownHudStyle, style -> cfg.runeCooldownHudStyle = style,
-                    style -> style.label, style -> style.description,
-                    (style, g, mc, x, y, w, h) -> RuneCooldownHud.renderStylePreview(g, mc, style, x, y, w, h, cfg.runeCooldownShowIcons));
-                toggle("Show tool icons", options, () -> cfg.runeCooldownShowIcons, () -> cfg.runeCooldownShowIcons = !cfg.runeCooldownShowIcons);
-                dropdown("Rune cooldown size", options + 24, () -> cfg.runeCooldownHudSize + "%", a -> openDropdown(a, RuneCooldownHud.SIZES, cfg.runeCooldownHudSize, sz -> sz + "%", sz -> {
-                    cfg.runeCooldownHudSize = sz; if (!cfg.runeCooldownHudStyle.isCustom()) cfg.runeCooldownHudStyle = RuneCooldownHud.Style.COMPACT;
-                }));
-                button("Move rune cooldowns", options + 48, () -> { go(5); selectedHudId = RUNE_HUD_ID; });
-            }
-            if (inSub("Cooldown sounds")) {
-                toggle("Soulmate", "Play a sound when the ability is ready again.", 16, () -> cfg.soulmateCooldownSound, () -> cfg.soulmateCooldownSound = !cfg.soulmateCooldownSound);
-                toggle("Shuffle Deck", 48, () -> cfg.shuffleDeckCooldownSound, () -> cfg.shuffleDeckCooldownSound = !cfg.shuffleDeckCooldownSound);
-                toggle("Other seasonal abilities", 72, () -> cfg.otherSeasonalCooldownSounds, () -> cfg.otherSeasonalCooldownSounds = !cfg.otherSeasonalCooldownSounds);
-                dropdown("Cooldown sound", 100, () -> cfg.audioChoice(ToolkitAudio.Cue.SEASONAL_COOLDOWN).label, a -> openAudioSamples(a, ToolkitAudio.Cue.SEASONAL_COOLDOWN));
-                button("Preview cooldown sound", 124, () -> ToolkitAudio.preview(ToolkitAudio.Cue.SEASONAL_COOLDOWN));
-            }
-            if (inSub("Bone Leggings style")) {
-                toggle("Always visible", 16, () -> cfg.boneLeggingsAlwaysVisible, () -> cfg.boneLeggingsAlwaysVisible = !cfg.boneLeggingsAlwaysVisible);
-                setting("Display style", 40, () -> BoneLeggingsTracker.styleName(cfg.boneLeggingsHudStyle), () -> cfg.boneLeggingsHudStyle = (cfg.boneLeggingsHudStyle + 1) % 4);
-                toggle("Subtle background", 64, () -> cfg.boneLeggingsBackground, () -> cfg.boneLeggingsBackground = !cfg.boneLeggingsBackground);
-                hintFor("Subtle background", () -> "Uses Minecraft's Speed / Regen effect icons.", 86);
-                dropdown("Speed chime sound", 102, () -> cfg.audioChoice(ToolkitAudio.Cue.SPEED).label, a -> openAudioSamples(a, ToolkitAudio.Cue.SPEED));
-                button("Reposition HUD overlay", 128, () -> go(5));
-            }
-        }
-        if (topic("Treasure")) {
-            if (inMain()) {
-                toggleWithDetail("Treasure chest timer", "Auto-syncs & persists across teleports.", 16,
-                    () -> cfg.treasureChestHud, () -> cfg.treasureChestHud = !cfg.treasureChestHud, "Style", page, "Treasure", "Appearance & timing");
-                toggle("Auto-sync timer (/treasurechest)", 48, () -> cfg.treasureAutoSync, () -> cfg.treasureAutoSync = !cfg.treasureAutoSync);
-                toggle("Only show last 30 seconds", 72, () -> cfg.treasureLastThirtySeconds, () -> cfg.treasureLastThirtySeconds = !cfg.treasureLastThirtySeconds);
-                toggle("Show discovered chests", 96, () -> cfg.treasureShowChests, () -> cfg.treasureShowChests = !cfg.treasureShowChests);
-                toggle("Reward pool estimates", 120, () -> cfg.treasureInferOpens, () -> cfg.treasureInferOpens = !cfg.treasureInferOpens);
-            }
-            if (inSub("Appearance & timing")) {
-                int options = styleSetting("Treasure HUD style", TreasureChestTracker.Style.values(), () -> cfg.treasureHudStyle, style -> cfg.treasureHudStyle = style,
-                    style -> style.label, style -> style.description,
-                    (style, g, mc, x, y, w, h) -> TreasureChestTracker.renderStylePreview(g, mc, style, x, y, w, h, cfg.treasureShowIcons));
-                toggle("Show treasure icons", options, () -> cfg.treasureShowIcons, () -> cfg.treasureShowIcons = !cfg.treasureShowIcons);
-                toggle("Treasure background", options + 24, () -> cfg.treasureBackground, () -> cfg.treasureBackground = !cfg.treasureBackground);
-                setting("Chest details duration", options + 48, () -> cfg.treasureDetailsSeconds + "s", () -> cfg.treasureDetailsSeconds = cfg.treasureDetailsSeconds >= 300 ? 30 : cfg.treasureDetailsSeconds + 30);
-                setting("Treasure HUD scale", options + 72, () -> Math.round(cfg.treasureScale * 100) + "%", () -> cfg.treasureScale = cfg.treasureScale >= 1.5 ? .6 : Math.min(1.5, Math.round((cfg.treasureScale + .1) * 10) / 10.0));
-                if (searchTopic == null) {
-                    addPanel(options + 100, 48);
-                    cardText(() -> "Later two-hour cycles are marked as estimates.", options + 106, ToolkitTheme.palette().muted(), 1, 8);
-                    cardText(() -> "Reward matches estimate how many opens are left.", options + 120, ToolkitTheme.palette().muted(), 1, 8);
-                    cardText(() -> "Unassigned rewards may belong to unseen chests.", options + 134, ToolkitTheme.palette().muted(), 1, 8);
-                }
-            }
-        }
-        if (topic("Chef")) {
-            if (inMain()) {
-                toggleWithDetail("Chef timer", "Per-island timer; starts on ingredient deposit.", 16,
-                    () -> cfg.chefTimerEnabled, () -> { cfg.chefTimerEnabled = !cfg.chefTimerEnabled; if (!cfg.chefTimerEnabled) ChefTimerTracker.clear(); },
-                    "Style", page, "Chef", "Appearance");
-                chefDurationField(48);
-                hintFor("Timer duration", () -> "Accepts 15m, 1h 30m, 90s or mm:ss (number = minutes)", 68);
-                if (searchTopic == null) {
-                    addPanel(84, 22);
-                    cardText(() -> ChefTimerTracker.STATE.menuStatus(System.currentTimeMillis(), cfg.chefTimerEnabled, cfg.chefTimerSeconds), 90, ToolkitTheme.palette().text(), 1, 8);
-                }
-                toggle("Show countdown HUD", 112, () -> cfg.chefTimerHud, () -> cfg.chefTimerHud = !cfg.chefTimerHud);
-                setting("Chef HUD display", 136, () -> cfg.chefDisplayMode.label, () -> cfg.chefDisplayMode = cfg.chefDisplayMode.next());
-                toggle("On-screen popup", 160, () -> cfg.chefTimerPopup, () -> cfg.chefTimerPopup = !cfg.chefTimerPopup);
-                toggle("Screen border flash", 184, () -> cfg.chefTimerFlash, () -> cfg.chefTimerFlash = !cfg.chefTimerFlash);
-                toggle("Sound alert", 208, () -> cfg.chefTimerSound, () -> cfg.chefTimerSound = !cfg.chefTimerSound);
-                var cue = ToolkitAudio.Cue.CHEF_TIMER;
-                dropdown("Chef alert sound", 232, () -> cfg.audioChoice(cue).label, a -> openAudioSamples(a, cue));
-                pair(() -> "Preview popup", VisualAlertOverlay::previewChefAlert, () -> "Preview sound", () -> ToolkitAudio.preview(cue), 258);
-                pair(() -> "Edit HUD positions", () -> { go(5); selectedHudId = CHEF_HUD_ID; }, () -> "Clear timer", ChefTimerTracker::clear, 282);
-            }
-            if (inSub("Appearance")) {
-                int options = styleSetting("Chef HUD style", ChefTimerTracker.Style.values(), () -> cfg.chefHudStyle, style -> cfg.chefHudStyle = style,
-                    style -> style.label, style -> style.description,
-                    (style, g, mc, x, y, w, h) -> ChefTimerTracker.renderStylePreview(g, mc, style, x, y, w, h, cfg.chefShowIcons, cfg.chefDisplayMode));
-                setting("Chef HUD display", options, () -> cfg.chefDisplayMode.label, () -> cfg.chefDisplayMode = cfg.chefDisplayMode.next());
-                toggle("Show chef icon", options + 24, () -> cfg.chefShowIcons, () -> cfg.chefShowIcons = !cfg.chefShowIcons);
-                setting("Chef HUD scale", options + 48, () -> Math.round(cfg.chefHudScale * 100) + "%",
-                    () -> cfg.chefHudScale = cfg.chefHudScale >= 1.5 ? .6 : Math.min(1.5, Math.round((cfg.chefHudScale + .1) * 10) / 10.0));
-                button("Edit HUD positions", options + 74, () -> { go(5); selectedHudId = CHEF_HUD_ID; });
-            }
+            button("Preview catch popup", 40, CatchPopupHud::preview);
+            sectionHeading("Appearance", 68);
+            styleSetting("Catch popup style", 82, CatchPopupHud.Style.values(), () -> cfg.catchPopupStyle, style -> cfg.catchPopupStyle = style,
+                style -> style.label, style -> style.description,
+                (style, g, mc, x, y, w, h) -> CatchPopupHud.renderStylePreview(g, mc, style, x, y, w, h));
         }
     }
 
@@ -820,15 +745,17 @@ public final class ToolkitScreen extends Screen {
             }
         }
         if (topic("Display & AFK")) {
-            toggle("Fullbright", "Full brightness across caves and dimensions.", 16, () -> cfg.fullBright, () -> cfg.fullBright = !cfg.fullBright);
-            toggle("Potion icons", 48, () -> cfg.showStatusEffects, () -> cfg.showStatusEffects = !cfg.showStatusEffects);
-            button("Turn blackout on", 74, () -> { persist(); BlackoutManager.setActive(true); onClose(); });
-            slider("Opacity", 100, cfg.blackoutOpacity, 1, v -> cfg.blackoutOpacity = v);
-            toggle("Wake hint", 126, () -> cfg.blackoutHint, () -> cfg.blackoutHint = !cfg.blackoutHint);
-            toggle("Overlay chat", 150, () -> cfg.blackoutChatOverlay, () -> cfg.blackoutChatOverlay = !cfg.blackoutChatOverlay);
-            link("Keyboard shortcuts", 178, 6, "Keybinds");
-            label("Dim the game while keeping audio active.", 206);
-            if (searchTopic != null) toggle("Light mode", 228, () -> cfg.lightMode, () -> { cfg.lightMode = !cfg.lightMode; cfg.save(); rebuildWidgets(); });
+            sectionHeading("Display", 16);
+            toggle("Clear Harvest textures", "Dim immature crops to spot ready plants.", 30, ClearHarvest::isEnabled, () -> ClearHarvest.toggle(Minecraft.getInstance()), ToolkitTheme.iconStack(Items.WHEAT));
+            toggle("Fullbright", "Full brightness across caves and dimensions.", 54, () -> cfg.fullBright, () -> cfg.fullBright = !cfg.fullBright, ToolkitTheme.iconStack(Items.GLOWSTONE_DUST));
+            toggle("Potion icons", 78, () -> cfg.showStatusEffects, () -> cfg.showStatusEffects = !cfg.showStatusEffects, ToolkitTheme.iconStack(Items.POTION));
+            sectionHeading("AFK Blackout", 108);
+            button("Turn blackout on", 122, () -> { persist(); BlackoutManager.setActive(true); onClose(); });
+            slider("Opacity", 146, cfg.blackoutOpacity, 1, v -> cfg.blackoutOpacity = v);
+            toggleCell("Wake hint", 172, 0, () -> cfg.blackoutHint, () -> cfg.blackoutHint = !cfg.blackoutHint);
+            toggleCell("Overlay chat", 172, 1, () -> cfg.blackoutChatOverlay, () -> cfg.blackoutChatOverlay = !cfg.blackoutChatOverlay);
+            link("Keyboard shortcuts", 198, 6, "Keybinds");
+            if (searchTopic != null) toggle("Light mode", 224, () -> cfg.lightMode, () -> { cfg.lightMode = !cfg.lightMode; cfg.save(); rebuildWidgets(); });
         }
         if (topic("Chat & Sounds")) {
             if (inMain()) {
@@ -849,16 +776,14 @@ public final class ToolkitScreen extends Screen {
                 label("Hold Tab over an item to pin its tooltip and copy with Ctrl+C.", 148);
             }
             if (inSub("Sound Library & alerts")) {
-                var cue = ToolkitAudio.Cue.AUCTION;
-                dropdown("Auction sound", 16, () -> cfg.audioChoice(cue).label, a -> openAudioSamples(a, cue));
-                button("Preview sale sound", 40, AhSaleNotifier::playPreviewSound);
-                slider("Sound amplification", 66, cfg.ahSoundGain, 3, v -> cfg.ahSoundGain = v);
-                sectionHeading("Sound Library", 98);
-                dropdown("Alert event", 114, () -> audioCue.label, a -> openDropdown(a, List.of(ToolkitAudio.Cue.values()), audioCue, c -> c.label, c -> audioCue = c));
-                dropdown("Alert sound", 138, () -> audioCue == ToolkitAudio.Cue.BITE ? ToolkitMod.FISHING.settings().biteSound.label : cfg.audioChoice(audioCue).label,
-                    a -> { if (audioCue == ToolkitAudio.Cue.BITE) openBiteSounds(a); else openAudioSamples(a, audioCue); });
-                button("Preview alert sound", 164, () -> ToolkitAudio.preview(audioCue));
-                hintFor("Preview alert sound", () -> "Previews use your current volume settings.", 188);
+                soundBlock("Auction sound", 16, ToolkitAudio.Cue.AUCTION);
+                sectionHeading("Sound Library", 68);
+                dropdown("Alert event", 82, () -> audioCue.label, a -> openDropdown(a, List.of(ToolkitAudio.Cue.values()), audioCue, c -> c.label, c -> audioCue = c));
+                if (audioCue == ToolkitAudio.Cue.BITE) {
+                    biteSoundBlock(106);
+                } else {
+                    soundBlock("Alert sound", 106, audioCue);
+                }
             }
         }
         if (topic("Updates")) {
@@ -909,10 +834,10 @@ public final class ToolkitScreen extends Screen {
             return;
         }
         if (inSub("Overlay style")) {
-            int options = styleSetting("Chest overlay style", ChestHaul.Style.values(), () -> cfg.haulOverlayStyle, style -> cfg.haulOverlayStyle = style,
+            toggle("Show overlay icons", 16, () -> cfg.haulOverlayShowIcons, () -> cfg.haulOverlayShowIcons = !cfg.haulOverlayShowIcons);
+            styleSetting("Chest overlay style", 44, ChestHaul.Style.values(), () -> cfg.haulOverlayStyle, style -> cfg.haulOverlayStyle = style,
                     style -> style.label, style -> style.description,
                     (style, g, mc, x, y, w, h) -> ChestHaul.renderStylePreview(g, mc, style, x, y, w, h, cfg.haulOverlayShowIcons));
-            toggle("Show overlay icons", options, () -> cfg.haulOverlayShowIcons, () -> cfg.haulOverlayShowIcons = !cfg.haulOverlayShowIcons);
             return;
         }
         if (searchTopic != null) { button("Open Current Haul", 16, () -> go(HAUL_PAGE)); return; }
@@ -1172,10 +1097,10 @@ public final class ToolkitScreen extends Screen {
         contentHeight = Math.max(contentHeight, row + 20);
     }
 
-    private <T> int styleSetting(String name, T[] choices, Supplier<T> selected, Consumer<T> choose,
+    private <T> int styleSetting(String name, int top, T[] choices, Supplier<T> selected, Consumer<T> choose,
                                  Function<T, String> label, Function<T, String> description, StageRendererFor<T> stage) {
-        dropdown(name, 16, () -> label.apply(selected.get()), b -> openDropdown(b, List.of(choices), selected.get(), label, choose));
-        int previewTop = 42, height = 70;
+        dropdown(name, top, () -> label.apply(selected.get()), b -> openDropdown(b, List.of(choices), selected.get(), label, choose));
+        int previewTop = top + 24, height = 68;
         if (searchTopic == null) {
             int row = relativeTop(previewTop);
             stylePreview = new StylePreview(new Panel(ToolkitLayout.settingY(row), height),
@@ -1228,26 +1153,43 @@ public final class ToolkitScreen extends Screen {
         controls.add(new Control(b, rt, 20)); contentHeight = Math.max(contentHeight, rt + 20); return b;
     }
     private void toggle(String text, int top, BooleanSupplier state, Runnable change) {
-        toggle(text, null, top, state, change);
+        toggle(text, null, top, state, change, null);
     }
 
     private void toggle(String text, String description, int top, BooleanSupplier state, Runnable change) {
-        toggleAt(text, description, top, 0, layout.bodyWidth(), state, change);
+        toggle(text, description, top, state, change, null);
+    }
+
+    private void toggle(String text, int top, BooleanSupplier state, Runnable change, ItemStack sprite) {
+        toggle(text, null, top, state, change, sprite);
+    }
+
+    private void toggle(String text, String description, int top, BooleanSupplier state, Runnable change, ItemStack sprite) {
+        toggleAt(text, description, top, 0, layout.bodyWidth(), state, change, sprite);
     }
 
     private void toggleCell(String text, int top, int col, BooleanSupplier state, Runnable change) {
+        toggleCell(text, top, col, state, change, null);
+    }
+
+    private void toggleCell(String text, int top, int col, BooleanSupplier state, Runnable change, ItemStack sprite) {
         int half = (layout.bodyWidth() - 10) / 2;
-        toggleAt(text, null, top, col * (half + 10), half, state, change);
+        toggleAt(text, null, top, col * (half + 10), half, state, change, sprite);
     }
 
     private void toggleWithDetail(String text, String description, int top, BooleanSupplier state, Runnable change,
                                   String action, int targetPage, String section, String detail) {
+        toggleWithDetail(text, description, top, state, change, action, targetPage, section, detail, null);
+    }
+
+    private void toggleWithDetail(String text, String description, int top, BooleanSupplier state, Runnable change,
+                                  String action, int targetPage, String section, String detail, ItemStack sprite) {
         int inset = 6;
         int buttonWidth = Math.min(layout.bodyWidth() / 3, Math.max(50, ToolkitTheme.textWidth(font, action) + 18));
         int toggleWidth = layout.bodyWidth() - buttonWidth - inset;
-        toggleAt(text, description, top, 0, toggleWidth, state, change);
+        toggleAt(text, description, top, 0, toggleWidth, state, change, sprite);
         if (searchTopic != null) return;
-        int h = description == null ? 20 : 28;
+        int h = 20;
         var button = ToolkitButton.pill(action + " >", b -> openTarget(targetPage, section, detail),
             layout.bodyX() + toggleWidth + inset, layout.bodyY(), buttonWidth, h, false);
         var name = Component.literal(detail);
@@ -1257,27 +1199,47 @@ public final class ToolkitScreen extends Screen {
         controls.add(new Control(button, relativeTop(top), h));
     }
 
-    private void toggleAt(String text, String description, int top, int offset, int width, BooleanSupplier state, Runnable change) {
-        int h = description == null ? 20 : 28;
+    private void toggleAt(String text, String description, int top, int offset, int width, BooleanSupplier state, Runnable change, ItemStack sprite) {
+        int h = 20;
         int row = settingTop(text, top, h);
         if (row < 0) return;
         if (searchTopic != null) {
             offset = 0;
             width = layout.bodyWidth();
         }
-        var button = addRenderableWidget(ToolkitButton.toggle(text, description, b -> {
+        var button = ToolkitButton.toggle(text, description, b -> {
             change.run();
             persist();
             updateControls();
-        }, layout.bodyX() + offset, layout.bodyY(), width, h, state));
+        }, layout.bodyX() + offset, layout.bodyY(), width, h, state).sprite(sprite);
+        if (description != null && !description.isBlank()) {
+            button.setTooltip(Tooltip.create(Component.literal(description)));
+        }
+        addRenderableWidget(button);
         controls.add(new Control(button, row, h));
         contentHeight = Math.max(contentHeight, row + h);
     }
 
     private void setting(String name, int top, Supplier<String> val, Runnable act) {
+        setting(name, top, val, act, null);
+    }
+
+    private void setting(String name, int top, Supplier<String> val, Runnable act, ItemStack sprite) {
         int rt = settingTop(name, top, 20); if (rt < 0) return;
-        var b = addRenderableWidget(ToolkitButton.setting(name, val, u -> { act.run(); persist(); }, layout.bodyX(), layout.bodyY() + rt - scroll, layout.bodyWidth()));
+        var b = addRenderableWidget(ToolkitButton.setting(name, val, u -> { act.run(); persist(); }, layout.bodyX(), layout.bodyY() + rt - scroll, layout.bodyWidth()).sprite(sprite));
         controls.add(new Control(b, rt, 20)); contentHeight = Math.max(contentHeight, rt + 20);
+    }
+
+    private void soundBlock(String name, int top, ToolkitAudio.Cue cue) {
+        var cfg = ToolkitConfig.get();
+        dropdown(name, top, () -> cfg.audioChoice(cue).label, a -> openAudioSamples(a, cue));
+        slider("Volume", top + 17, cfg.audioVolume(cue), 3.0, v -> cfg.setAudioVolume(cue, (float) v));
+    }
+
+    private void biteSoundBlock(int top) {
+        var fc = ToolkitMod.FISHING.settings();
+        dropdown("Bite sound", top, () -> fc.biteSound.label, this::openBiteSounds);
+        slider("Volume", top + 17, fc.biteSoundVolume, FishingConfig.MAX_BITE_SOUND_VOLUME, v -> fc.biteSoundVolume = (float) v);
     }
     private void dropdown(String name, int top, Supplier<String> val, Consumer<Button> open) {
         int rt = settingTop(name, top, 20); if (rt < 0) return;
@@ -1317,7 +1279,11 @@ public final class ToolkitScreen extends Screen {
     private void reelDepth(int top) {
         int rt = settingTop("Reel depth", top, 38); if (rt < 0) return;
         var c = ToolkitMod.FISHING.settings();
-        labels.add(new Label(() -> "Reel depth: " + (int) c.target + " blocks", rt, ToolkitTheme.palette().text(), 1, 6));
+        labels.add(new Label(() -> {
+            double obs = ToolkitMod.FISHING.observedBossbarDepth();
+            String live = Double.isFinite(obs) ? String.format(Locale.ROOT, " · Bossbar: %.1f", obs) : " · Reads from bossbar";
+            return "Target depth: " + (int) c.target + " blocks" + live;
+        }, rt, ToolkitTheme.palette().text(), 1, 6));
         int w = (layout.bodyWidth() - 8) / 2;
         addAction(() -> "- 1 block", rt + 14, 0, w, () -> c.target = Math.max(1, c.target - 1));
         addAction(() -> "+ 1 block", rt + 14, w + 8, w, () -> c.target = Math.min(1000, c.target + 1));
@@ -1478,16 +1444,26 @@ public final class ToolkitScreen extends Screen {
 
     // --- Dropdowns ---
 
-    private void openBiteSounds(Button a) { var fc = ToolkitMod.FISHING.settings(); openDropdown(a, List.of(BiteSound.values()), fc.biteSound, s -> s.label, s -> fc.biteSound = s); }
-    private void openAudioSamples(Button a, ToolkitAudio.Cue cue) { var c = ToolkitConfig.get(); openDropdown(a, cue.choices, c.audioChoice(cue), s -> s.label, s -> c.selectAudio(cue, s)); }
+    private void openBiteSounds(Button a) {
+        var f = ToolkitMod.FISHING; var fc = f.settings(); var choices = List.of(BiteSound.values());
+        openDropdown(a, choices, fc.biteSound, s -> s.label, s -> fc.biteSound = s, f::previewBiteSound);
+    }
+    private void openAudioSamples(Button a, ToolkitAudio.Cue cue) {
+        var c = ToolkitConfig.get();
+        openDropdown(a, cue.choices, c.audioChoice(cue), s -> s.label, s -> c.selectAudio(cue, s), s -> ToolkitAudio.previewSample(cue, s));
+    }
     private <T> void openDropdown(Button a, List<T> choices, T cur, Function<T, String> lbl, Consumer<T> choose) {
+        openDropdown(a, choices, cur, lbl, choose, null);
+    }
+    private <T> void openDropdown(Button a, List<T> choices, T cur, Function<T, String> lbl, Consumer<T> choose, Consumer<T> preview) {
         int sel = cur == null ? -1 : choices.indexOf(cur);
-        dropdown = new Dropdown(a, choices.stream().map(lbl).toList(), sel, i -> choose.accept(choices.get(i)));
+        IntConsumer prev = preview == null ? null : i -> preview.accept(choices.get(i));
+        dropdown = new Dropdown(a, choices.stream().map(lbl).toList(), sel, i -> choose.accept(choices.get(i)), prev);
         firstOption = 0; highlightOption(Math.max(0, sel)); setFocused(a);
     }
     private int visibleOptions() { return Math.min(dropdown.labels().size(), Math.max(1, (height - 12) / OPTION_H)); }
     private void highlightOption(int i) { highlighted = Math.clamp(i, 0, dropdown.labels().size() - 1); firstOption = Math.clamp(firstOption, Math.max(0, highlighted - visibleOptions() + 1), highlighted); }
-    private int dropdownWidth() { return Math.min(dropdown.anchor().getWidth(), Math.max(128, dropdown.labels().stream().mapToInt(font::width).max().orElse(0) + 32)); }
+    private int dropdownWidth() { int extra = dropdown.preview() != null ? 50 : 32; return Math.min(dropdown.anchor().getWidth(), Math.max(136, dropdown.labels().stream().mapToInt(l -> ToolkitTheme.textWidth(font, l)).max().orElse(0) + extra)); }
     private int dropdownY() { int h = visibleOptions() * OPTION_H + 4, below = dropdown.anchor().getBottom() + 2; return below + h <= height - 4 ? below : Math.max(4, dropdown.anchor().getY() - h - 2); }
     private int optionAt(double mx, double my) { int r = dropdown.anchor().getRight(), t = dropdownY() + 2; return mx < r - dropdownWidth() + 2 || mx >= r - 2 || my < t || my >= t + visibleOptions() * OPTION_H ? -1 : firstOption + (int) (my - t) / OPTION_H; }
     private void chooseOption(int i) { var d = dropdown; dropdown = null; d.choose().accept(i); persist(); }
@@ -1540,27 +1516,26 @@ public final class ToolkitScreen extends Screen {
             ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(appearance.title()), 84), x + 45, y + 12, p.text());
             ToolkitTheme.text(g, font, "v" + UpdateManager.getCurrentVersion(), x + 45, y + 24, p.muted());
             for (var sl : sidebarLabels) ToolkitTheme.text(g, font, sl.text(), x + 14, sl.y(), p.muted(), ToolkitTheme.MENU_HELP_SCALE);
-            g.text(font, cachedHeaderTitle, layout.bodyX(), y + 14, p.text(), false);
-            ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(cachedHeaderDesc), layout.bodyWidth() - 104), layout.bodyX(), y + 30, p.muted());
+            ToolkitTheme.text(g, font, cachedHeaderTitle, layout.bodyX(), y + 13, p.text(), 1.05f);
+            ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(cachedHeaderDesc), layout.bodyWidth() - 104), layout.bodyX(), y + 29, p.muted());
             if (!hasSubTabBar && topicBack == null) g.fill(layout.bodyX(), y + 44, layout.bodyX() + layout.bodyWidth(), y + 45, p.divider());
             g.fill(layout.bodyX(), layout.footerY() - 6, layout.bodyX() + layout.bodyWidth(), layout.footerY() - 5, p.divider());
             int sx = x + 10, sy = y + 46, sw = 118;
             ToolkitTheme.fillRound(g, sx, sy, sw, 19, 5, p.recessed());
             ToolkitTheme.outlineRound(g, sx, sy, sw, 19, 5, searchBox.isFocused() ? p.accent() : p.border());
-            ToolkitTheme.navIcon(g, "search", sx + 6, sy + 5, searchBox.isFocused() ? p.accent() : p.muted());
+            ToolkitTheme.navIcon(g, "search", sx + 6, sy + 5, 9, searchBox.isFocused() ? p.accent() : p.muted());
             if (query.isEmpty() && !searchBox.isFocused()) {
-                g.text(font, font.plainSubstrByWidth(appearance.searchPlaceholder(), searchBox.getWidth()), searchBox.getX(), searchBox.getY() + 3, p.muted(), false);
-                ToolkitTheme.text(g, font, "^F", sx + sw - 16, sy + 6, p.muted(), ToolkitTheme.MENU_HELP_SCALE);
+                ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(appearance.searchPlaceholder()), searchBox.getWidth()), searchBox.getX(), searchBox.getY() + 3, p.muted());
             }
         } else {
             ToolkitTheme.brandFrame(g, x, y, w, h, true);
             g.blit(LOGO, x + 8, y + 7, x + 26, y + 25, 0f, 1f, 0f, 1f);
-            g.text(font, font.plainSubstrByWidth(appearance.compactTitle(), Math.max(0, w - 112)), x + 30, y + 12, p.text(), false);
+            ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(appearance.compactTitle()), Math.max(0, w - 112)), x + 30, y + 12, p.text(), 1.0f);
             int sx = layout.bodyX(), sy = y + 58, sw = layout.bodyWidth() - (clearSearch != null && clearSearch.visible ? 24 : 0);
             ToolkitTheme.fillRound(g, sx, sy, sw, 18, 5, p.recessed());
             ToolkitTheme.outlineRound(g, sx, sy, sw, 18, 5, searchBox.isFocused() ? p.accent() : p.border());
-            ToolkitTheme.navIcon(g, "search", sx + 6, sy + 4, searchBox.isFocused() ? p.accent() : p.muted());
-            if (query.isEmpty() && !searchBox.isFocused()) g.text(font, font.plainSubstrByWidth(appearance.compactSearchPlaceholder(), searchBox.getWidth()), searchBox.getX(), searchBox.getY() + 2, p.muted(), false);
+            ToolkitTheme.navIcon(g, "search", sx + 6, sy + 4, 9, searchBox.isFocused() ? p.accent() : p.muted());
+            if (query.isEmpty() && !searchBox.isFocused()) ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(appearance.compactSearchPlaceholder()), searchBox.getWidth()), searchBox.getX(), searchBox.getY() + 2, p.muted());
         }
         if (hasSubTabBar) {
             int by = y + (layout.compact() ? 79 : 44);
@@ -1605,12 +1580,21 @@ public final class ToolkitScreen extends Screen {
         if (CatchPopupHud.isMenuPreviewActive()) CatchPopupHud.render(g, Minecraft.getInstance(), false);
         if (dropdown != null) {
             int dw = dropdownWidth(), dx = dropdown.anchor().getRight() - dw, dy = dropdownY(), hov = optionAt(mx, my), rows = visibleOptions(), dh = rows * OPTION_H + 4;
-            g.nextStratum(); ToolkitTheme.shadow(g, dx, dy, dw, dh, 3); ToolkitTheme.rounded(g, dx, dy, dw, dh, 3, p.border()); ToolkitTheme.rounded(g, dx + 1, dy + 1, dw - 2, dh - 2, 3, p.surface());
+            boolean hasPreview = dropdown.preview() != null;
+            g.nextStratum(); ToolkitTheme.shadow(g, dx, dy, dw, dh, 4); ToolkitTheme.rounded(g, dx, dy, dw, dh, 4, p.border()); ToolkitTheme.rounded(g, dx + 1, dy + 1, dw - 2, dh - 2, 4, p.surface());
             for (int r = 0; r < rows; r++) {
                 int idx = firstOption + r, rt = dy + 2 + r * OPTION_H; boolean sel = idx == dropdown.selected(), pt = idx == (hov >= 0 ? hov : highlighted);
-                if (sel || pt) ToolkitTheme.rounded(g, dx + 2, rt, dw - 4, OPTION_H, 2, pt ? p.hover() : p.accentSurface());
+                if (sel || pt) ToolkitTheme.rounded(g, dx + 2, rt, dw - 4, OPTION_H, 3, pt ? p.hover() : p.accentSurface());
                 if (sel) g.fill(dx + 6, rt + 4, dx + 8, rt + 12, p.accent());
-                ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(dropdown.labels().get(idx)), dw - 24), dx + 13, rt + 4, sel ? p.accent() : p.text());
+                int textW = dw - (hasPreview ? 38 : 24);
+                ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(dropdown.labels().get(idx)), textW), dx + 13, rt + 4, sel ? p.accent() : p.text());
+                if (hasPreview) {
+                    int px = dx + dw - 17, py = rt + 2;
+                    boolean playHov = mx >= px - 1 && mx <= px + 14 && my >= rt && my < rt + OPTION_H;
+                    ToolkitTheme.fillRound(g, px, py, 13, 12, 3, playHov ? p.accentSurface() : p.recessed());
+                    ToolkitTheme.outlineRound(g, px, py, 13, 12, 3, playHov ? p.accent() : p.border());
+                    ToolkitTheme.navIcon(g, "play", px + 3, py + 3, 7, playHov ? p.accent() : p.text());
+                }
             }
         }
     }
@@ -1799,7 +1783,20 @@ public final class ToolkitScreen extends Screen {
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent e, boolean handled) {
-        if (dropdown != null) { int i = optionAt(e.x(), e.y()); if (i >= 0 && e.button() == 0) chooseOption(i); else dropdown = null; return true; }
+        if (dropdown != null) {
+            int i = optionAt(e.x(), e.y());
+            if (i >= 0 && e.button() == 0) {
+                int playLeft = dropdown.anchor().getRight() - 19;
+                if (dropdown.preview() != null && e.x() >= playLeft) {
+                    dropdown.preview().accept(i);
+                    return true;
+                }
+                chooseOption(i);
+            } else {
+                dropdown = null;
+            }
+            return true;
+        }
         if (bindingTarget > 0) return true;
         if ((e.button() == 3 || e.button() == 4) && navigateBack()) return true;
         if (page == 5 && e.button() == 0) {

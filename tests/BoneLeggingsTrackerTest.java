@@ -117,8 +117,8 @@ public final class BoneLeggingsTrackerTest {
         if (!hasOverlay) {
             throw new AssertionError("Search for 'bone leggings' missing HUD & Overlays (page 4) entry");
         }
-        if (results.stream().noneMatch(r -> r.page() == 4 && "Runes & Gear".equals(r.section()) && "Speed chime sound".equals(r.setting()))) {
-            throw new AssertionError("Runes & Gear topic must include Speed chime sound on page 4");
+        if (results.stream().noneMatch(r -> r.page() == 4 && "Bone Leggings".equals(r.subPage()) && "Speed chime sound".equals(r.setting()))) {
+            throw new AssertionError("HUD & Overlays / Bone Leggings must include Speed chime sound on page 4");
         }
 
         var speedResults = ToolkitSearch.find("speed vi");

@@ -1650,6 +1650,22 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     stage=327;
                     return;
                 }
+                if(Boolean.getBoolean("toolkit.redesignPreview")){
+                    if(stage==0){
+                        mc.options.guiScale().set(2);mc.resizeGui();
+                        ToolkitConfig.get().lightMode=false;
+                        mc.setScreenAndShow(new ToolkitScreen(null,2));
+                        stage=1;return;
+                    }
+                    if(stage==1){capture(mc,"redesign-trackers-dark");ToolkitConfig.get().lightMode=true;mc.setScreenAndShow(new ToolkitScreen(null,2));stage=2;return;}
+                    if(stage==2){capture(mc,"redesign-trackers-light");ToolkitConfig.get().lightMode=false;mc.setScreenAndShow(new ToolkitScreen(null,4));stage=3;return;}
+                    if(stage==3){capture(mc,"redesign-hud-list");press(mc,"Treasure chests");stage=4;return;}
+                    if(stage==4){capture(mc,"redesign-hud-treasure");mc.setScreenAndShow(new ToolkitScreen(null,3,"Regular"));stage=5;return;}
+                    if(stage==5){press(mc,"Sounds & volume");stage=6;return;}
+                    if(stage==6){capture(mc,"redesign-fishing-sounds");mc.options.guiScale().set(3);mc.resizeGui();mc.setScreenAndShow(new ToolkitScreen(null,2));stage=7;return;}
+                    if(stage==7){capture(mc,"redesign-compact");stage=999;mc.stop();return;}
+                    return;
+                }
                 if(stage>=600){voicePreview(mc);return;}
                 if(stage>=400){roundedPreview(mc);return;}
                 if(stage==-2){

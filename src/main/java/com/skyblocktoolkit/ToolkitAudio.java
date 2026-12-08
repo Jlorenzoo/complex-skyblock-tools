@@ -69,13 +69,20 @@ public final class ToolkitAudio {
     }
 
     public static void play(Cue cue, Minecraft mc, SoundEvent classic, float pitch, float volume, double gain) {
-        if (!playSelected(cue, mc, volume, gain)) {
-            mc.getSoundManager().play(new AlertSound(classic, pitch, volume, gain));
+        float scale = ToolkitConfig.get().audioVolume(cue);
+        if (scale <= 0.001f) return;
+        if (!playSample(cue, ToolkitConfig.get().audioChoice(cue), mc, volume * scale, gain)) {
+            mc.getSoundManager().play(new AlertSound(classic, pitch, volume * scale, gain));
         }
     }
 
     public static boolean playSelected(Cue cue, Minecraft mc, float volume, double gain) {
-        Sample sample = ToolkitConfig.get().audioChoice(cue);
+        float scale = ToolkitConfig.get().audioVolume(cue);
+        if (scale <= 0.001f) return true;
+        return playSample(cue, ToolkitConfig.get().audioChoice(cue), mc, volume * scale, gain);
+    }
+
+    public static boolean playSample(Cue cue, Sample sample, Minecraft mc, float volume, double gain) {
         if (sample == Sample.CLASSIC) return false;
         if (sample.asset != null) {
             mc.getSoundManager().play(new AlertSound(event(sample.asset), 1, volume * 0.60f, gain));
@@ -97,6 +104,17 @@ public final class ToolkitAudio {
         };
         mc.getSoundManager().play(new AlertSound(sound, pitch, volume, gain));
         return true;
+    }
+
+    public static void previewSample(Cue cue, Sample sample) {
+        var cfg = ToolkitConfig.get();
+        Sample prev = cfg.audioChoice(cue);
+        cfg.selectAudio(cue, sample);
+        try {
+            preview(cue);
+        } finally {
+            cfg.selectAudio(cue, prev);
+        }
     }
 
     public static void playSpeed(Minecraft mc) {

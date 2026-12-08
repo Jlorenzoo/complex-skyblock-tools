@@ -53,8 +53,15 @@ public final class FishingPingsMod implements ClientModInitializer {
     private FishingConfig config;
     private Object lastLevel;
     private long secondWarningAt=-1;
+    private double observedBossbarDepth=Double.NaN;
     private boolean warnedAboutBossAccess, openMenu,warningPreview;
     public FishingConfig settings(){return config;}
+    public double observedBossbarDepth(){return observedBossbarDepth;}
+    public void previewBiteSound(FishingConfig.BiteSound sound){
+        var prev=config.biteSound;
+        config.biteSound=sound;
+        try{previewBite();}finally{config.biteSound=prev;}
+    }
     public boolean recentOniActivity(long now){
         return lastOniActivity>=0&&now-lastOniActivity<5_000;
     }
@@ -100,7 +107,7 @@ public final class FishingPingsMod implements ClientModInitializer {
             long now=System.currentTimeMillis();
             resetOniOnLevelChange(mc);
             sampleOniFish(mc,now);
-            if(mc.level!=lastLevel){signals.reset();secondWarningAt=-1;warningPreview=false;lastLevel=mc.level;}
+            if(mc.level!=lastLevel){signals.reset();secondWarningAt=-1;warningPreview=false;observedBossbarDepth=Double.NaN;lastLevel=mc.level;}
             if(openMenu){openMenu=false;mc.setScreenAndShow(new com.skyblocktoolkit.ToolkitScreen(null,3));}
             // Positive deadline = middle note; negative deadline = final low note.
             if(secondWarningAt!=-1&&now>=Math.abs(secondWarningAt)){
@@ -135,8 +142,10 @@ public final class FishingPingsMod implements ClientModInitializer {
     }
     private static boolean overlaps(int x,int y,int w,int h,net.minecraft.client.gui.components.AbstractWidget widget){return widget.visible&&x<widget.getRight()&&x+w>widget.getX()&&y<widget.getBottom()&&y+h>widget.getY();}
     private void checkDepth(Minecraft mc,String text,long now){
-        if(mc.player==null||mc.player.fishing==null||!holdingVoidRod(mc))return;
+        if(mc.player==null||!holdingVoidRod(mc))return;
         double depth=FishingSignals.depth(text);
+        if(Double.isFinite(depth))observedBossbarDepth=depth;
+        if(mc.player.fishing==null)return;
         if(signals.ready(mc.player.fishing.getUUID(),depth,config.target,now)&&config.depthEnabled)readySound(mc);
     }
     private static boolean holdingVoidRod(Minecraft mc){

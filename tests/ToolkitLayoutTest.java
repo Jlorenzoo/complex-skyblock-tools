@@ -24,7 +24,7 @@ public final class ToolkitLayoutTest {
 
   // Verify the restructured 8-tab category map and moved/new search destinations.
   Map<Integer,String> expectedPages=Map.of(
-   1,"Boosters",2,"Farming",3,"Fishing",4,"HUD & Overlays",6,"Utilities",13,"Stats",14,"Prices",15,"Current Haul"
+   1,"Boosters",2,"Trackers",3,"Fishing",4,"HUD & Overlays",6,"Utilities",13,"Stats",14,"Prices",15,"Current Haul"
   );
   Set<Integer> searchPages=ToolkitSearch.ENTRIES.stream().map(ToolkitSearch.Entry::page).collect(Collectors.toSet());
   if(!searchPages.equals(expectedPages.keySet()))
@@ -39,7 +39,7 @@ public final class ToolkitLayoutTest {
    if(results.size()!=1||!results.getFirst().setting().equals("Sell all key")||results.getFirst().page()!=6)
     throw new AssertionError("Expected one canonical sell-all setting: "+query);
   }
-  for(String query:new String[]{"fullbright key","include boosters in crop average"}){
+  for(String query:new String[]{"fullbright key","crop average booster"}){
    if(ToolkitSearch.find(query).size()!=1)throw new AssertionError("Shared controls have one search destination: "+query);
   }
   if(ToolkitSearch.find("booster timers").stream().noneMatch(e->e.setting().equals("Money timer")&&e.page()==1))
@@ -48,34 +48,32 @@ public final class ToolkitLayoutTest {
    throw new AssertionError("Booster history entries must live on Boosters (page 1)");
   if(ToolkitSearch.find("rate tests").stream().noneMatch(e->e.page()==13&&e.section().equals("Rate tests")&&e.setting().equals("Start test")))
    throw new AssertionError("Rate tests entries must live on Stats (page 13)");
-  if(ToolkitSearch.find("xp per hour hud").stream().noneMatch(e->e.page()==13&&e.section().equals("XP & Mining")))
-   throw new AssertionError("XP & Mining moved to Stats (page 13)");
+  if(ToolkitSearch.find("xp per hour").stream().noneMatch(e->e.page()==2&&e.section().equals("Trackers")))
+   throw new AssertionError("XP per hour lives in Trackers (page 2)");
   if(ToolkitSearch.find("open current haul").stream().noneMatch(e->e.page()==15&&e.section().equals("Current Haul")))
    throw new AssertionError("Current Haul moved to Economy / Current Haul (page 15)");
   if(ToolkitSearch.find("1 gc in igm").stream().noneMatch(e->e.page()==14&&e.section().equals("Farming & GC"))
      ||ToolkitSearch.find("fish estimate source").stream().noneMatch(e->e.page()==14&&e.section().equals("Fish (/pw)"))
      ||ToolkitSearch.find("cooked cod /sell").stream().noneMatch(e->e.page()==14&&e.section().equals("Fish (/sell)")))
    throw new AssertionError("Prices (page 14) must expose all three price sections");
-  if(ToolkitSearch.find("voice & music status").stream().noneMatch(e->e.page()==4&&e.section().equals("All HUDs"))
-     ||ToolkitSearch.find("voice & music status").stream().noneMatch(e->e.page()==4&&e.section().equals("Earnings & Voice")))
-   throw new AssertionError("Voice & music status must appear in HUD & Overlays (page 4)");
+  if(ToolkitSearch.find("voice & music").stream().noneMatch(e->e.page()==4&&e.section().equals("HUD & Overlays")))
+   throw new AssertionError("Voice & music must appear in HUD & Overlays (page 4)");
   if(ToolkitSearch.find("keybinds blackout toggle key").stream().noneMatch(e->e.page()==6&&e.section().equals("Keybinds"))
      ||ToolkitSearch.find("keybinds chest scan & details key").stream().noneMatch(e->e.page()==6&&e.section().equals("Keybinds"))
      ||ToolkitSearch.find("earnings details key").stream().noneMatch(e->e.setting().equals("Chest scan & details key")))
    throw new AssertionError("Updated keybind labels must live in Utilities / Keybinds (page 6)");
   if(ToolkitSearch.find("alert event").stream().noneMatch(e->e.page()==6&&e.section().equals("Chat & Sounds")))
    throw new AssertionError("Sound Library merged into Utilities / Chat & Sounds (page 6)");
-  if(ToolkitSearch.find("fishing alert volume").stream().noneMatch(e->e.page()==3&&e.section().equals("Regular")))
-   throw new AssertionError("Fishing alert volume must be searchable in Fishing (page 3)");
+  if(ToolkitSearch.find("depleted alert sound").stream().noneMatch(e->e.page()==3&&e.section().equals("Regular")))
+   throw new AssertionError("Depleted alert sound must be searchable in Fishing (page 3)");
   if(ToolkitSearch.find("catch popup").stream().noneMatch(e->e.page()==3&&e.section().equals("Regular")&&e.setting().equals("Catch popup"))
-     ||ToolkitSearch.find("catch popup").stream().noneMatch(e->e.page()==4&&e.section().equals("All HUDs")&&e.setting().equals("Catch popup"))
-     ||ToolkitSearch.find("catch popup position").stream().noneMatch(e->e.page()==3&&e.section().equals("Regular")&&"Catch popup options".equals(e.subPage())))
-   throw new AssertionError("Catch popup settings must be searchable in Fishing (page 3) and All HUDs (page 4)");
-  if(ToolkitSearch.find("treasure chest timer").stream().noneMatch(e->e.page()==4&&e.section().equals("Treasure")))
+     ||ToolkitSearch.find("catch popup").stream().noneMatch(e->e.page()==4&&e.section().equals("HUD & Overlays")&&e.setting().equals("Catch popup"))
+     ||ToolkitSearch.find("catch popup position").stream().noneMatch(e->e.page()==4&&"Catch popup".equals(e.subPage())))
+   throw new AssertionError("Catch popup settings must be searchable in Fishing (page 3) and HUD & Overlays (page 4)");
+  if(ToolkitSearch.find("treasure chest timer").stream().noneMatch(e->e.page()==4&&e.section().equals("HUD & Overlays")))
    throw new AssertionError("Treasure chest timer must be searchable in HUD & Overlays (page 4)");
-  if(ToolkitSearch.find("chef timer").stream().noneMatch(e->e.page()==4&&e.section().equals("All HUDs"))
-     ||ToolkitSearch.find("chef timer").stream().noneMatch(e->e.page()==4&&e.section().equals("Chef"))
-     ||ToolkitSearch.find("timer duration").stream().noneMatch(e->e.page()==4&&e.section().equals("Chef")))
+  if(ToolkitSearch.find("chef timer").stream().noneMatch(e->e.page()==4&&e.section().equals("HUD & Overlays"))
+     ||ToolkitSearch.find("timer duration").stream().noneMatch(e->e.page()==4&&"Chef timer".equals(e.subPage())))
    throw new AssertionError("Chef timer settings must be searchable in HUD & Overlays (page 4)");
   if(ToolkitSearch.find("chat appearance").size()!=5)throw new AssertionError("Appearance group is discoverable by name");
   var minimum=ToolkitSearch.find("  MiNiMuM   boost ");

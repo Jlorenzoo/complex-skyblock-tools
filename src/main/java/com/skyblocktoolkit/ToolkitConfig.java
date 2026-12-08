@@ -73,6 +73,7 @@ public final class ToolkitConfig {
     public boolean boosterShowIcons=true;
     public boolean ahSoundEnabled=true;
     private final EnumMap<Cue,Sample> alertSounds=new EnumMap<>(Cue.class);
+    private final EnumMap<Cue,Float> alertVolumes=new EnumMap<>(Cue.class);
     public double ahSoundVolume=1.0;
     public double readySoundGain=1.9,areaSoundGain=1.9,snapSoundGain=1.9,ahSoundGain=1.9;
     public double blackoutOpacity=1.0;
@@ -308,14 +309,25 @@ public final class ToolkitConfig {
                 if(old>=1&&old<=4)alertSounds.put(Cue.AUCTION,Cue.AUCTION.choices.get(3+old));
             }catch(NumberFormatException ignored){}
         }
-        if(!settings.has("alertSounds")||!settings.get("alertSounds").isJsonObject())return;
-        var saved=settings.getAsJsonObject("alertSounds");
-        for(Cue cue:Cue.values()){
-            if(!saved.has(cue.name())||!saved.get(cue.name()).isJsonPrimitive())continue;
-            try{
-                Sample sample=Sample.valueOf(saved.get(cue.name()).getAsString());
-                if(cue.choices.contains(sample))alertSounds.put(cue,sample);
-            }catch(IllegalArgumentException ignored){}
+        if(settings.has("alertSounds")&&settings.get("alertSounds").isJsonObject()){
+            var saved=settings.getAsJsonObject("alertSounds");
+            for(Cue cue:Cue.values()){
+                if(!saved.has(cue.name())||!saved.get(cue.name()).isJsonPrimitive())continue;
+                try{
+                    Sample sample=Sample.valueOf(saved.get(cue.name()).getAsString());
+                    if(cue.choices.contains(sample))alertSounds.put(cue,sample);
+                }catch(IllegalArgumentException ignored){}
+            }
+        }
+        if(settings.has("alertVolumes")&&settings.get("alertVolumes").isJsonObject()){
+            var vols=settings.getAsJsonObject("alertVolumes");
+            for(Cue cue:Cue.values()){
+                if(!vols.has(cue.name())||!vols.get(cue.name()).isJsonPrimitive())continue;
+                try{
+                    float v=vols.get(cue.name()).getAsFloat();
+                    if(Float.isFinite(v))alertVolumes.put(cue,Math.clamp(v,0f,3f));
+                }catch(RuntimeException ignored){}
+            }
         }
     }
     public List<EarningsHudStack.Row> earningsHudOrder(){return earningsHudOrder;}
@@ -325,6 +337,8 @@ public final class ToolkitConfig {
     void selectAudio(Cue cue,Sample sample){
         if(cue.choices.contains(sample))alertSounds.put(cue,sample);
     }
+    public float audioVolume(Cue cue){return alertVolumes.getOrDefault(cue,1.0f);}
+    public void setAudioVolume(Cue cue,float volume){alertVolumes.put(cue,Math.clamp(volume,0f,3f));}
     public void save(){
         if(path==null)return;
         Path temp=null;try{
@@ -389,6 +403,9 @@ public final class ToolkitConfig {
             j.addProperty("chefHudStyle",chefHudStyle.name());
             j.addProperty("chefDisplayMode",chefDisplayMode.name());
             j.addProperty("chefHudScale",chefHudScale);
+            var vols=new JsonObject();
+            alertVolumes.forEach((cue,v)->vols.addProperty(cue.name(),v));
+            j.add("alertVolumes",vols);
             j.addProperty("chefHudX",chefHudX);j.addProperty("chefHudY",chefHudY);
             String json=GSON.toJson(j)+"\n";
             if(json.equals(lastSavedJson)&&Files.exists(path))return;
