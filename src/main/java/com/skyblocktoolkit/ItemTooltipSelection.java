@@ -174,7 +174,7 @@ public final class ItemTooltipSelection {
         private final int anchorX;
         private final int anchorY;
         private final List<TextRow> rows = new ArrayList<>();
-        private final List<ClientTooltipComponent> components = new ArrayList<>();
+        private final List<ClientTooltipComponent> components;
         private int hoverX, hoverY;
         private int x, y, width, height;
         private boolean rendered;
@@ -189,12 +189,14 @@ public final class ItemTooltipSelection {
             this.anchorX = anchorX;
             this.anchorY = anchorY;
             this.style = style;
+            var built = new ArrayList<ClientTooltipComponent>(text.size() + 1);
             for (Component line : text) {
                 TextRow row = new TextRow(rows.size(), line, font);
                 rows.add(row);
-                components.add(row);
+                built.add(row);
             }
-            image.ifPresent(data -> components.add(1, ClientTooltipComponent.create(data)));
+            image.ifPresent(data -> built.add(1, ClientTooltipComponent.create(data)));
+            this.components = List.copyOf(built);
         }
 
         boolean current() {
@@ -203,7 +205,9 @@ public final class ItemTooltipSelection {
 
         void schedule(GuiGraphicsExtractor graphics) {
             rendered = false;
-            ((GuiTooltipAccessor) graphics).toolkit$scheduleTooltip(font, components, anchorX, anchorY,
+            // Pass a fresh mutable list each frame (matching vanilla GuiGraphics) so tooltip mods
+            // that append lines (e.g. mod-name footers) do not mutate our cached components across frames.
+            ((GuiTooltipAccessor) graphics).toolkit$scheduleTooltip(font, new ArrayList<>(components), anchorX, anchorY,
                     (screenWidth, screenHeight, originX, originY, tooltipWidth, tooltipHeight) -> {
                         var position = DefaultTooltipPositioner.INSTANCE.positionTooltip(
                                 screenWidth, screenHeight, originX, originY, tooltipWidth, tooltipHeight);
