@@ -158,12 +158,14 @@ public final class CatchPopupState {
         long remaining;
         final long at;
         final long popupId;
+        final long generation;
 
-        Receipt(String reconcileKey, long remaining, long at, long popupId) {
+        Receipt(String reconcileKey, long remaining, long at, long popupId, long generation) {
             this.reconcileKey = reconcileKey;
             this.remaining = remaining;
             this.at = at;
             this.popupId = popupId;
+            this.generation = generation;
         }
     }
 
@@ -184,6 +186,7 @@ public final class CatchPopupState {
     private final ArrayDeque<Receipt> chatReceipts = new ArrayDeque<>();
     private final ArrayDeque<Receipt> inventoryReceipts = new ArrayDeque<>();
     private final ArrayDeque<Receipt> worldReceipts = new ArrayDeque<>();
+    private final ArrayDeque<Receipt> worldChatReceipts = new ArrayDeque<>();
     private final ArrayDeque<BufferedGain> preReelBuffer = new ArrayDeque<>();
     private final ArrayDeque<BufferedGain> preReelWorldBuffer = new ArrayDeque<>();
     private Map<String, Long> previousInventory;
@@ -324,6 +327,7 @@ public final class CatchPopupState {
         chatReceipts.clear();
         inventoryReceipts.clear();
         worldReceipts.clear();
+        worldChatReceipts.clear();
         preReelBuffer.clear();
         preReelWorldBuffer.clear();
         previousInventory = null;
@@ -390,11 +394,19 @@ public final class CatchPopupState {
                 remaining -= matched;
             }
         }
+        for (var worldChat : worldChatReceipts) {
+            if (remaining <= 0) break;
+            if (now - worldChat.at <= RECONCILE_WINDOW_MS && worldChat.remaining > 0 && worldChat.reconcileKey.equals(rKey)) {
+                long matched = Math.min(remaining, worldChat.remaining);
+                worldChat.remaining -= matched;
+                remaining -= matched;
+            }
+        }
         if (remaining <= 0) return 0;
         String key = "chat:" + rKey;
         PopupEntry entry = recordCatch(key, rKey, reward.name(), "", remaining,
             accentFor("", reward.name()), textFor("", reward.name()), now);
-        chatReceipts.addLast(new Receipt(rKey, remaining, now, entry.id));
+        chatReceipts.addLast(new Receipt(rKey, remaining, now, entry.id, catchGeneration));
         return entry.id;
     }
 
@@ -535,6 +547,20 @@ public final class CatchPopupState {
         }
         String rKey = reconcileKey(item.name());
         long remaining = gained;
+        // Reconcile if the same catch's inventory pickup arrived before this deferred world entity resolved.
+        for (var inv : inventoryReceipts) {
+            if (remaining <= 0) break;
+            if (inv.generation == catchGeneration && now - inv.at <= RECONCILE_WINDOW_MS
+                    && inv.remaining > 0 && inv.reconcileKey.equals(rKey)) {
+                long matched = Math.min(remaining, inv.remaining);
+                inv.remaining -= matched;
+                remaining -= matched;
+                if (bindings != null && inv.popupId > 0) {
+                    bindings.add(new IconBinding(inv.popupId, item.key()));
+                }
+            }
+        }
+        if (remaining <= 0) return;
         for (var chat : chatReceipts) {
             if (remaining <= 0) break;
             if (now - chat.at <= RECONCILE_WINDOW_MS && chat.remaining > 0 && chat.reconcileKey.equals(rKey)) {
@@ -542,7 +568,7 @@ public final class CatchPopupState {
                 chat.remaining -= matched;
                 remaining -= matched;
                 // Reserve the matched amount so the later pickup into inventory is also reconciled.
-                worldReceipts.addLast(new Receipt(rKey, matched, now, chat.popupId));
+                worldReceipts.addLast(new Receipt(rKey, matched, now, chat.popupId, catchGeneration));
                 if (bindings != null && chat.popupId > 0) {
                     bindings.add(new IconBinding(chat.popupId, item.key()));
                 }
@@ -551,10 +577,9 @@ public final class CatchPopupState {
         if (remaining <= 0) return;
         PopupEntry popup = recordCatch(item.key(), rKey, item.name(), item.itemId(), remaining,
             item.accentColor(), item.textColor(), now);
-        // Record in both worldReceipts (suppresses later inventory pickup) and inventoryReceipts
-        // (suppresses a delayed chat message for the same reward).
-        worldReceipts.addLast(new Receipt(rKey, remaining, now, popup.id));
-        inventoryReceipts.addLast(new Receipt(rKey, remaining, now, popup.id));
+        // Reserve separately for later inventory pickup (worldReceipts) and delayed chat (worldChatReceipts).
+        worldReceipts.addLast(new Receipt(rKey, remaining, now, popup.id, catchGeneration));
+        worldChatReceipts.addLast(new Receipt(rKey, remaining, now, popup.id, catchGeneration));
         if (bindings != null) {
             bindings.add(new IconBinding(popup.id, item.key()));
         }
@@ -594,7 +619,7 @@ public final class CatchPopupState {
         if (remaining <= 0) return;
         PopupEntry popup = recordCatch(item.key(), rKey, item.name(), item.itemId(), remaining,
             item.accentColor(), item.textColor(), now);
-        inventoryReceipts.addLast(new Receipt(rKey, remaining, now, popup.id));
+        inventoryReceipts.addLast(new Receipt(rKey, remaining, now, popup.id, catchGeneration));
         if (bindings != null) {
             bindings.add(new IconBinding(popup.id, item.key()));
         }
@@ -650,6 +675,7 @@ public final class CatchPopupState {
         chatReceipts.removeIf(r -> r.remaining <= 0 || now - r.at > RECONCILE_WINDOW_MS);
         inventoryReceipts.removeIf(r -> r.remaining <= 0 || now - r.at > RECONCILE_WINDOW_MS);
         worldReceipts.removeIf(r -> r.remaining <= 0 || now - r.at > WORLD_RECONCILE_WINDOW_MS);
+        worldChatReceipts.removeIf(r -> r.remaining <= 0 || now - r.at > RECONCILE_WINDOW_MS);
         preReelBuffer.removeIf(b -> now - b.at() > PRE_REEL_BUFFER_MS);
         preReelWorldBuffer.removeIf(b -> now - b.at() > PRE_REEL_BUFFER_MS);
     }

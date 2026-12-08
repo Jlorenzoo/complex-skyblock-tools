@@ -65,8 +65,8 @@ public final class ChefTimerTracker {
         }
 
         public static DisplayMode fromConfig(String v) {
-            if (v == null) return ALL;
-            return "NEXT_ONLY".equals(v) ? NEXT_ONLY : ALL;
+            if (v == null) return NEXT_ONLY;
+            return "ALL".equals(v) ? ALL : NEXT_ONLY;
         }
     }
 

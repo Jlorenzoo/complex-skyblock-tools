@@ -96,7 +96,7 @@ public final class ToolkitConfig {
     public double treasureScale=1;
     public boolean chefTimerEnabled=true,chefTimerHud=true,chefTimerPopup=true,chefTimerFlash=false,chefTimerSound=true,chefShowIcons=true;
     public ChefTimerTracker.Style chefHudStyle=ChefTimerTracker.Style.CARD;
-    public ChefTimerTracker.DisplayMode chefDisplayMode=ChefTimerTracker.DisplayMode.ALL;
+    public ChefTimerTracker.DisplayMode chefDisplayMode=ChefTimerTracker.DisplayMode.NEXT_ONLY;
     public double chefHudScale=1.0;
     public int chefTimerSeconds=ChefTimerState.DEFAULT_DURATION_SECONDS,chefHudX=-1,chefHudY=122;
     public boolean fullBright=false;

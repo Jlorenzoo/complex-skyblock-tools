@@ -6,6 +6,7 @@ import java.util.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -57,7 +58,16 @@ public final class CatchPopupHud {
     private static final long PENDING_DROP_TTL_MS = 600;
     private static final long DROP_KEY_GUARD_MS = 400;
 
-    private record PendingDrop(Vec3 pos, long seenAt) {}
+    private static final class PendingDrop {
+        final Vec3 pos;
+        final long seenAt;
+        int ageTicks;
+
+        PendingDrop(Vec3 pos, long seenAt) {
+            this.pos = pos;
+            this.seenAt = seenAt;
+        }
+    }
 
     private static final Map<Long, ItemStack> ICONS = new HashMap<>();
     private static final Map<String, ItemStack> LAST_SEEN_STACKS = new HashMap<>();
@@ -209,11 +219,14 @@ public final class CatchPopupHud {
         }
 
         var drops = new ArrayList<CatchPopupState.InventoryItem>();
-        // Resolve entities whose AddEntity packet arrived one tick ahead of SetEntityData.
+        // Wait at least 1 tick before emitting newly spawned ItemEntities so CraftBukkit/Paper
+        // placeholder metadata (e.g. temporary unnamed minecraft:stone) updates to the real fish first.
         var pendingIt = PENDING_DROPS.entrySet().iterator();
         while (pendingIt.hasNext()) {
             var entry = pendingIt.next();
-            if (now - entry.getValue().seenAt() > PENDING_DROP_TTL_MS) {
+            var pending = entry.getValue();
+            pending.ageTicks++;
+            if (now - pending.seenAt > PENDING_DROP_TTL_MS) {
                 pendingIt.remove();
                 continue;
             }
@@ -223,7 +236,7 @@ public final class CatchPopupHud {
                 continue;
             }
             ItemStack stack = itemEntity.getItem();
-            if (stack.isEmpty()) continue;
+            if (isPlaceholderItem(stack)) continue;
             pendingIt.remove();
             var drop = toWorldDrop(stack, stacksByKey);
             if (drop != null) drops.add(drop);
@@ -243,15 +256,15 @@ public final class CatchPopupHud {
             boolean nearPlayer = !nearHook && allowPlayerArea
                 && pos.distanceToSqr(playerPos) <= PLAYER_SCAN_RADIUS * PLAYER_SCAN_RADIUS;
             if (!nearHook && !nearPlayer) continue;
-            ItemStack stack = entity.getItem();
-            if (stack.isEmpty()) {
-                PENDING_DROPS.put(id, new PendingDrop(pos, now));
-                continue;
-            }
-            var drop = toWorldDrop(stack, stacksByKey);
-            if (drop != null) drops.add(drop);
+            // Always defer 1 tick so CraftBukkit's default Stone placeholder / custom fish rename settles.
+            PENDING_DROPS.put(id, new PendingDrop(pos, now));
         }
         return drops;
+    }
+
+    static boolean isPlaceholderItem(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return true;
+        return stack.is(Items.STONE) && !stack.has(DataComponents.CUSTOM_NAME);
     }
 
     private static void collectItemEntities(Minecraft mc, Vec3 center, double radius, Map<Integer, ItemEntity> out) {

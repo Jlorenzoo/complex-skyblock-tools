@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
 public final class ChefTimerState {
     public static final int MIN_DURATION_SECONDS = 1;
     public static final int MAX_DURATION_SECONDS = 86_400; // 24 hours
-    public static final int DEFAULT_DURATION_SECONDS = 15 * 60; // 15 minutes
+    public static final int DEFAULT_DURATION_SECONDS = 6 * 60 * 60; // 6 hours
     public static final long READY_DISPLAY_MS = 60_000L;
     public static final long RECENT_MENU_WINDOW_MS = 15_000L;
     public static final long DEPOSIT_DEDUP_WINDOW_MS = 500L;

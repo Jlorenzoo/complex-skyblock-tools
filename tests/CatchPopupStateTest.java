@@ -295,6 +295,31 @@ public final class CatchPopupStateTest {
         check(active.size() == 1 && active.getFirst().displayText().equals("Pufferfish x3"),
             "Void Rod world drops suppress generic Caught items fallback even when inventory is full");
 
+        // Back-to-back Raw Cod catches 1.5s apart followed by combined pickup -> 2 popups (1 per catch), zero duplicates
+        state.reset();
+        state.onTick(true, true, false, List.of(rod(1)), List.of(), 180_000);
+        state.onTick(true, false, false, List.of(rod(1)), List.of(item("minecraft:cod", "Raw Cod", 1)), 180_100);
+        state.onTick(true, true, false, List.of(rod(1)), List.of(), 180_500);
+        state.onTick(true, false, false, List.of(rod(1)), List.of(item("minecraft:cod", "Raw Cod", 1)), 181_500);
+        // Combined pickup of both cods at 182_000 -> reconciled cleanly!
+        state.onTick(true, false, false, List.of(rod(1), item("minecraft:cod", "Raw Cod", 2)), List.of(), 182_000);
+        active = state.active(182_000);
+        check(active.size() == 2
+            && active.get(0).displayText().equals("Raw Cod")
+            && active.get(1).displayText().equals("Raw Cod"),
+            "Back-to-back catches show once each and combined delayed pickup does not duplicate");
+
+        // World drop -> delayed Gold Fish chat -> delayed physical pickup -> single popup!
+        state.reset();
+        state.onTick(true, true, false, List.of(rod(1)), List.of(), 190_000);
+        state.onTick(true, false, false, List.of(rod(1)), List.of(item("minecraft:gold_nugget", "Gold Shard", 1)), 190_100);
+        check(state.onChat("◆ Gold Fish V ┃ ✔ You found 1x \uE3A2 Gold Shard \uE3A2!", true, 190_200) == 0,
+            "Delayed Gold Fish chat reconciles against world drop without consuming pickup reservation");
+        state.onTick(true, false, false, List.of(rod(1), item("minecraft:gold_nugget", "Gold Shard", 1)), List.of(), 190_900);
+        active = state.active(190_900);
+        check(active.size() == 1 && active.getFirst().displayText().equals("Gold Shard"),
+            "Delayed pickup after world drop + delayed chat still does not duplicate");
+
         System.out.println("PASS: catch popup formatting, regular/Void/Oni catches, instant world drops, pre-reel buffer, triple reconciliation, spoof rejection, fade curve and stack cap");
     }
 }

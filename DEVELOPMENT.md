@@ -401,8 +401,8 @@ each island separately (`Eh nah Eh nah · 14:32`, `New Eridu · 14:50`) and pres
 timers across teleports to other islands, Spawn, or Pharaoh's Realm. Opening a Chef menu (such as
 `[Mythical] [Lvl. 9] Chef`) and depositing ingredients in **Chef Kitchen** (`✔ Deposited <N>
 ingredients.`) automatically starts or refreshes that island's timer using the user-configured
-duration (15m default; accepts formats like `15m`, `1h 30m`, `90s`, `15:00`, or plain minutes from
-1 second to 24 hours). When an island's timer finishes, Complexify displays a 5-second on-screen
+duration (6h default; accepts formats like `6h`, `15m`, `1h 30m`, `90s`, `15:00`, or plain minutes from
+1 second to 24 hours; defaults to **Next chef only** display mode). When an island's timer finishes, Complexify displays a 5-second on-screen
 popup naming that island (over gameplay and open container screens), plays the configurable
 **Chef timer ready** sound from the Sound Library, optionally flashes the screen border, and
 highlights `<Island> · Ready!` on the draggable countdown HUD. Real disconnects or toggling the

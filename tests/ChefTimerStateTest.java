@@ -206,10 +206,13 @@ public final class ChefTimerStateTest {
         check(state.timerForIsland("New Eridu") == null && state.timerForIsland("Eh nah Eh nah") != null,
                 "each island's ready grace expires independently");
 
-        // 8. Chef HUD style & display mode config parsing
+        // 8. Chef HUD style, defaults & display mode config parsing
+        check(ChefTimerState.DEFAULT_DURATION_SECONDS == 6 * 60 * 60, "default chef duration is 6 hours");
         check(ChefTimerTracker.Style.fromConfig("PILL") == ChefTimerTracker.Style.PILL, "pill style parsed");
         check(ChefTimerTracker.Style.fromConfig("MINIMAL") == ChefTimerTracker.Style.MINIMAL, "minimal style parsed");
         check(ChefTimerTracker.Style.fromConfig("unknown") == ChefTimerTracker.Style.CARD, "unknown style defaults to CARD");
+        check(ChefTimerTracker.DisplayMode.fromConfig(null) == ChefTimerTracker.DisplayMode.NEXT_ONLY, "display mode defaults to NEXT_ONLY");
+        check(ChefTimerTracker.DisplayMode.fromConfig("ALL") == ChefTimerTracker.DisplayMode.ALL, "ALL mode parsed");
         check(ChefTimerTracker.DisplayMode.fromConfig("NEXT_ONLY") == ChefTimerTracker.DisplayMode.NEXT_ONLY, "next-only mode parsed");
         check(ChefTimerTracker.DisplayMode.ALL.next() == ChefTimerTracker.DisplayMode.NEXT_ONLY
                 && ChefTimerTracker.DisplayMode.NEXT_ONLY.next() == ChefTimerTracker.DisplayMode.ALL,
