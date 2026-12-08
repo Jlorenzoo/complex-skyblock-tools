@@ -19,6 +19,7 @@ public final class CatchPopupState {
     public static final long VOID_WINDOW_MS = 2_500;
     public static final long VOID_FALLBACK_DELAY_MS = 600;
     public static final long RECONCILE_WINDOW_MS = 3_000;
+    public static final long WORLD_RECONCILE_WINDOW_MS = 10_000;
     public static final long MERGE_WINDOW_MS = 1_000;
     public static final int MAX_VISIBLE = 5;
 
@@ -182,7 +183,9 @@ public final class CatchPopupState {
     private final List<PopupEntry> entries = new ArrayList<>();
     private final ArrayDeque<Receipt> chatReceipts = new ArrayDeque<>();
     private final ArrayDeque<Receipt> inventoryReceipts = new ArrayDeque<>();
+    private final ArrayDeque<Receipt> worldReceipts = new ArrayDeque<>();
     private final ArrayDeque<BufferedGain> preReelBuffer = new ArrayDeque<>();
+    private final ArrayDeque<BufferedGain> preReelWorldBuffer = new ArrayDeque<>();
     private Map<String, Long> previousInventory;
     private boolean wasCast;
     private long lastReelAt = -1;
@@ -320,7 +323,9 @@ public final class CatchPopupState {
         entries.clear();
         chatReceipts.clear();
         inventoryReceipts.clear();
+        worldReceipts.clear();
         preReelBuffer.clear();
+        preReelWorldBuffer.clear();
         previousInventory = null;
         wasCast = false;
         lastReelAt = -1;
@@ -334,6 +339,13 @@ public final class CatchPopupState {
         wasCast = false;
         lastReelAt = -1;
         preReelBuffer.clear();
+        preReelWorldBuffer.clear();
+    }
+
+    public boolean isCapturing(long now) {
+        return (lastReelAt >= 0 && now - lastReelAt <= REEL_WINDOW_MS)
+            || (lastOniAt >= 0 && now - lastOniAt <= ONI_WINDOW_MS)
+            || (lastVoidAt >= 0 && now - lastVoidAt <= VOID_WINDOW_MS);
     }
 
     /**
@@ -362,6 +374,7 @@ public final class CatchPopupState {
             }
             pendingVoidFallback = alreadyReceived ? null : new VoidFallback(voidCaught, now);
             // Any buffered items just before the message arrived belong to this catch.
+            promotePreReelWorldBuffer(now, null);
             promotePreReelBuffer(now, null);
             return 0;
         }
@@ -391,6 +404,16 @@ public final class CatchPopupState {
      */
     public List<IconBinding> onTick(boolean holdingRod, boolean cast, boolean screenOpen,
                                     List<InventoryItem> inventory, long now) {
+        return onTick(holdingRod, cast, screenOpen, inventory, List.of(), now);
+    }
+
+    /**
+     * Processes one client tick with both inventory snapshots and newly spawned
+     * world item entities (caught fish flying from the bobber). Emits popups
+     * immediately at the moment of catch and reconciles later pickups.
+     */
+    public List<IconBinding> onTick(boolean holdingRod, boolean cast, boolean screenOpen,
+                                    List<InventoryItem> inventory, List<InventoryItem> worldDrops, long now) {
         prune(now);
         if (pendingVoidFallback != null && now - pendingVoidFallback.at >= VOID_FALLBACK_DELAY_MS) {
             if (!pendingVoidFallback.receivedInventory && pendingVoidFallback.count > 0) {
@@ -418,6 +441,7 @@ public final class CatchPopupState {
         if (!holdingRod && !capturing) {
             previousInventory = null;
             preReelBuffer.clear();
+            preReelWorldBuffer.clear();
             return List.of();
         }
 
@@ -431,12 +455,40 @@ public final class CatchPopupState {
             }
         }
 
-        if (previousInventory == null) {
-            previousInventory = current;
-            return List.of();
+        // Track keys whose inventory count decreased this tick so player Q-drops never trigger world catches.
+        Set<String> decreasedKeys = Collections.emptySet();
+        if (previousInventory != null) {
+            for (var prev : previousInventory.entrySet()) {
+                long nowCount = current.getOrDefault(prev.getKey(), 0L);
+                if (nowCount < prev.getValue()) {
+                    if (decreasedKeys.isEmpty()) decreasedKeys = new HashSet<>();
+                    decreasedKeys.add(prev.getKey());
+                }
+            }
         }
 
         List<IconBinding> bindings = new ArrayList<>();
+        if (justReeledTransition) {
+            promotePreReelWorldBuffer(now, bindings);
+        }
+
+        if (worldDrops != null && !worldDrops.isEmpty()) {
+            for (var drop : worldDrops) {
+                if (drop == null || drop.count() <= 0 || drop.key() == null || drop.key().isEmpty()) continue;
+                if (decreasedKeys.contains(drop.key())) continue;
+                if (capturing) {
+                    acceptWorldDrop(drop, drop.count(), now, bindings);
+                } else if (cast) {
+                    preReelWorldBuffer.addLast(new BufferedGain(drop, drop.count(), now));
+                }
+            }
+        }
+
+        if (previousInventory == null) {
+            previousInventory = current;
+            return bindings;
+        }
+
         if (justReeledTransition) {
             promotePreReelBuffer(now, bindings);
         }
@@ -458,12 +510,53 @@ public final class CatchPopupState {
         return bindings;
     }
 
+    private void promotePreReelWorldBuffer(long now, List<IconBinding> bindings) {
+        while (!preReelWorldBuffer.isEmpty()) {
+            var buffered = preReelWorldBuffer.removeFirst();
+            if (now - buffered.at() <= PRE_REEL_BUFFER_MS) {
+                acceptWorldDrop(buffered.entry(), buffered.gained(), now, bindings);
+            }
+        }
+    }
+
     private void promotePreReelBuffer(long now, List<IconBinding> bindings) {
         while (!preReelBuffer.isEmpty()) {
             var buffered = preReelBuffer.removeFirst();
             if (now - buffered.at() <= PRE_REEL_BUFFER_MS) {
                 acceptInventoryGain(buffered.entry(), buffered.gained(), now, bindings);
             }
+        }
+    }
+
+    private void acceptWorldDrop(InventoryItem item, long gained, long now, List<IconBinding> bindings) {
+        if (gained <= 0) return;
+        if (pendingVoidFallback != null) {
+            pendingVoidFallback.receivedInventory = true;
+        }
+        String rKey = reconcileKey(item.name());
+        long remaining = gained;
+        for (var chat : chatReceipts) {
+            if (remaining <= 0) break;
+            if (now - chat.at <= RECONCILE_WINDOW_MS && chat.remaining > 0 && chat.reconcileKey.equals(rKey)) {
+                long matched = Math.min(remaining, chat.remaining);
+                chat.remaining -= matched;
+                remaining -= matched;
+                // Reserve the matched amount so the later pickup into inventory is also reconciled.
+                worldReceipts.addLast(new Receipt(rKey, matched, now, chat.popupId));
+                if (bindings != null && chat.popupId > 0) {
+                    bindings.add(new IconBinding(chat.popupId, item.key()));
+                }
+            }
+        }
+        if (remaining <= 0) return;
+        PopupEntry popup = recordCatch(item.key(), rKey, item.name(), item.itemId(), remaining,
+            item.accentColor(), item.textColor(), now);
+        // Record in both worldReceipts (suppresses later inventory pickup) and inventoryReceipts
+        // (suppresses a delayed chat message for the same reward).
+        worldReceipts.addLast(new Receipt(rKey, remaining, now, popup.id));
+        inventoryReceipts.addLast(new Receipt(rKey, remaining, now, popup.id));
+        if (bindings != null) {
+            bindings.add(new IconBinding(popup.id, item.key()));
         }
     }
 
@@ -474,6 +567,19 @@ public final class CatchPopupState {
         }
         String rKey = reconcileKey(item.name());
         long remaining = gained;
+        // First reconcile against fish/items already popped up at the moment of catch in the world.
+        for (var world : worldReceipts) {
+            if (remaining <= 0) break;
+            if (now - world.at <= WORLD_RECONCILE_WINDOW_MS && world.remaining > 0 && world.reconcileKey.equals(rKey)) {
+                long matched = Math.min(remaining, world.remaining);
+                world.remaining -= matched;
+                remaining -= matched;
+                if (bindings != null && world.popupId > 0) {
+                    bindings.add(new IconBinding(world.popupId, item.key()));
+                }
+            }
+        }
+        if (remaining <= 0) return;
         for (var chat : chatReceipts) {
             if (remaining <= 0) break;
             if (now - chat.at <= RECONCILE_WINDOW_MS && chat.remaining > 0 && chat.reconcileKey.equals(rKey)) {
@@ -543,6 +649,8 @@ public final class CatchPopupState {
         entries.removeIf(e -> e.expired(now));
         chatReceipts.removeIf(r -> r.remaining <= 0 || now - r.at > RECONCILE_WINDOW_MS);
         inventoryReceipts.removeIf(r -> r.remaining <= 0 || now - r.at > RECONCILE_WINDOW_MS);
+        worldReceipts.removeIf(r -> r.remaining <= 0 || now - r.at > WORLD_RECONCILE_WINDOW_MS);
         preReelBuffer.removeIf(b -> now - b.at() > PRE_REEL_BUFFER_MS);
+        preReelWorldBuffer.removeIf(b -> now - b.at() > PRE_REEL_BUFFER_MS);
     }
 }

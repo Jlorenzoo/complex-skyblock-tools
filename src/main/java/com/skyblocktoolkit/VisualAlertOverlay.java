@@ -87,9 +87,14 @@ public final class VisualAlertOverlay {
     }
 
     public static void triggerChefStarted(int durationSeconds, int ingredients, String chefLabel) {
+        triggerChefStarted(durationSeconds, ingredients, chefLabel, "");
+    }
+
+    public static void triggerChefStarted(int durationSeconds, int ingredients, String chefLabel, String islandName) {
         currentKind = AlertKind.CHEF_STARTED;
         isPreview = false;
-        title = "Chef timer started";
+        boolean hasIsland = islandName != null && !islandName.isEmpty();
+        title = hasIsland ? "Chef timer · " + islandName : "Chef timer started";
         String duration = ChefTimerState.formatDurationSetting(durationSeconds);
         if (chefLabel != null && !chefLabel.isEmpty()) {
             subtitle = duration + " · " + chefLabel;
@@ -103,9 +108,14 @@ public final class VisualAlertOverlay {
     }
 
     public static void triggerChefDone(String chefLabel, int ingredients) {
+        triggerChefDone(chefLabel, ingredients, "");
+    }
+
+    public static void triggerChefDone(String chefLabel, int ingredients, String islandName) {
         currentKind = AlertKind.CHEF_DONE;
         isPreview = false;
-        title = "Chef timer ready";
+        boolean hasIsland = islandName != null && !islandName.isEmpty();
+        title = hasIsland ? "Chef ready · " + islandName : "Chef timer ready";
         if (chefLabel != null && !chefLabel.isEmpty()) {
             subtitle = "Check " + chefLabel;
         } else {

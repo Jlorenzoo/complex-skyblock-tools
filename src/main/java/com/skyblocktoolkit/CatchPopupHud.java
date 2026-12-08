@@ -8,8 +8,12 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Compact HUD toast stack displaying every fish or bonus item caught with any
@@ -26,8 +30,22 @@ public final class CatchPopupHud {
     private static final int COUNT_COLOR = 0xFFFFD166;
     private static final int MAX_NAME_WIDTH = 160;
 
+    private static final double HOOK_SCAN_RADIUS = 4.5;
+    private static final double PLAYER_SCAN_RADIUS = 3.5;
+    private static final long PENDING_DROP_TTL_MS = 600;
+    private static final long DROP_KEY_GUARD_MS = 400;
+
+    private record PendingDrop(Vec3 pos, long seenAt) {}
+
     private static final Map<Long, ItemStack> ICONS = new HashMap<>();
     private static final Map<String, ItemStack> LAST_SEEN_STACKS = new HashMap<>();
+    private static final Map<Integer, PendingDrop> PENDING_DROPS = new HashMap<>();
+    private static Set<Integer> knownEntityIds;
+    private static Vec3 currentHookPos;
+    private static Vec3 lastReelHookPos;
+    private static long lastReelHookAt;
+    private static long lastDropKeyAt;
+    private static boolean wasHookPresent;
     private static Object connection;
     private static Object level;
     private static boolean menuPreview;
@@ -45,6 +63,12 @@ public final class CatchPopupHud {
         STATE.reset();
         ICONS.clear();
         LAST_SEEN_STACKS.clear();
+        PENDING_DROPS.clear();
+        knownEntityIds = null;
+        currentHookPos = null;
+        lastReelHookPos = null;
+        lastReelHookAt = 0;
+        wasHookPresent = false;
         menuPreview = false;
     }
 
@@ -92,17 +116,35 @@ public final class CatchPopupHud {
         boolean screenOpen = mc.gui != null && mc.gui.screen() != null;
         boolean holdingRod = isHoldingRod(mc);
         boolean cast = mc.player.fishing != null;
+        if (mc.options != null && mc.options.keyDrop.isDown()) {
+            lastDropKeyAt = now;
+        }
+        if (cast) {
+            currentHookPos = mc.player.fishing.position();
+            wasHookPresent = true;
+        } else {
+            if (wasHookPresent && currentHookPos != null) {
+                lastReelHookPos = currentHookPos;
+                lastReelHookAt = now;
+            }
+            wasHookPresent = false;
+        }
         List<CatchPopupState.InventoryItem> items = List.of();
+        List<CatchPopupState.InventoryItem> worldDrops = List.of();
         Map<String, ItemStack> stacksByKey = Collections.emptyMap();
-        if (!screenOpen) {
+        if (screenOpen) {
+            PENDING_DROPS.clear();
+            knownEntityIds = null;
+        } else {
             stacksByKey = new LinkedHashMap<>();
             items = snapshotInventory(mc, stacksByKey);
+            worldDrops = scanWorldDrops(mc, holdingRod, cast, now, stacksByKey);
             if (!stacksByKey.isEmpty()) {
                 LAST_SEEN_STACKS.clear();
                 LAST_SEEN_STACKS.putAll(stacksByKey);
             }
         }
-        var bindings = STATE.onTick(holdingRod, cast, screenOpen, items, now);
+        var bindings = STATE.onTick(holdingRod, cast, screenOpen, items, worldDrops, now);
         if (!bindings.isEmpty()) {
             for (var binding : bindings) {
                 ItemStack stack = stacksByKey.get(binding.itemKey());
@@ -112,6 +154,126 @@ public final class CatchPopupHud {
             }
             pruneIcons(now);
         }
+    }
+
+    private static List<CatchPopupState.InventoryItem> scanWorldDrops(
+            Minecraft mc, boolean holdingRod, boolean cast, long now, Map<String, ItemStack> stacksByKey) {
+        boolean recentReel = lastReelHookPos != null && now - lastReelHookAt <= CatchPopupState.REEL_WINDOW_MS;
+        boolean capturing = recentReel || STATE.isCapturing(now);
+        if (!holdingRod && !capturing) {
+            knownEntityIds = null;
+            PENDING_DROPS.clear();
+            return List.of();
+        }
+        Vec3 activeHookPos = cast ? currentHookPos : null;
+        Vec3 reelHookPos = recentReel ? lastReelHookPos : null;
+        Vec3 playerPos = mc.player.position();
+
+        var candidates = new LinkedHashMap<Integer, ItemEntity>();
+        collectItemEntities(mc, playerPos, PLAYER_SCAN_RADIUS + 1.0, candidates);
+        if (activeHookPos != null) collectItemEntities(mc, activeHookPos, HOOK_SCAN_RADIUS, candidates);
+        if (reelHookPos != null && (activeHookPos == null || reelHookPos.distanceToSqr(activeHookPos) > 1.0)) {
+            collectItemEntities(mc, reelHookPos, HOOK_SCAN_RADIUS, candidates);
+        }
+
+        if (knownEntityIds == null) {
+            knownEntityIds = new HashSet<>(candidates.keySet());
+            PENDING_DROPS.clear();
+            return List.of();
+        }
+        if (knownEntityIds.size() > 512) {
+            knownEntityIds.retainAll(candidates.keySet());
+            knownEntityIds.addAll(PENDING_DROPS.keySet());
+        }
+
+        var drops = new ArrayList<CatchPopupState.InventoryItem>();
+        // Resolve entities whose AddEntity packet arrived one tick ahead of SetEntityData.
+        var pendingIt = PENDING_DROPS.entrySet().iterator();
+        while (pendingIt.hasNext()) {
+            var entry = pendingIt.next();
+            if (now - entry.getValue().seenAt() > PENDING_DROP_TTL_MS) {
+                pendingIt.remove();
+                continue;
+            }
+            var entity = mc.level.getEntity(entry.getKey());
+            if (!(entity instanceof ItemEntity itemEntity)) {
+                pendingIt.remove();
+                continue;
+            }
+            ItemStack stack = itemEntity.getItem();
+            if (stack.isEmpty()) continue;
+            pendingIt.remove();
+            var drop = toWorldDrop(stack, stacksByKey);
+            if (drop != null) drops.add(drop);
+        }
+
+        boolean allowPlayerArea = capturing && (now - lastDropKeyAt > DROP_KEY_GUARD_MS);
+        for (var entity : candidates.values()) {
+            int id = entity.getId();
+            if (!knownEntityIds.add(id)) continue;
+            if (entity.tickCount > 12) continue;
+            if (entity.getOwner() == mc.player) continue;
+            Vec3 pos = entity.position();
+            boolean nearHook = (reelHookPos != null && pos.distanceToSqr(reelHookPos) <= HOOK_SCAN_RADIUS * HOOK_SCAN_RADIUS
+                    && isClosestHook(mc, pos, reelHookPos))
+                || (activeHookPos != null && pos.distanceToSqr(activeHookPos) <= HOOK_SCAN_RADIUS * HOOK_SCAN_RADIUS
+                    && isClosestHook(mc, pos, activeHookPos));
+            boolean nearPlayer = !nearHook && allowPlayerArea
+                && pos.distanceToSqr(playerPos) <= PLAYER_SCAN_RADIUS * PLAYER_SCAN_RADIUS;
+            if (!nearHook && !nearPlayer) continue;
+            ItemStack stack = entity.getItem();
+            if (stack.isEmpty()) {
+                PENDING_DROPS.put(id, new PendingDrop(pos, now));
+                continue;
+            }
+            var drop = toWorldDrop(stack, stacksByKey);
+            if (drop != null) drops.add(drop);
+        }
+        return drops;
+    }
+
+    private static void collectItemEntities(Minecraft mc, Vec3 center, double radius, Map<Integer, ItemEntity> out) {
+        var box = new AABB(center.x - radius, center.y - radius, center.z - radius,
+            center.x + radius, center.y + radius, center.z + radius);
+        for (var entity : mc.level.getEntitiesOfClass(ItemEntity.class, box)) {
+            out.putIfAbsent(entity.getId(), entity);
+        }
+    }
+
+    private static boolean isClosestHook(Minecraft mc, Vec3 spawnPos, Vec3 ownHookPos) {
+        double ownDistSq = spawnPos.distanceToSqr(ownHookPos);
+        var box = new AABB(spawnPos.x - HOOK_SCAN_RADIUS, spawnPos.y - HOOK_SCAN_RADIUS, spawnPos.z - HOOK_SCAN_RADIUS,
+            spawnPos.x + HOOK_SCAN_RADIUS, spawnPos.y + HOOK_SCAN_RADIUS, spawnPos.z + HOOK_SCAN_RADIUS);
+        for (var other : mc.level.getEntitiesOfClass(FishingHook.class, box)) {
+            if (other == mc.player.fishing || other.getPlayerOwner() == mc.player) continue;
+            if (other.distanceToSqr(spawnPos.x, spawnPos.y, spawnPos.z) < ownDistSq) return false;
+        }
+        return true;
+    }
+
+    private static CatchPopupState.InventoryItem toWorldDrop(ItemStack stack, Map<String, ItemStack> stacksByKey) {
+        if (stack == null || stack.isEmpty()) return null;
+        String itemId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        String rawName = stack.getHoverName().getString();
+        String clean = CatchPopupState.cleanName(rawName);
+        if (clean.isEmpty()) clean = rawName.replaceAll("§.", "").strip();
+        if (clean.isEmpty()) clean = "Item";
+        String key = stack.is(Items.FISHING_ROD)
+            ? "minecraft:fishing_rod"
+            : itemId + "|" + clean.toLowerCase(Locale.ROOT);
+        int accent = CatchPopupState.accentFor(itemId, clean);
+        int textColor = CatchPopupState.textFor(itemId, clean);
+        var fish = CurrentHaul.Fish.of(stack.getItem());
+        if (fish != null) {
+            var artisan = ArtisanFish.read(stack, fish);
+            if (artisan != null) {
+                int color = artisan.color(ToolkitPalette.DARK);
+                accent = color & 0xFFFFFF;
+                textColor = color;
+            }
+        }
+        stacksByKey.putIfAbsent(key, stack.copyWithCount(1));
+        return new CatchPopupState.InventoryItem(key, clean, itemId, stack.getCount(), accent, textColor);
     }
 
     private static boolean isHoldingRod(Minecraft mc) {

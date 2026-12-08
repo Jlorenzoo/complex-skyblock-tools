@@ -125,6 +125,87 @@ public final class ChefTimerStateTest {
         state.reset();
         check(!state.isVisible(301_000) && state.recentChefLabel().isEmpty(), "reset clears timer and menu context");
 
-        System.out.println("PASS: chef menu detection, deposit parsing, spoof rejection, duration formats, countdown, completion alert and reset");
+        // 6. Sidebar island parsing & teleport chat island parsing
+        check(ChefTimerState.parseSidebarIsland(List.of(
+                "SKYBLOCK 10.29.26",
+                "SEASON VII",
+                "▪ Balance: $22.72M",
+                "§c🩸 §lNEW BLOOD §c🩸 §7(Lvl. 24) #7",
+                "▪ Your Rank: Admin",
+                "▪ Owner: 👑 SocialIssues"
+        )).equals("NEW BLOOD"), "parses Complex Skyblock sidebar island with level and rank");
+        check(ChefTimerState.parseSidebarIsland(List.of(
+                "SKYBLOCK",
+                "Eh nah Eh nah (Lvl. 12)"
+        )).equals("Eh nah Eh nah"), "parses unranked sidebar island");
+        check(ChefTimerState.parseSidebarIsland(List.of(
+                "SKYBLOCK",
+                "▪ Owner: 👑 SocialIssues",
+                "▪ Players Here: 6"
+        )).equals("SocialIssues's Island"), "falls back to Owner line when level header absent");
+        check(ChefTimerState.parseSidebarIsland(List.of(
+                "SKYBLOCK 11.5.26",
+                "▪ Balance: $632.85M",
+                "☽ PHARAOH'S REALM ☾",
+                "🌾 Crops Harvested: 5,072,756"
+        )).isEmpty(), "Pharaoh's Realm sidebar is not mistaken for an island");
+
+        check(ChefTimerState.parseTeleportIsland("✔ Teleporting to Eh nah Eh nah (Island Home)...").equals("Eh nah Eh nah"),
+                "parses Island Home teleport chat");
+        check(ChefTimerState.parseTeleportIsland("✔ Teleporting to New Eridu's Warp \"Jelly shard\"...").equals("New Eridu"),
+                "parses island warp teleport chat");
+        check(ChefTimerState.parseTeleportIsland("✔ Teleported to \"AngelicShop\" on urgone's Island #3.").equals("urgone's Island #3"),
+                "parses Teleported on island chat");
+        check(ChefTimerState.parseTeleportIsland("[Pharaoh] Player: ✔ Teleporting to Fake (Island Home)...").isEmpty(),
+                "rejects player chat teleport spoof");
+
+        // 7. Independent per-island timers survive moving islands and visiting Realm/Spawn
+        state.reset();
+        state.observeSidebar(List.of("SKYBLOCK", "Eh nah Eh nah (Lvl. 12) #45", "▪ Owner: PlayerA"), 400_000);
+        state.observeMenu("[Mythical] [Lvl. 9] Chef", 400_500);
+        var t1 = state.onChatStart("✔ Deposited 64 ingredients.", 401_000, true, 60);
+        check(t1 != null && t1.islandName().equals("Eh nah Eh nah"), "first island timer tagged with island name");
+
+        // Move to second island -> first island timer remains active!
+        state.observeTeleport("✔ Teleporting to New Eridu (Island Home)...", 410_000);
+        state.observeSidebar(List.of("SKYBLOCK", "New Eridu (Lvl. 18) #19", "▪ Owner: PlayerB"), 411_000);
+        var t2 = state.onChatStart("✔ Deposited 72 ingredients.", 412_000, true, 90);
+        check(t2 != null && t2.islandName().equals("New Eridu"), "second island timer tagged with second island name");
+
+        // Teleport away to Pharaoh's Realm -> BOTH island timers stay alive and ordered by soonest deadline!
+        state.observeSidebar(List.of("SKYBLOCK", "▪ Balance: $632M", "☽ PHARAOH'S REALM ☾"), 420_000);
+        check(state.currentIslandName().isEmpty(), "leaving islands clears current island marker only");
+        var active = state.activeTimers(420_000);
+        check(active.size() == 2
+                && active.get(0).islandName().equals("Eh nah Eh nah")
+                && active.get(1).islandName().equals("New Eridu"),
+                "both per-island timers survive teleporting to Realm and sort soonest-first");
+        check(active.get(0).hudText(420_000).equals("Eh nah Eh nah · 0:41"), "first island countdown accurate");
+        check(active.get(1).hudText(420_000).equals("New Eridu · 1:22"), "second island countdown accurate");
+
+        // Re-depositing on Eh nah Eh nah updates only Eh nah Eh nah, keeping New Eridu intact
+        state.observeSidebar(List.of("SKYBLOCK", "Eh nah Eh nah (Lvl. 12) #45"), 425_000);
+        state.onChatStart("✔ Deposited 120 ingredients.", 426_000, true, 120);
+        active = state.activeTimers(426_000);
+        check(active.size() == 2
+                && active.get(0).islandName().equals("New Eridu")
+                && active.get(1).islandName().equals("Eh nah Eh nah"),
+                "re-depositing refreshes that island only and re-sorts soonest-first");
+
+        // Staggered completion: New Eridu finishes at 502_000 while Eh nah Eh nah keeps counting to 546_000
+        var ready1 = state.tickReady(502_000, true);
+        check(ready1.size() == 1 && ready1.getFirst().islandName().equals("New Eridu"), "only New Eridu alerts at its deadline");
+        check(state.timerForIsland("New Eridu").hudText(502_000).equals("New Eridu · Ready!"), "ready island shows island name");
+        check(state.timerForIsland("Eh nah Eh nah").isRunning(502_000), "other island keeps running");
+
+        var ready2 = state.tickReady(546_000, true);
+        check(ready2.size() == 1 && ready2.getFirst().islandName().equals("Eh nah Eh nah"), "second island alerts at its own deadline");
+
+        // First island's ready grace expires at 562_000 without removing second island (still in grace until 606_000)
+        state.tickReady(562_000, true);
+        check(state.timerForIsland("New Eridu") == null && state.timerForIsland("Eh nah Eh nah") != null,
+                "each island's ready grace expires independently");
+
+        System.out.println("PASS: chef menu detection, deposit parsing, spoof rejection, duration formats, per-island timers, sidebar/teleport tracking, staggered alerts and reset");
     }
 }

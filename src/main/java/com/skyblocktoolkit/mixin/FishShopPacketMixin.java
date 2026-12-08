@@ -1,6 +1,7 @@
 package com.skyblocktoolkit.mixin;
 
 import com.skyblocktoolkit.BackgroundFishShop;
+import com.skyblocktoolkit.BackgroundTreasureMenu;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.game.ClientboundContainerClosePacket;
@@ -17,25 +18,33 @@ public abstract class FishShopPacketMixin {
     // Vanilla re-dispatches these handlers to the client thread before touching the UI.
     @Inject(method = "handleOpenScreen", at = @At("HEAD"), cancellable = true)
     private void toolkit$hideBackgroundShop(ClientboundOpenScreenPacket packet, CallbackInfo ci) {
+        var listener = (ClientPacketListener)(Object)this;
         if (Minecraft.getInstance().isSameThread()
-                && BackgroundFishShop.open((ClientPacketListener)(Object)this, packet)) ci.cancel();
+                && (BackgroundFishShop.open(listener, packet)
+                    || BackgroundTreasureMenu.open(listener, packet))) ci.cancel();
     }
 
     @Inject(method = "handleContainerContent", at = @At("HEAD"), cancellable = true)
     private void toolkit$readBackgroundShop(ClientboundContainerSetContentPacket packet, CallbackInfo ci) {
-        if (Minecraft.getInstance().isSameThread() && BackgroundFishShop.content(
-                (ClientPacketListener)(Object)this, packet.containerId(), packet.items())) ci.cancel();
+        var listener = (ClientPacketListener)(Object)this;
+        if (Minecraft.getInstance().isSameThread()
+                && (BackgroundFishShop.content(listener, packet.containerId(), packet.items())
+                    || BackgroundTreasureMenu.content(listener, packet.containerId(), packet.items()))) ci.cancel();
     }
 
     @Inject(method = "handleContainerSetSlot", at = @At("HEAD"), cancellable = true)
     private void toolkit$updateBackgroundShop(ClientboundContainerSetSlotPacket packet, CallbackInfo ci) {
-        if (Minecraft.getInstance().isSameThread() && BackgroundFishShop.slot(
-                (ClientPacketListener)(Object)this, packet.getContainerId(), packet.getSlot(), packet.getItem())) ci.cancel();
+        var listener = (ClientPacketListener)(Object)this;
+        if (Minecraft.getInstance().isSameThread()
+                && (BackgroundFishShop.slot(listener, packet.getContainerId(), packet.getSlot(), packet.getItem())
+                    || BackgroundTreasureMenu.slot(listener, packet.getContainerId(), packet.getSlot(), packet.getItem()))) ci.cancel();
     }
 
     @Inject(method = "handleContainerClose", at = @At("HEAD"), cancellable = true)
     private void toolkit$closeBackgroundShop(ClientboundContainerClosePacket packet, CallbackInfo ci) {
+        var listener = (ClientPacketListener)(Object)this;
         if (Minecraft.getInstance().isSameThread()
-                && BackgroundFishShop.close((ClientPacketListener)(Object)this, packet.getContainerId())) ci.cancel();
+                && (BackgroundFishShop.close(listener, packet.getContainerId())
+                    || BackgroundTreasureMenu.close(listener, packet.getContainerId()))) ci.cancel();
     }
 }

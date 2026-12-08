@@ -84,7 +84,7 @@ public final class ToolkitMod implements ClientModInitializer {
                     AhSaleNotifier.onChatMessage(text);
                     BoneLeggingsTracker.chat(mc,text);
                     SeasonalCooldownAlerts.chat(mc,text);
-                    TreasureChestTracker.connection(mc.getConnection());TreasureChestTracker.chat(message);
+                    TreasureChestTracker.session(mc);TreasureChestTracker.chat(message);
                     CatchPopupHud.chat(mc,text);
                 }
             }
@@ -163,6 +163,7 @@ public final class ToolkitMod implements ClientModInitializer {
             UpdateManager.tick();
             ShopFishTracker.tick(mc);
             BackgroundFishShop.tick(mc);
+            BackgroundTreasureMenu.tick(mc);
             if(sharedPricesEnabled)
                 PricingSync.tick(config,mc.gui.screen() instanceof ToolkitScreen menu&&menu.editingSetting());
             if(ToolkitConfig.get().liveFishPrices&&(mc.player!=null||mc.gui.screen() instanceof ToolkitScreen)){

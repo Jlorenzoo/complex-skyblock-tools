@@ -218,6 +218,83 @@ public final class CatchPopupStateTest {
             && active.getLast().displayText().equals("Item7 x7"),
             "Caps visible stack to 5 newest catches");
 
-        System.out.println("PASS: catch popup formatting, regular/Void/Oni catches, pre-reel buffer, bidirectional reconciliation, spoof rejection, fade curve and stack cap");
+        // 11. Instant catch popup from spawned world fish entity + delayed pickup reconciliation
+        state.reset();
+        state.onTick(true, false, false, List.of(rod(1), item("minecraft:cod", "Raw Cod", 5)), List.of(), 120_000);
+        state.onTick(true, true, false, List.of(rod(1), item("minecraft:cod", "Raw Cod", 5)), List.of(), 121_000);
+        // Reel in -> fish entity spawns at bobber BEFORE inventory changes!
+        bindings = state.onTick(true, false, false,
+            List.of(rod(1), item("minecraft:cod", "Raw Cod", 5)),
+            List.of(item("minecraft:cod", "Raw Cod", 1)),
+            121_050);
+        check(bindings.size() == 1, "World fish entity immediately binds icon");
+        active = state.active(121_050);
+        check(active.size() == 1 && active.getFirst().displayText().equals("Raw Cod"),
+            "Popup appears immediately on catch before pickup");
+        // 800ms later the flying fish reaches player inventory -> reconciled, NO duplicate!
+        state.onTick(true, false, false,
+            List.of(rod(1), item("minecraft:cod", "Raw Cod", 6)),
+            List.of(),
+            121_850);
+        active = state.active(121_850);
+        check(active.size() == 1 && active.getFirst().displayText().equals("Raw Cod") && active.getFirst().count() == 1,
+            "Picking up the caught fish later does not duplicate popup");
+
+        // Multi-fish catch (e.g. Marrow Chum) spawns 4 world entities immediately -> merges into x4, delayed pickup does not duplicate
+        state.reset();
+        state.onTick(true, true, false, List.of(rod(1)), List.of(), 130_000);
+        state.onTick(true, false, false, List.of(rod(1)),
+            List.of(item("minecraft:cod", "Raw Cod", 1), item("minecraft:cod", "Raw Cod", 3)),
+            130_050);
+        active = state.active(130_050);
+        check(active.size() == 1 && active.getFirst().displayText().equals("Raw Cod x4"),
+            "Burst of spawned fish entities merges immediately into x4");
+        // Player recasts and picks up all 4 fish 1.5s later
+        state.onTick(true, true, false, List.of(rod(1), item("minecraft:cod", "Raw Cod", 4)), List.of(), 131_500);
+        active = state.active(131_500);
+        check(active.size() == 1 && active.getFirst().displayText().equals("Raw Cod x4"),
+            "Delayed pickup after recast reconciles against world receipts");
+
+        // Pre-reel world drop (AddEntity arrives 1 tick before hook discard) promotes immediately on reel
+        state.reset();
+        state.onTick(true, true, false, List.of(rod(1)), List.of(), 140_000);
+        state.onTick(true, true, false, List.of(rod(1)), List.of(item("minecraft:salmon", "Raw Salmon", 2)), 140_050);
+        check(state.active(140_050).isEmpty(), "Pre-reel world drop waits for hook discard");
+        state.onTick(true, false, false, List.of(rod(1)), List.of(), 140_100);
+        active = state.active(140_100);
+        check(active.size() == 1 && active.getFirst().displayText().equals("Raw Salmon x2"),
+            "Pre-reel world drop promotes on reel before pickup");
+
+        // Player Q-drop decreases inventory on same tick -> ignored even during reel window
+        state.reset();
+        state.onTick(true, true, false, List.of(rod(1), item("minecraft:cod", "Raw Cod", 5)), List.of(), 150_000);
+        state.onTick(true, false, false, List.of(rod(1), item("minecraft:cod", "Raw Cod", 4)),
+            List.of(item("minecraft:cod", "Raw Cod", 1)), 150_050);
+        check(state.active(150_050).isEmpty(), "Q-dropped item whose inventory count decreased is ignored");
+
+        // Oni chat reward + world drop + delayed inventory pickup -> single popup, zero duplicates!
+        state.reset();
+        state.onTick(true, false, false, List.of(rod(1)), List.of(), 160_000);
+        state.onChat("👹 Cursed Spirits VIII ┃ ✔ You found 10x \uE3A2 Gold Shard \uE3A2!", true, 160_100);
+        state.onTick(true, false, false, List.of(rod(1)),
+            List.of(item("minecraft:gold_nugget", "\uE3A2 Gold Shard \uE3A2", 10)), 160_150);
+        state.onTick(true, false, false, List.of(rod(1), item("minecraft:gold_nugget", "\uE3A2 Gold Shard \uE3A2", 10)),
+            List.of(), 160_800);
+        active = state.active(160_800);
+        check(active.size() == 1 && active.getFirst().displayText().equals("Gold Shard x10"),
+            "Chat + world drop + inventory pickup triple-reconciles without duplication");
+
+        // Void Rod world drops suppress generic fallback even if player never picks them up (full inventory)
+        state.reset();
+        state.onTick(true, true, false, List.of(rod(1)), List.of(), 170_000);
+        state.onChat("֎ What Lurks Below IX ┃ ✔ Caught 3 items!", true, 170_050);
+        state.onTick(true, false, false, List.of(rod(1)),
+            List.of(item("minecraft:pufferfish", "Pufferfish", 3)), 170_100);
+        state.onTick(true, false, false, List.of(rod(1)), List.of(), 171_000);
+        active = state.active(171_000);
+        check(active.size() == 1 && active.getFirst().displayText().equals("Pufferfish x3"),
+            "Void Rod world drops suppress generic Caught items fallback even when inventory is full");
+
+        System.out.println("PASS: catch popup formatting, regular/Void/Oni catches, instant world drops, pre-reel buffer, triple reconciliation, spoof rejection, fade curve and stack cap");
     }
 }

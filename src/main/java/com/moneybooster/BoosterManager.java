@@ -114,6 +114,7 @@ public class BoosterManager {
         long now = System.currentTimeMillis();
         for (var type : BoosterTimers.Type.values()) timers.observe(type, BoosterSidebar.parse(lines, type), now);
         com.skyblocktoolkit.CropHarvestTracker.checkScoreboardLines(lines);
+        com.skyblocktoolkit.ChefTimerTracker.observeSidebar(lines, now);
         for (Component component : components) {
             BoosterStatsManager.checkScoreboardComponent(component);
             PassiveIncomeCapture.observe("sidebar", component);

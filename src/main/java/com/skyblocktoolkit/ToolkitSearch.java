@@ -174,6 +174,7 @@ public final class ToolkitSearch {
         new Entry(4,"Runes & Gear","Bone Leggings style","Display style","bone pants leggings display style effect badge icons speed running boot regen regeneration heart status toggle hud overlay"),
         new Entry(4,"Runes & Gear","Bone Leggings style","Subtle background","bone pants leggings background glass translucent dark hud overlay"),
         new Entry(4,"Treasure","Treasure chest timer","treasure chests spawn timer countdown tomb realm hud overlay"),
+        new Entry(4,"Treasure","Auto-sync timer (/treasurechest)","treasure chests automatic background silent sync countdown menu"),
         new Entry(4,"Treasure","Only show last 30 seconds","treasure chests timer spawn countdown thirty seconds hide"),
         new Entry(4,"Treasure","Show discovered chests","treasure chests rarity spawn list details"),
         new Entry(4,"Treasure","Reward pool estimates","treasure chests gold shards opens ambiguous uncertain remaining"),

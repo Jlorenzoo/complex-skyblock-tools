@@ -28,6 +28,10 @@ public final class BackgroundFishShop {
 
     private BackgroundFishShop() {}
 
+    static boolean isScanning() {
+        return scan != null;
+    }
+
     static void tick(Minecraft mc) {
         long now = System.nanoTime() / 1_000_000;
         var listener = mc.getConnection();
@@ -55,6 +59,7 @@ public final class BackgroundFishShop {
             return;
         }
 
+        if (BackgroundTreasureMenu.isScanning()) return;
         if (idle && now - idleSince >= IDLE_MS && (retryAt == 0 || now >= retryAt)
                 && due(System.currentTimeMillis(), config.lastDailyFishShopRefresh)) {
             retryAt = now + RETRY_MS;

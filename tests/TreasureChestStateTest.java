@@ -86,6 +86,19 @@ public final class TreasureChestStateTest {
         check(afterExpiry.getLast().equals("Pharaoh Sword (all)")&&!afterExpiry.contains("110 shards (rare/epic)"),"reward history entries expire independently");
         s.reset();spawn(s,"Rare",33000);
         check(!rows(s,33000).contains("Pharaoh Sword"),"disconnect clears reward history");
-        System.out.println("PASS: treasure clock, rarity order, broadcast parsing, reward history, rarity capacities, expiry and disconnect");
+        check(!s.isSynced()&&!s.isEstimated(),"unsynced state before menu read");
+        s.sync(120,1000);
+        check(s.isSynced()&&!s.isEstimated(),"synced state after menu read");
+        s.timer(125_000);
+        check(s.isSynced()&&s.isEstimated(),"cycle rollover marks state estimated");
+        check("complex".equals(ServerSession.normalizeServer("hub.mc-complex.com")),"Complex hub normalizes to shared complex session");
+        check("complex".equals(ServerSession.normalizeServer("SKYBLOCK.MC-COMPLEX.COM:25565")),"Complex skyblock normalizes to same shared session");
+        check("mp:play.example.net".equals(ServerSession.normalizeServer("play.example.net:25565")),"Other server strips default port");
+        check(BackgroundTreasureMenu.needsSync(false,false,1000,0),"unsynced state needs background sync");
+        check(BackgroundTreasureMenu.needsSync(true,true,1000,1000),"estimated state needs background sync");
+        check(!BackgroundTreasureMenu.needsSync(true,false,1000+60_000,1000),"freshly synced state skips background sync");
+        check(BackgroundTreasureMenu.needsSync(true,false,1000+31*60_000L,1000),"stale synced state refreshes after 30m");
+        check(BackgroundTreasureMenu.isTreasureTitle("§6Treasure Chests")&&!BackgroundTreasureMenu.isTreasureTitle("Server Shop"),"treasure menu title filter");
+        System.out.println("PASS: treasure clock, rarity order, broadcast parsing, reward history, rarity capacities, expiry, session persistence, auto-sync checks and disconnect");
     }
 }

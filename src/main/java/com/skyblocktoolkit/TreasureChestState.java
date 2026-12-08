@@ -47,6 +47,9 @@ public final class TreasureChestState {
         return seconds<=7200?seconds:-1;
     }
     public void sync(long seconds,long now){if(seconds<0||seconds>7200)return;deadline=now+seconds*1000;estimated=false;}
+    public boolean isSynced(){return deadline!=0;}
+    public boolean isEstimated(){return estimated;}
+    public long deadline(){return deadline;}
     public String timer(long now){
         if(deadline==0)return "Treasure · open treasure menu to sync";
         if(now>=deadline){long cycles=(now-deadline)/PERIOD+1;deadline+=cycles*PERIOD;estimated=true;}

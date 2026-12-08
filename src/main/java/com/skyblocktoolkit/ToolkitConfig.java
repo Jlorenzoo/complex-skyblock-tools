@@ -90,7 +90,7 @@ public final class ToolkitConfig {
     public int boneLeggingsHudX=-1,boneLeggingsHudY=12;
     public int boneLeggingsHudStyle=0; // 0=Leggings & effect badge, 1=Icon & Mode, 2=Effect badge only, 3=Mode only
     public boolean boneLeggingsBackground=false;
-    public boolean treasureChestHud=false,treasureLastThirtySeconds=false,treasureShowChests=true,treasureInferOpens=true,treasureBackground=true;
+    public boolean treasureChestHud=false,treasureAutoSync=true,treasureLastThirtySeconds=false,treasureShowChests=true,treasureInferOpens=true,treasureBackground=true;
     public int treasureDetailsSeconds=120,treasureHudX=-1,treasureHudY=48;
     public double treasureScale=1;
     public boolean chefTimerEnabled=true,chefTimerHud=true,chefTimerPopup=true,chefTimerFlash=false,chefTimerSound=true;

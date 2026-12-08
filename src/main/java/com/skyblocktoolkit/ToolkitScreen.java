@@ -745,11 +745,12 @@ public final class ToolkitScreen extends Screen {
         }
         if (topic("Treasure")) {
             if (inMain()) {
-                toggleWithDetail("Treasure chest timer", "Open the treasure menu to sync the countdown.", 16,
+                toggleWithDetail("Treasure chest timer", "Auto-syncs & persists across teleports.", 16,
                     () -> cfg.treasureChestHud, () -> cfg.treasureChestHud = !cfg.treasureChestHud, "Style", page, "Treasure", "Appearance & timing");
-                toggle("Only show last 30 seconds", 48, () -> cfg.treasureLastThirtySeconds, () -> cfg.treasureLastThirtySeconds = !cfg.treasureLastThirtySeconds);
-                toggle("Show discovered chests", 72, () -> cfg.treasureShowChests, () -> cfg.treasureShowChests = !cfg.treasureShowChests);
-                toggle("Reward pool estimates", 96, () -> cfg.treasureInferOpens, () -> cfg.treasureInferOpens = !cfg.treasureInferOpens);
+                toggle("Auto-sync timer (/treasurechest)", 48, () -> cfg.treasureAutoSync, () -> cfg.treasureAutoSync = !cfg.treasureAutoSync);
+                toggle("Only show last 30 seconds", 72, () -> cfg.treasureLastThirtySeconds, () -> cfg.treasureLastThirtySeconds = !cfg.treasureLastThirtySeconds);
+                toggle("Show discovered chests", 96, () -> cfg.treasureShowChests, () -> cfg.treasureShowChests = !cfg.treasureShowChests);
+                toggle("Reward pool estimates", 120, () -> cfg.treasureInferOpens, () -> cfg.treasureInferOpens = !cfg.treasureInferOpens);
             }
             if (inSub("Appearance & timing")) {
                 int options = styleSetting("Treasure HUD style", TreasureChestTracker.Style.values(), () -> cfg.treasureHudStyle, style -> cfg.treasureHudStyle = style,
@@ -769,7 +770,7 @@ public final class ToolkitScreen extends Screen {
         }
         if (topic("Chef")) {
             if (inMain()) {
-                toggle("Chef timer", "Auto-starts when you deposit ingredients in a Chef menu.", 16,
+                toggle("Chef timer", "Per-island timer; starts on ingredient deposit.", 16,
                     () -> cfg.chefTimerEnabled, () -> { cfg.chefTimerEnabled = !cfg.chefTimerEnabled; if (!cfg.chefTimerEnabled) ChefTimerTracker.clear(); });
                 chefDurationField(48);
                 hintFor("Timer duration", () -> "Accepts 15m, 1h 30m, 90s or mm:ss (number = minutes)", 68);

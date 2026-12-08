@@ -17,7 +17,7 @@ import net.minecraft.world.item.Items;
 import java.util.*;
 import java.util.regex.Pattern;
 
-/** Reads only received chat and the open server menu. Never sends commands or clicks. */
+/** Tracks treasure chest spawns, rewards, and countdown timer across server teleports. */
 public final class TreasureChestTracker {
     public enum Style {
         CARD("Unified card", "Sleek glass card with rarity accents"),
@@ -34,7 +34,7 @@ public final class TreasureChestTracker {
     }
 
     public static final TreasureChestState STATE = new TreasureChestState();
-    private static Object connection, menu;
+    private static Object connection, listener, menu;
     private static long lastSeconds = -1;
     private static int ticks;
     private static final float REWARD_SUFFIX_SCALE = 0.72f;
@@ -59,11 +59,22 @@ public final class TreasureChestTracker {
     private static ItemStack shardIcon() { return ToolkitTheme.iconStack(Items.GOLD_NUGGET); }
 
     public static void connection(Object current) {
-        if (current != connection) {
+        if (!Objects.equals(current, connection)) {
             connection = current;
             STATE.reset();
             REWARD_ICONS.clear();
             TREASURE_MENU_ITEMS.clear();
+            menu = null;
+            lastSeconds = -1;
+        }
+    }
+
+    public static void session(Minecraft mc) {
+        if (mc == null) return;
+        connection(ServerSession.key(mc));
+        Object currentListener = mc.getConnection();
+        if (currentListener != listener) {
+            listener = currentListener;
             menu = null;
             lastSeconds = -1;
         }
@@ -94,7 +105,7 @@ public final class TreasureChestTracker {
     }
 
     public static void tick(Minecraft mc) {
-        connection(mc.getConnection());
+        session(mc);
         if (++ticks % 10 != 0) return;
         long now = System.currentTimeMillis();
         if (mc.player == null) {
@@ -135,7 +146,16 @@ public final class TreasureChestTracker {
         }
     }
 
-    static void readMenu(Iterable<ItemStack> stacks, long now) {
+    static boolean readBackgroundMenu(Iterable<ItemStack> stacks, long now) {
+        lastSeconds = -1;
+        boolean synced = readMenu(stacks, now);
+        lastSeconds = -1;
+        if (REWARD_ICONS.containsValue(ItemStack.EMPTY)) readRewardItems(stacks, now);
+        return synced;
+    }
+
+    static boolean readMenu(Iterable<ItemStack> stacks, long now) {
+        boolean synced = false;
         for (var stack : stacks) {
             if (stack.isEmpty()) continue;
             String name = rewardName(stack.getHoverName().getString());
@@ -150,9 +170,13 @@ public final class TreasureChestTracker {
             if (lore == null) continue;
             for (var line : lore.lines()) {
                 long s = TreasureChestState.menuSeconds(line.getString());
-                if (s >= 0 && s != lastSeconds) { STATE.sync(s, now); lastSeconds = s; }
+                if (s >= 0) {
+                    if (s != lastSeconds) { STATE.sync(s, now); lastSeconds = s; }
+                    synced = true;
+                }
             }
         }
+        return synced;
     }
 
     public static List<String> lines(boolean preview) {
