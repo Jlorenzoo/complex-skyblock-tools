@@ -163,10 +163,13 @@ public final class AuctionSlotOverlay {
      * Renders soft rounded market price glow behind slot items while Tab is held in /ah or /bw.
      */
     public static void renderBackground(GuiGraphicsExtractor g, AbstractContainerScreen<?> screen, int leftPos, int topPos) {
-        var cfg = ToolkitConfig.get();
-        if (!cfg.ahPriceOutlines) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || !isTabHeld(mc, screen)) return;
+        renderBackgroundPreview(g, screen, leftPos, topPos, mc != null && isTabHeld(mc, screen));
+    }
+
+    static void renderBackgroundPreview(GuiGraphicsExtractor g, AbstractContainerScreen<?> screen, int leftPos, int topPos, boolean tabHeld) {
+        var cfg = ToolkitConfig.get();
+        if (!cfg.ahPriceOutlines || !tabHeld) return;
         if (!isAuctionOrBidWars(screen.getTitle().getString())) return;
 
         int neutralRange = clampNeutralRange(cfg.ahPriceNeutralRange);
@@ -187,9 +190,14 @@ public final class AuctionSlotOverlay {
      * Renders subtle seasonal tier Roman numerals in the top-left slot corner while Tab is held.
      */
     public static void render(GuiGraphicsExtractor g, AbstractContainerScreen<?> screen, int leftPos, int topPos) {
-        if (!ToolkitConfig.get().seasonalTierOverlay) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.font == null || !isTabHeld(mc, screen)) return;
+        renderPreview(g, screen, leftPos, topPos, mc != null && isTabHeld(mc, screen));
+    }
+
+    static void renderPreview(GuiGraphicsExtractor g, AbstractContainerScreen<?> screen, int leftPos, int topPos, boolean tabHeld) {
+        if (!ToolkitConfig.get().seasonalTierOverlay || !tabHeld) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.font == null) return;
 
         Font font = mc.font;
         for (Slot slot : screen.getMenu().slots) {
@@ -200,17 +208,41 @@ public final class AuctionSlotOverlay {
         }
     }
 
-    /** Crisp, small vanilla-serif Roman numeral in the top-left slot corner with a tight dark outline. */
+    /** Converts a parsed Roman tier ("I".."X") to a crisp Arabic numeral ("1".."10") for compact slot display. */
+    public static String formatTierNumber(String roman) {
+        if (roman == null) return null;
+        return switch (roman) {
+            case "I" -> "1";
+            case "II" -> "2";
+            case "III" -> "3";
+            case "IV" -> "4";
+            case "V" -> "5";
+            case "VI" -> "6";
+            case "VII" -> "7";
+            case "VIII" -> "8";
+            case "IX" -> "9";
+            case "X" -> "10";
+            default -> roman;
+        };
+    }
+
+    /** Crisp white tier digit in the top-left slot corner with a solid 8-way dark outline. */
     private static void drawTierBadge(GuiGraphicsExtractor g, Font font, String tier, int sx, int sy) {
-        float scale = 0.62f;
-        int color = tierColor(tier);
-        int outline = 0xE007090E;
-        float d = 0.75f; // ~0.46 GUI px = 1 crisp screen px at GUI scale 2-3
-        drawVanillaScaled(g, font, tier, sx + 1.0f - d * scale, sy + 1.0f, outline, scale);
-        drawVanillaScaled(g, font, tier, sx + 1.0f + d * scale, sy + 1.0f, outline, scale);
-        drawVanillaScaled(g, font, tier, sx + 1.0f, sy + 1.0f - d * scale, outline, scale);
-        drawVanillaScaled(g, font, tier, sx + 1.0f, sy + 1.0f + d * scale, outline, scale);
-        drawVanillaScaled(g, font, tier, sx + 1.0f, sy + 1.0f, color, scale);
+        String label = formatTierNumber(tier);
+        float scale = 0.85f;
+        float tx = sx + 1.0f;
+        float ty = sy + 1.0f;
+        float o = 0.75f * scale;
+        int outline = 0xF206080E;
+        drawVanillaScaled(g, font, label, tx - o, ty, outline, scale);
+        drawVanillaScaled(g, font, label, tx + o, ty, outline, scale);
+        drawVanillaScaled(g, font, label, tx, ty - o, outline, scale);
+        drawVanillaScaled(g, font, label, tx, ty + o, outline, scale);
+        drawVanillaScaled(g, font, label, tx - o, ty - o, outline, scale);
+        drawVanillaScaled(g, font, label, tx + o, ty - o, outline, scale);
+        drawVanillaScaled(g, font, label, tx - o, ty + o, outline, scale);
+        drawVanillaScaled(g, font, label, tx + o, ty + o, outline, scale);
+        drawVanillaScaled(g, font, label, tx, ty, 0xFFFFFFFF, scale);
     }
 
     private static void drawVanillaScaled(GuiGraphicsExtractor g, Font font, String text, float x, float y, int color, float scale) {
@@ -219,15 +251,6 @@ public final class AuctionSlotOverlay {
         g.pose().scale(scale, scale);
         g.text(font, text, 0, 0, color, false);
         g.pose().popMatrix();
-    }
-
-    private static int tierColor(String tier) {
-        return switch (tier) {
-            case "I" -> 0xFFF4F7FC;
-            case "II" -> 0xFF5EEAD4;
-            case "III" -> 0xFFFFD15C;
-            default -> 0xFFFF6B8A;
-        };
     }
 
     private static boolean isTabHeld(Minecraft mc, AbstractContainerScreen<?> screen) {

@@ -119,6 +119,15 @@ public final class AuctionSlotOverlayTest {
                 "Auction Details:",
                 "◆ Market: $1M/ea avg (7d, 5 sales) ▲ 10% above avg"
         )) == null, "Non-seasonal AH item returns null");
+
+        // Roman numeral to compact Arabic tier number mapping
+        checkEq("1", AuctionSlotOverlay.formatTierNumber("I"), "Roman I -> 1");
+        checkEq("2", AuctionSlotOverlay.formatTierNumber("II"), "Roman II -> 2");
+        checkEq("3", AuctionSlotOverlay.formatTierNumber("III"), "Roman III -> 3");
+        checkEq("4", AuctionSlotOverlay.formatTierNumber("IV"), "Roman IV -> 4");
+        checkEq("5", AuctionSlotOverlay.formatTierNumber("V"), "Roman V -> 5");
+        checkEq("10", AuctionSlotOverlay.formatTierNumber("X"), "Roman X -> 10");
+        check(AuctionSlotOverlay.formatTierNumber(null) == null, "Null tier -> null");
     }
 
     private static void check(boolean cond, String msg) {

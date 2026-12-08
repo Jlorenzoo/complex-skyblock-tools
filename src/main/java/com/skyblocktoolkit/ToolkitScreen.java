@@ -712,7 +712,7 @@ public final class ToolkitScreen extends Screen {
                 "Edit", 4, null, "Catch popup", ToolkitTheme.iconStack(Items.TROPICAL_FISH));
             toggleWithDetail("Bank groups", "Per-island gold shard banks in draggable HUD groups.", 198, () -> cfg.bankHudEnabled, () -> cfg.bankHudEnabled = !cfg.bankHudEnabled,
                 "Edit", 2, "Bank tracker", "Bank tracker", ToolkitTheme.iconStack(Items.GOLD_NUGGET));
-            toggleWithDetail("Auction & item overlays", "AH/BW price glow & seasonal tier numerals.", 222,
+            toggleWithDetail("Auction & item overlays", "AH/BW price glow & seasonal tier numbers.", 222,
                 () -> cfg.ahPriceOutlines || cfg.seasonalTierOverlay,
                 () -> {
                     boolean next = !(cfg.ahPriceOutlines || cfg.seasonalTierOverlay);
@@ -825,7 +825,7 @@ public final class ToolkitScreen extends Screen {
             intSlider("Yellow neutral range", 62, cfg.ahPriceNeutralRange, AuctionSlotOverlay.MIN_NEUTRAL_RANGE, AuctionSlotOverlay.MAX_NEUTRAL_RANGE, "±%d%%",
                 v -> cfg.ahPriceNeutralRange = AuctionSlotOverlay.clampNeutralRange(v));
             sectionHeading("Seasonal tier badges", 94);
-            toggle("Seasonal item tier badge", "Hold Tab: small crisp Roman tier numeral in the top-left slot corner.", 108,
+            toggle("Seasonal item tier badge", "Hold Tab: crisp tier number in the top-left slot corner.", 108,
                 () -> cfg.seasonalTierOverlay, () -> cfg.seasonalTierOverlay = !cfg.seasonalTierOverlay, ToolkitTheme.iconStack(Items.BONE));
         }
     }
