@@ -98,6 +98,19 @@ public final class TreasureChestStateTest {
         check(BackgroundTreasureMenu.needsSync(true,true,1000,1000),"estimated state needs background sync");
         check(!BackgroundTreasureMenu.needsSync(true,false,1000+60_000,1000),"freshly synced state skips background sync");
         check(BackgroundTreasureMenu.needsSync(true,false,1000+31*60_000L,1000),"stale synced state refreshes after 30m");
+        check(TreasureChestState.isMenuSpawned("§b✦ Time: §aTreasure Chest Spawned"),"parses Treasure Chest Spawned lore");
+        check(!TreasureChestState.isMenuSpawned("§b✦ Time: 55m 37s"),"countdown lore is not spawned");
+        s.reset();
+        s.syncSpawned();
+        check(s.isSynced()&&s.isSpawned(),"spawned state counts as synced");
+        check(s.lines(5000,120,true,true,false).equals(java.util.List.of("Treasure · Spawned","(no data)")),"spawned without discovery broadcasts shows (no data)");
+        check(s.lines(5000,120,true,true,true).equals(java.util.List.of("Treasure · Spawned","(no data)")),"spawned stays visible even in last-30s mode");
+        spawn(s,"Rare",5000);
+        check(s.lines(5100,120,true,true,false).equals(java.util.List.of("Treasure · Spawned","Rare · Tomb · 3 left")),"discovered chests replace (no data) while spawned");
+        s.sync(7190,6000);
+        check(!s.isSpawned()&&s.timer(6000).contains("1:59:50"),"subsequent countdown sync clears spawned state");
+        check(!BackgroundTreasureMenu.needsSync(true,false,true,1000+60_000L,1000),"freshly observed spawned state waits before polling");
+        check(BackgroundTreasureMenu.needsSync(true,false,true,1000+121_000L,1000),"spawned state re-polls every 2m to catch the new countdown");
         check(BackgroundTreasureMenu.isTreasureTitle("§6Treasure Chests")
                 && BackgroundTreasureMenu.isTreasureTitle("§6\uE38B Treasure Chest \uE38B")
                 && !BackgroundTreasureMenu.isTreasureTitle("Server Shop"),"treasure menu title filter");

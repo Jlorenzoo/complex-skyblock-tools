@@ -169,7 +169,14 @@ public final class TreasureChestTracker {
             var lore = stack.get(DataComponents.LORE);
             if (lore == null) continue;
             for (var line : lore.lines()) {
-                long s = TreasureChestState.menuSeconds(line.getString());
+                String text = line.getString();
+                if (TreasureChestState.isMenuSpawned(text)) {
+                    STATE.syncSpawned();
+                    lastSeconds = -1;
+                    synced = true;
+                    continue;
+                }
+                long s = TreasureChestState.menuSeconds(text);
                 if (s >= 0) {
                     if (s != lastSeconds) { STATE.sync(s, now); lastSeconds = s; }
                     synced = true;
@@ -286,8 +293,8 @@ public final class TreasureChestTracker {
             int tx = icons ? 13 : 0;
             for (int i = 0; i < rows.size(); i++) {
                 var row = rows.get(i);
-                if (icons) ToolkitTheme.drawItem(g, lineIcon(row), 0, i * 12 - 1, 10);
-                drawRow(g, f, row, tx, i * 12, w - tx, row.timer() ? COLOR_VALUE : COLOR_COMMON, 1, true);
+                if (icons && !row.note()) ToolkitTheme.drawItem(g, lineIcon(row), 0, i * 12 - 1, 10);
+                drawRow(g, f, row, tx, i * 12, w - tx, row.timer() ? COLOR_VALUE : row.note() ? COLOR_MUTED : COLOR_COMMON, 1, true);
             }
             return;
         }
@@ -307,8 +314,8 @@ public final class TreasureChestTracker {
                 int cy = (timer ? 9 : 5) + i * 12, tx = 11;
                 int span = accentSpan(rows, i, 12);
                 if (span >= 0) g.fill(6, cy + 1, 8, cy + 10 + span, lineAccent(row));
-                if (icons) { ToolkitTheme.drawItem(g, lineIcon(row), tx, cy, 10); tx += 13; }
-                drawRow(g, f, row, tx, cy + 1.5f, w - tx - 5, COLOR_VALUE, 0.80f, false);
+                if (icons && !row.note()) { ToolkitTheme.drawItem(g, lineIcon(row), tx, cy, 10); tx += 13; }
+                drawRow(g, f, row, tx, cy + 1.5f, w - tx - 5, row.note() ? COLOR_MUTED : COLOR_VALUE, 0.80f, false);
             }
             return;
         }
@@ -320,9 +327,9 @@ public final class TreasureChestTracker {
                 int top = (timer && i != 0 ? 5 : 3) + i * 10, tx = 6;
                 int span = accentSpan(rows, i, 10);
                 if (span >= 0) g.fill(1, top, 3, top + 8 + span, lineAccent(row));
-                if (icons) { ToolkitTheme.drawItem(g, lineIcon(row), tx, top, 8); tx += 11; }
+                if (icons && !row.note()) { ToolkitTheme.drawItem(g, lineIcon(row), tx, top, 8); tx += 11; }
                 if (row.timer()) drawHeader(g, f, row.text(), tx, top + 0.5f, w - tx - 4, 0.80f, false);
-                else drawRow(g, f, row, tx, top, w - tx - 4, COLOR_VALUE, 0.74f, false);
+                else drawRow(g, f, row, tx, top, w - tx - 4, row.note() ? COLOR_MUTED : COLOR_VALUE, 0.74f, false);
             }
             return;
         }
@@ -337,10 +344,10 @@ public final class TreasureChestTracker {
                     g.fill(1, top + 2, 3, top + 11 + span, lineAccent(row));
                 }
             }
-            if (icons) { ToolkitTheme.drawItem(g, lineIcon(row), tx, top + 1, 10); tx += 13; }
+            if (icons && !row.note()) { ToolkitTheme.drawItem(g, lineIcon(row), tx, top + 1, 10); tx += 13; }
             int maxW = w - tx - (clean ? 0 : 5);
             if (row.timer()) drawHeader(g, f, row.text(), tx, top + (clean ? 2f : 2.5f), maxW, 0.88f, clean);
-            else drawRow(g, f, row, tx, top + (clean ? 2f : 3f), maxW, clean && row.rarity() != null ? lineAccent(row) : COLOR_VALUE, 0.80f, clean);
+            else drawRow(g, f, row, tx, top + (clean ? 2f : 3f), maxW, row.note() ? COLOR_MUTED : clean && row.rarity() != null ? lineAccent(row) : COLOR_VALUE, 0.80f, clean);
         }
     }
 
@@ -356,8 +363,9 @@ public final class TreasureChestTracker {
         if (sep > 0 && sep + 3 < h.length()) {
             String t = h.substring(0, sep), tm = h.substring(sep + 3);
             int tw = (int) Math.ceil(f.width(tm) * s), tmax = Math.max(16, maxW - tw - 6);
+            int valueColor = "Spawned".equals(tm) ? ToolkitTheme.MONEY_TIMER : COLOR_VALUE;
             drawClip(g, f, t, x, y, tmax, COLOR_GOLD, s, shadow);
-            ToolkitTheme.drawText(g, f, tm, x + Math.max(tmax + 4, maxW - tw), y, COLOR_VALUE, s, shadow);
+            ToolkitTheme.drawText(g, f, tm, x + Math.max(tmax + 4, maxW - tw), y, valueColor, s, shadow);
             return;
         }
         drawClip(g, f, h, x, y, maxW, COLOR_VALUE, s, shadow);
@@ -365,7 +373,7 @@ public final class TreasureChestTracker {
 
     private static int lineAccent(HudRow row) {
         if (row.timer()) return COLOR_GOLD;
-        if (row.reward()) return COLOR_COMMON;
+        if (row.reward() || row.note()) return COLOR_COMMON;
         return switch (row.rarity()) {
             case RARE -> COLOR_RARE;
             case EPIC -> COLOR_EPIC;

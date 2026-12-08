@@ -26,6 +26,7 @@ public final class BackgroundTreasureMenu {
     private static final long SKYBLOCK_WARMUP_MS = 800L;
     private static final long FALLBACK_WARMUP_MS = 5_000L;
     private static final long REFRESH_MS = 30 * 60 * 1000L;
+    private static final long SPAWNED_REFRESH_MS = 2 * 60 * 1000L;
     private static final long[] FAILURE_BACKOFF_MS = {15_000L, 60_000L, 180_000L};
     private static final Pattern FORMATTING = Pattern.compile("§.|[\\uE000-\\uF8FF\\p{Cf}]");
     private static final Pattern SKYBLOCK_SIDEBAR = Pattern.compile(
@@ -63,8 +64,13 @@ public final class BackgroundTreasureMenu {
     }
 
     static boolean needsSync(boolean synced, boolean estimated, long now, long lastSync) {
+        return needsSync(synced, estimated, false, now, lastSync);
+    }
+
+    static boolean needsSync(boolean synced, boolean estimated, boolean spawned, long now, long lastSync) {
         if (!synced || estimated) return true;
-        return lastSync > 0 && now >= lastSync && now - lastSync >= REFRESH_MS;
+        long interval = spawned ? SPAWNED_REFRESH_MS : REFRESH_MS;
+        return lastSync > 0 && now >= lastSync && now - lastSync >= interval;
     }
 
     static boolean isTreasureTitle(String title) {
@@ -83,7 +89,8 @@ public final class BackgroundTreasureMenu {
             var lore = stack.get(DataComponents.LORE);
             if (lore == null) continue;
             for (var line : lore.lines()) {
-                if (TreasureChestState.menuSeconds(line.getString()) >= 0) return true;
+                String text = line.getString();
+                if (TreasureChestState.menuSeconds(text) >= 0 || TreasureChestState.isMenuSpawned(text)) return true;
             }
         }
         return false;
@@ -146,7 +153,8 @@ public final class BackgroundTreasureMenu {
         }
 
         long wallNow = System.currentTimeMillis();
-        if (!needsSync(TreasureChestTracker.STATE.isSynced(), TreasureChestTracker.STATE.isEstimated(), wallNow, lastSyncedAt)) {
+        if (!needsSync(TreasureChestTracker.STATE.isSynced(), TreasureChestTracker.STATE.isEstimated(),
+                TreasureChestTracker.STATE.isSpawned(), wallNow, lastSyncedAt)) {
             pendingSync = false;
             return;
         }
