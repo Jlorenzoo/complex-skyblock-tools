@@ -52,17 +52,18 @@ public final class ToolkitScreen extends Screen {
     private int scrollbarGrabOffset, statsSessionScroll, boosterHistorySavedScroll, pricingRevision = PricingSync.revision();
     private boolean draggingScrollbar, confirmingHaulReset, rateTestWasActive, hasSubTabBar;
     private double grabX, grabY;
-    private long hudResetConfirmUntil, layoutResetConfirmUntil, boosterResetConfirmUntil, lastItemStatsRev = -1, lastBoosterRev = -1, boosterHistorySelectedId = -1, statsUpdated;
+    private long hudResetConfirmUntil, layoutResetConfirmUntil, boosterResetConfirmUntil, lastItemStatsRev = -1, lastBoosterRev = -1, boosterHistorySelectedId = -1, statsUpdated, bankDeleteConfirmUntil, lastBankRev = -1;
+    private int bankSavedScroll;
     private ToolkitAppearance.Menu appearance;
     private MenuPlace detailReturn, editorReturn;
     private StylePreview stylePreview;
-    private String statsProfileId, statsSessionId, subPage, query = "", cachedHeaderTitle = "", cachedHeaderDesc = "";
+    private String statsProfileId, statsSessionId, subPage, query = "", cachedHeaderTitle = "", cachedHeaderDesc = "", bankGroupDraft = "", bankSelectedGroupId, bankRenameDraft = "";
     private ItemStatsLocation statsArea;
     private ToolkitAudio.Cue audioCue = ToolkitAudio.Cue.BITE;
     private FishMarketPrices.State haulMarket;
     private ToolkitLayout layout;
     private Button topicBack, haulResetButton, clearSearch;
-    private EditBox searchBox;
+    private EditBox searchBox, bankNewGroupField, bankRenameField;
     private SearchTopic searchTopic;
     private Set<String> searchSettings;
 
@@ -270,6 +271,7 @@ public final class ToolkitScreen extends Screen {
         String topic = resolveTopic(targetPage, section);
         if (targetPage == 1 && "History".equals(topic)) boosterHistorySelectedId = -1;
         if (targetPage == 13 && "Item stats".equals(topic)) { statsProfileId = null; statsSessionId = null; }
+        if (!(targetPage == 2 && "Bank tracker".equals(topic))) { bankSelectedGroupId = null; bankRenameDraft = ""; bankDeleteConfirmUntil = 0; }
         if ((targetPage == HAUL_PAGE || (targetPage == PRICES_PAGE && "Fish (/pw)".equals(topic)))
             && ToolkitConfig.get().liveFishPrices) FishMarketPrices.INSTANCE.refresh(true);
         confirmingHaulReset = false;
@@ -291,7 +293,8 @@ public final class ToolkitScreen extends Screen {
             showPlace(new MenuPlace(5, null, null, 0), true);
             return;
         }
-        if (next == page) { statsProfileId = null; statsSessionId = null; boosterHistorySelectedId = -1; }
+        if (next == page) { statsProfileId = null; statsSessionId = null; boosterHistorySelectedId = -1; bankSelectedGroupId = null; bankRenameDraft = ""; bankDeleteConfirmUntil = 0; }
+        else { bankSelectedGroupId = null; bankRenameDraft = ""; bankDeleteConfirmUntil = 0; }
         detailReturn = null;
         refreshMarketOnOpen(next);
         dragging = 0;
@@ -311,7 +314,7 @@ public final class ToolkitScreen extends Screen {
         appearance = ToolkitAppearance.menu();
         dropdown = null; draggingScrollbar = false;
         layout = ToolkitLayout.hub(width, height, appearance);
-        topicBack = null; haulResetButton = null; subTabButtons.clear(); navButtons.clear(); sidebarLabels.clear();
+        topicBack = null; haulResetButton = null; bankNewGroupField = null; bankRenameField = null; subTabButtons.clear(); navButtons.clear(); sidebarLabels.clear();
         controls.clear(); statsItemTooltips.clear(); labels.clear(); dividers.clear(); haulAmounts.clear(); panels.clear(); settingFields.clear(); stylePreview = null; contentHeight = 0;
         if (page == 5) return;
         int x = layout.x(), y = layout.y(), w = layout.width();
@@ -396,6 +399,8 @@ public final class ToolkitScreen extends Screen {
         topicBack = null;
         removeBodyWidget(haulResetButton);
         haulResetButton = null;
+        bankNewGroupField = null;
+        bankRenameField = null;
         subTabButtons.forEach(this::removeBodyWidget);
         subTabButtons.clear(); hasSubTabBar = false;
         controls.forEach(c -> removeBodyWidget(c.widget()));
@@ -421,6 +426,16 @@ public final class ToolkitScreen extends Screen {
         }
         String topic = activeTopic();
         int barY = layout.y() + (layout.compact() ? 79 : 44);
+        if (page == 2 && "Bank tracker".equals(topic) && bankSelectedGroupId != null) {
+            var bg = BankTracker.groupById(bankSelectedGroupId);
+            if (bg != null) {
+                topicBack = addRenderableWidget(ToolkitButton.breadcrumb("< Bank tracker", bg.name, b -> {
+                    bankSelectedGroupId = null; bankRenameDraft = ""; bankDeleteConfirmUntil = 0; scroll = bankSavedScroll; clearBody(); buildBody();
+                }, layout.bodyX(), barY + 1, layout.bodyWidth()));
+                return;
+            }
+            bankSelectedGroupId = null;
+        }
         if (subPage != null) {
             String from = detailReturn == null ? topic : detailReturn.section();
             int fromPage = detailReturn == null ? page : detailReturn.page();
@@ -531,80 +546,266 @@ public final class ToolkitScreen extends Screen {
         toggleCell("XP boosters", 146, 1, () -> tk.xpIncludesBoosters, () -> tk.xpIncludesBoosters = !tk.xpIncludesBoosters, ToolkitTheme.jumpPotionStack());
     }
 
-    private String bankGroupDraft = "";
-
     private void bankTrackerPage() {
         var tk = ToolkitConfig.get();
-        sectionHeading("Bank HUD", 16);
-        toggle("Bank HUD", "Show per-island gold shard balances as HUD groups.", 30, () -> tk.bankHudEnabled, () -> tk.bankHudEnabled = !tk.bankHudEnabled, ToolkitTheme.iconStack(Items.GOLD_NUGGET));
-        toggle("Only show while under threshold", "Hide groups with no island below the alert threshold.", 54, () -> tk.bankOnlyBelowThreshold, () -> tk.bankOnlyBelowThreshold = !tk.bankOnlyBelowThreshold, ToolkitTheme.iconStack(Items.GOLD_NUGGET));
-        intSlider("Alert threshold", 78, tk.bankThreshold, 0, 2500, "%,d shards", v -> tk.bankThreshold = Math.clamp(v, 0, 2500));
-        setting("Bank HUD scale", 102, () -> Math.round(tk.bankHudScale * 100) + "%", () -> tk.bankHudScale = tk.bankHudScale >= 1.5 ? .6 : Math.min(1.5, Math.round((tk.bankHudScale + .1) * 10) / 10.0), ToolkitTheme.iconStack(Items.GOLD_NUGGET));
+        lastBankRev = BankTracker.STATE.revision();
+        if (searchTopic == null && bankSelectedGroupId != null) {
+            var selected = BankTracker.groupById(bankSelectedGroupId);
+            if (selected != null) {
+                bankGroupDetailPage(selected);
+                return;
+            }
+            bankSelectedGroupId = null;
+        }
 
+        sectionHeading("HUD & alerts", 16);
+        int half = (layout.bodyWidth() - 10) / 2;
+        toggleAt("Bank HUD", "Show your Bank HUD groups in gameplay.", 30, 0, half, () -> tk.bankHudEnabled, () -> tk.bankHudEnabled = !tk.bankHudEnabled, ToolkitTheme.iconStack(Items.GOLD_NUGGET));
+        toggleAt("Only low banks", "Only show islands below the alert threshold; hides groups when all are stocked.", 30, half + 10, layout.bodyWidth() - half - 10, () -> tk.bankOnlyBelowThreshold, () -> tk.bankOnlyBelowThreshold = !tk.bankOnlyBelowThreshold, ToolkitTheme.iconStack(Items.GOLD_NUGGET));
+        intSlider("Alert threshold", 54, tk.bankThreshold, 0, 2500, "%,d shards", v -> tk.bankThreshold = Math.clamp(v, 0, 2500));
+        setting("Bank HUD scale", 78, () -> Math.round(tk.bankHudScale * 100) + "%", () -> tk.bankHudScale = tk.bankHudScale >= 1.5 ? .6 : Math.min(1.5, Math.round((tk.bankHudScale + .1) * 10) / 10.0), ToolkitTheme.iconStack(Items.GOLD_NUGGET));
+
+        sectionHeading("HUD groups", 108);
+        int createTop = settingTop("Add group", 122, 24);
+        if (createTop >= 0) {
+            int addW = layout.compact() ? 72 : 84, gap = 6;
+            int fieldW = Math.max(60, layout.bodyWidth() - addW - gap - 12);
+            var field = addRenderableWidget(new EditBox(font, layout.bodyX() + 6, layout.bodyY() + createTop + 3 - scroll, fieldW, 14, Component.literal("New group name")));
+            field.setBordered(false); field.setTextShadow(false); field.setMaxLength(32);
+            field.setValue(bankGroupDraft); field.setTextColor(ToolkitTheme.palette().text());
+            field.setTooltip(Tooltip.create(Component.literal("Name for a new Bank HUD card (e.g. My Islands)")));
+            field.setResponder(t -> bankGroupDraft = t);
+            bankNewGroupField = field;
+            settingFields.add(field); controls.add(new Control(field, createTop + 3, 14));
+            addAction(() -> "Add group", createTop, layout.bodyWidth() - addW, addW, this::submitNewBankGroup, true);
+            contentHeight = Math.max(contentHeight, createTop + 24);
+        }
+        if (searchTopic != null) return;
+
+        var pal = ToolkitTheme.palette();
         var banks = BankTracker.STATE.banks();
         var groups = BankTracker.groups();
-        sectionHeading("Islands", 132);
-        if (banks.isEmpty()) {
-            label("No banks tracked yet. Chat deposits and minion refills fill this list.", 146);
-        }
-        int top = 146;
-        var pal = ToolkitTheme.palette();
-        for (var b : banks) {
-            boolean low = BankTracker.STATE.isLow(b, tk.bankThreshold);
-            String shown = String.format(Locale.ROOT, "%,d / %,d", b.balance(), b.capacity())
-                    + (low ? "  · LOW" : "") + "  ·  " + BankTracker.groupOf(b.island());
-            addHaulAmount(top, b.island(), shown, low ? ToolkitPalette.DARK.text() : pal.text(), low ? 0xFFE5254A : pal.muted());
-            // Assign button below each row
-            String island = b.island();
-            BankTracker.Group assigned = null;
-            for (var g : groups) if (g.islands.contains(island)) assigned = g;
-            String labelText = "Group: " + (assigned == null ? "Ungrouped" : assigned.name) + "  >";
-            BankTracker.Group captured = assigned;
-            addAction(() -> labelText, top + 14, 0, layout.bodyWidth(), () -> {
-                int idx = captured == null ? -1 : groups.indexOf(captured);
-                BankTracker.Group next = idx + 1 < groups.size() ? groups.get(idx + 1) : null;
-                BankTracker.moveIsland(island, next);
-                persist();
-                refreshBody();
-            });
-            top += 40;
+        float helpScale = ToolkitTheme.MENU_HELP_SCALE / ToolkitTheme.MENU_TEXT_SCALE;
+        int top = 148;
+        if (groups.isEmpty()) {
+            top = emptyCard(top, "No HUD groups yet.", "Create a group above, then assign islands below to show them on your HUD.");
+        } else {
+            for (var g : groups) {
+                int rel = relativeTop(top);
+                addPanel(top, 28);
+                BankTracker.Group captured = g;
+                int bodyR = layout.bodyX() + layout.bodyWidth();
+                var rm = addRenderableWidget(ToolkitButton.closeAction("Delete " + g.name, b -> {
+                    BankTracker.deleteGroup(captured);
+                    persist();
+                    refreshBody();
+                }, bodyR - 23, layout.bodyY(), 18));
+                rm.setTooltip(Tooltip.create(Component.literal("Delete " + g.name)));
+                controls.add(new Control(rm, rel + 5, 18));
+
+                var editBtn = addRenderableWidget(ToolkitButton.action("Edit", b -> {
+                    bankSelectedGroupId = captured.id;
+                    bankRenameDraft = captured.name;
+                    bankSavedScroll = scroll;
+                    bankDeleteConfirmUntil = 0;
+                    scroll = 0;
+                    clearBody();
+                    buildBody();
+                }, bodyR - 65, layout.bodyY(), 38, 20));
+                editBtn.setTooltip(Tooltip.create(Component.literal("Rename, pick islands, or place on HUD")));
+                controls.add(new Control(editBtn, rel + 4, 20));
+
+                var visBtn = addRenderableWidget(ToolkitButton.pill(captured.visible ? "Shown" : "Hidden", b -> {
+                    captured.visible = !captured.visible;
+                    BankTracker.save();
+                    persist();
+                    refreshBody();
+                }, bodyR - 115, layout.bodyY(), 46, 20, captured.visible));
+                visBtn.setTooltip(Tooltip.create(Component.literal(captured.visible ? "Visible on HUD · click to hide" : "Hidden on HUD · click to show")));
+                controls.add(new Control(visBtn, rel + 4, 20));
+
+                int maxLeftW = Math.max(40, layout.bodyWidth() - 128);
+                String titleLine = clipTo(g.name, maxLeftW, 1f);
+                int count = g.islands.size();
+                int lowCnt = BankTracker.lowCount(g, tk.bankThreshold);
+                String subText = count == 0
+                        ? "0 islands · click Edit or assign below"
+                        : count + (count == 1 ? " island" : " islands") + (lowCnt > 0 ? " · " + lowCnt + " low" : "") + " · " + String.join(", ", g.islands);
+                String subLine = clipTo(subText, maxLeftW, helpScale);
+                labels.add(new Label(() -> titleLine, rel + 5, pal.text(), 1f, 8));
+                labels.add(new Label(() -> subLine, rel + 15, lowCnt > 0 ? pal.error() : pal.muted(), helpScale, 8));
+                top += 32;
+            }
         }
 
-        sectionHeading("Groups", top);
-        int gTop = top + 14;
-        if (groups.isEmpty()) {
-            label("No groups yet. New islands stay in Ungrouped until you create a group.", gTop);
-            gTop += 16;
+        top += 4;
+        sectionHeading(banks.isEmpty() ? "Tracked islands" : "Tracked islands · " + banks.size(), top);
+        top += 14;
+        if (banks.isEmpty()) {
+            emptyCard(top, "No island banks tracked yet.", "Deposits and minion shard refills in chat appear here automatically.");
+            return;
         }
-        for (var g : groups) {
-            String gName = g.name;
-            BankTracker.Group captured = g;
-            label(() -> gName + " · " + captured.islands.size() + (captured.islands.size() == 1 ? " island" : " islands"), gTop, pal.text(), 1);
-            int btnW = (layout.bodyWidth() - 8) / 3;
-            addAction(() -> "Edit HUD", gTop + 14, 0, btnW, () -> go(5));
-            addAction(() -> "Delete", gTop + 14, btnW + 8, btnW, () -> {
-                BankTracker.deleteGroup(captured);
+        int dropW = layout.compact() ? 98 : 118;
+        for (var b : banks) {
+            int rel = relativeTop(top);
+            addPanel(top, 28);
+            String island = b.island();
+            boolean low = BankTracker.STATE.isLow(b, tk.bankThreshold);
+            BankTracker.Group assigned = BankTracker.groupFor(island);
+            int bodyR = layout.bodyX() + layout.bodyWidth();
+
+            var rm = addRenderableWidget(ToolkitButton.closeAction("Remove " + island, u -> {
+                BankTracker.removeIsland(island);
+                refreshBody();
+            }, bodyR - 23, layout.bodyY(), 18));
+            rm.setTooltip(Tooltip.create(Component.literal("Forget " + island)));
+            controls.add(new Control(rm, rel + 5, 18));
+
+            String btnLabel = assigned == null ? "Ungrouped" : assigned.name;
+            var groupBtn = addRenderableWidget(ToolkitButton.pill(btnLabel, u -> openBankGroupDropdown(u, island, assigned),
+                    bodyR - 27 - dropW, layout.bodyY(), dropW, 20, assigned != null));
+            groupBtn.setTooltip(Tooltip.create(Component.literal("Assign " + island + " to a HUD group")));
+            controls.add(new Control(groupBtn, rel + 4, 20));
+
+            int maxLeftW = Math.max(40, layout.bodyWidth() - 27 - dropW - 14);
+            String titleLine = clipTo(island, maxLeftW, 1f);
+            String subText = String.format(Locale.ROOT, "%,d / %,d shards", b.balance(), b.capacity()) + (low ? " · LOW" : "");
+            String subLine = clipTo(subText, maxLeftW, helpScale);
+            labels.add(new Label(() -> titleLine, rel + 5, pal.text(), 1f, 8));
+            labels.add(new Label(() -> subLine, rel + 15, low ? pal.error() : pal.muted(), helpScale, 8));
+            top += 32;
+        }
+    }
+
+    private void submitNewBankGroup() {
+        BankTracker.createGroup(bankGroupDraft);
+        bankGroupDraft = "";
+        persist();
+        refreshBody();
+    }
+
+    private void submitRenameBankGroup() {
+        var g = BankTracker.groupById(bankSelectedGroupId);
+        if (g == null) return;
+        BankTracker.renameGroup(g, bankRenameDraft);
+        bankRenameDraft = g.name;
+        persist();
+        refreshBody();
+    }
+
+    private void openBankGroupDropdown(Button anchor, String island, BankTracker.Group current) {
+        var groups = new ArrayList<>(BankTracker.groups());
+        List<String> labelsList = new ArrayList<>(groups.size() + 2);
+        labelsList.add("Ungrouped (hidden)");
+        for (var g : groups) labelsList.add(g.name);
+        labelsList.add("+ New group");
+        int sel = current == null ? 0 : groups.indexOf(current) + 1;
+        dropdown = new Dropdown(anchor, labelsList, sel, idx -> {
+            if (idx == 0) {
+                BankTracker.moveIsland(island, null);
+                refreshBody();
+            } else if (idx <= groups.size()) {
+                BankTracker.moveIsland(island, groups.get(idx - 1));
+                refreshBody();
+            } else {
+                var created = BankTracker.createGroup("");
+                BankTracker.moveIsland(island, created);
+                bankSelectedGroupId = created.id;
+                bankRenameDraft = created.name;
+                bankSavedScroll = scroll;
+                bankDeleteConfirmUntil = 0;
+                scroll = 0;
+                clearBody();
+                buildBody();
+            }
+        });
+        firstOption = 0;
+        highlightOption(Math.max(0, sel));
+        setFocused(anchor);
+    }
+
+    private void bankGroupDetailPage(BankTracker.Group group) {
+        var tk = ToolkitConfig.get();
+        var pal = ToolkitTheme.palette();
+        float helpScale = ToolkitTheme.MENU_HELP_SCALE / ToolkitTheme.MENU_TEXT_SCALE;
+
+        sectionHeading("Group settings", 16);
+        int rt = relativeTop(30);
+        int saveW = 60, gap = 6;
+        int fieldW = Math.max(60, layout.bodyWidth() - saveW - gap - 12);
+        var renameField = addRenderableWidget(new EditBox(font, layout.bodyX() + 6, layout.bodyY() + rt + 3 - scroll, fieldW, 14, Component.literal("Group name")));
+        renameField.setBordered(false); renameField.setTextShadow(false); renameField.setMaxLength(32);
+        renameField.setValue(bankRenameDraft.isEmpty() ? group.name : bankRenameDraft);
+        renameField.setTextColor(pal.text());
+        renameField.setTooltip(Tooltip.create(Component.literal("Edit group name and click Save")));
+        renameField.setResponder(t -> bankRenameDraft = t);
+        bankRenameField = renameField;
+        settingFields.add(renameField); controls.add(new Control(renameField, rt + 3, 14));
+        addAction(() -> "Save", rt, layout.bodyWidth() - saveW, saveW, this::submitRenameBankGroup, true);
+        contentHeight = Math.max(contentHeight, rt + 24);
+
+        toggle("Show on HUD", "Toggle this group's overlay card in gameplay.", 56, () -> group.visible, () -> { group.visible = !group.visible; BankTracker.save(); }, ToolkitTheme.iconStack(Items.GOLD_NUGGET));
+
+        int btnW = (layout.bodyWidth() - 8) / 2;
+        int actTop = relativeTop(80);
+        addAction(() -> "Position in HUD", actTop, 0, btnW, () -> go(5));
+        addAction(() -> System.currentTimeMillis() < bankDeleteConfirmUntil ? "Confirm delete" : "Delete group", actTop, btnW + 8, layout.bodyWidth() - btnW - 8, () -> {
+            long now = System.currentTimeMillis();
+            if (now < bankDeleteConfirmUntil) {
+                BankTracker.deleteGroup(group);
+                bankSelectedGroupId = null;
+                bankRenameDraft = "";
+                bankDeleteConfirmUntil = 0;
+                scroll = bankSavedScroll;
+                persist();
+                clearBody();
+                buildBody();
+            } else {
+                bankDeleteConfirmUntil = now + 3000L;
+            }
+        });
+
+        sectionHeading("Islands in " + group.name, 108);
+        var seen = new LinkedHashSet<String>();
+        for (var b : BankTracker.STATE.banks()) seen.add(b.island());
+        seen.addAll(group.islands);
+        int top = 122;
+        if (seen.isEmpty()) {
+            emptyCard(top, "No island banks tracked yet.", "Deposits and minion shard refills in chat appear here automatically.");
+            return;
+        }
+        int pillW = 72;
+        for (String island : seen) {
+            int rel = relativeTop(top);
+            addPanel(top, 28);
+            boolean inThis = group.islands.contains(island);
+            BankTracker.Group other = BankTracker.groupFor(island);
+            BankTrackerState.Bank bank = BankTracker.STATE.bank(island);
+            boolean low = BankTracker.STATE.isLow(bank, tk.bankThreshold);
+            String pillLabel = inThis ? "Included" : (other != null ? "Move here" : "Add");
+            int bodyR = layout.bodyX() + layout.bodyWidth();
+
+            var pill = addRenderableWidget(ToolkitButton.pill(pillLabel, u -> {
+                BankTracker.moveIsland(island, inThis ? null : group);
                 persist();
                 refreshBody();
-            });
-            gTop += 42;
+            }, bodyR - pillW - 6, layout.bodyY(), pillW, 20, inThis));
+            controls.add(new Control(pill, rel + 4, 20));
+
+            int maxLeftW = Math.max(40, layout.bodyWidth() - pillW - 20);
+            String titleLine = clipTo(island, maxLeftW, 1f);
+            String bal = bank == null ? "Waiting for chat" : String.format(Locale.ROOT, "%,d / %,d shards", bank.balance(), bank.capacity()) + (low ? " · LOW" : "");
+            String subText = bal + (!inThis && other != null ? " · in " + other.name : "");
+            String subLine = clipTo(subText, maxLeftW, helpScale);
+            labels.add(new Label(() -> titleLine, rel + 5, pal.text(), 1f, 8));
+            labels.add(new Label(() -> subLine, rel + 15, low ? pal.error() : pal.muted(), helpScale, 8));
+            top += 32;
         }
-        String[] draft = {bankGroupDraft};
-        int fieldTop = relativeTop(gTop);
-        labels.add(new Label(() -> "New group name", fieldTop + 5, ToolkitTheme.palette().text(), 1, 6));
-        var field = addRenderableWidget(new EditBox(font, layout.bodyX() + layout.bodyWidth() - 150, layout.bodyY() + fieldTop + 5 - scroll, 140, 14, Component.literal("New group name")));
-        field.setBordered(false); field.setTextShadow(false); field.setMaxLength(32);
-        field.setValue(draft[0]); field.setTextColor(ToolkitTheme.palette().text());
-        field.setTooltip(Tooltip.create(Component.literal("e.g. Jlo's islands or Jelly's islands")));
-        field.setResponder(t -> bankGroupDraft = t);
-        settingFields.add(field); controls.add(new Control(field, fieldTop + 5, 14)); contentHeight = Math.max(contentHeight, fieldTop + 22);
-        int addTop = settingTop("Add group", gTop + 22, 20);
-        if (addTop >= 0) addAction(() -> "Add group", addTop, 0, layout.bodyWidth(), () -> {
-            BankTracker.createGroup(bankGroupDraft);
-            bankGroupDraft = "";
-            persist();
-            refreshBody();
-        });
+    }
+
+    private String clipTo(String text, int maxPx, float labelScale) {
+        int scaledW = Math.max(0, (int) Math.floor(maxPx / Math.max(0.1f, labelScale)));
+        return ToolkitTheme.clipText(font, Component.literal(text == null ? "" : text), scaledW);
     }
 
     private void fishing() {
@@ -1379,12 +1580,14 @@ public final class ToolkitScreen extends Screen {
         panels.add(new Panel(ToolkitLayout.settingY(rt), ToolkitLayout.settingY(rt + 20) - ToolkitLayout.settingY(rt)));
         labels.add(new Label(() -> name, rt + 6, ToolkitTheme.palette().text(), 1, 8));
         double norm = (double) (Math.clamp(current, min, max) - min) / Math.max(1, max - min);
-        var sl = addRenderableWidget(new AbstractSliderButton(layout.bodyX() + layout.bodyWidth() - 148, layout.bodyY() + rt - scroll, 148, 20, Component.literal(name), norm) {
+        int slW = Math.min(184, Math.max(148, layout.bodyWidth() - 120));
+        int valReserve = Math.max(42, ToolkitTheme.textWidth(font, String.format(Locale.ROOT, fmt, max)) + 16);
+        var sl = addRenderableWidget(new AbstractSliderButton(layout.bodyX() + layout.bodyWidth() - slW, layout.bodyY() + rt - scroll, slW, 20, Component.literal(name), norm) {
             private int lastVal = Integer.MIN_VALUE; private String valStr = "";
             private int currentInt() { return min + (int) Math.round(value * (max - min)); }
             protected void updateMessage() { setMessage(Component.literal(name + ": " + String.format(Locale.ROOT, fmt, currentInt()))); }
             protected void applyValue() { apply.accept(currentInt()); updateMessage(); }
-            private void move(double mx) { value = Math.clamp((mx - getX() - 6) / (getWidth() - 48), 0, 1); applyValue(); }
+            private void move(double mx) { value = Math.clamp((mx - getX() - 6) / Math.max(1, getWidth() - valReserve - 6), 0, 1); applyValue(); }
             public void onClick(MouseButtonEvent e, boolean dbl) { move(e.x()); }
             protected void onDrag(MouseButtonEvent e, double dx, double dy) { move(e.x()); }
             public void onRelease(MouseButtonEvent e) { super.onRelease(e); persist(); }
@@ -1392,7 +1595,7 @@ public final class ToolkitScreen extends Screen {
                 var p = ToolkitTheme.palette();
                 int v = currentInt(); if (v != lastVal) { lastVal = v; valStr = String.format(Locale.ROOT, fmt, v); }
                 ToolkitTheme.text(g, font, valStr, getRight() - 8 - ToolkitTheme.textWidth(font, valStr), getY() + 6, isHoveredOrFocused() ? p.accent() : p.muted());
-                int s = getX() + 6, e = getRight() - 42, k = s + (int) ((e - s) * value), cy = getY() + 10;
+                int s = getX() + 6, e = getRight() - valReserve, k = s + (int) ((e - s) * value), cy = getY() + 10;
                 g.fill(s, cy - 1, e, cy + 1, p.track());
                 if (k > s) g.fill(s, cy - 1, k, cy + 1, p.accentTrack());
                 int d = isHoveredOrFocused() ? 8 : 6, r = d / 2;
@@ -1590,7 +1793,13 @@ public final class ToolkitScreen extends Screen {
     }
     private int visibleOptions() { return Math.min(dropdown.labels().size(), Math.max(1, (height - 12) / OPTION_H)); }
     private void highlightOption(int i) { highlighted = Math.clamp(i, 0, dropdown.labels().size() - 1); firstOption = Math.clamp(firstOption, Math.max(0, highlighted - visibleOptions() + 1), highlighted); }
-    private int dropdownWidth() { int extra = dropdown.preview() != null ? 50 : 32; return Math.min(dropdown.anchor().getWidth(), Math.max(136, dropdown.labels().stream().mapToInt(l -> ToolkitTheme.textWidth(font, l)).max().orElse(0) + extra)); }
+    private int dropdownWidth() {
+        int extra = dropdown.preview() != null ? 50 : 32;
+        int needed = dropdown.labels().stream().mapToInt(l -> ToolkitTheme.textWidth(font, l)).max().orElse(0) + extra;
+        int maxAvail = Math.max(dropdown.anchor().getWidth(), dropdown.anchor().getRight() - layout.bodyX());
+        int preferred = Math.max(dropdown.anchor().getWidth(), Math.min(200, Math.max(136, needed)));
+        return Math.min(maxAvail, preferred);
+    }
     private int dropdownY() { int h = visibleOptions() * OPTION_H + 4, below = dropdown.anchor().getBottom() + 2; return below + h <= height - 4 ? below : Math.max(4, dropdown.anchor().getY() - h - 2); }
     private int optionAt(double mx, double my) { int r = dropdown.anchor().getRight(), t = dropdownY() + 2; return mx < r - dropdownWidth() + 2 || mx >= r - 2 || my < t || my >= t + visibleOptions() * OPTION_H ? -1 : firstOption + (int) (my - t) / OPTION_H; }
     private void chooseOption(int i) { var d = dropdown; dropdown = null; d.choose().accept(i); persist(); }
@@ -1612,6 +1821,10 @@ public final class ToolkitScreen extends Screen {
             boolean actBoost = page == 1 && "History".equals(act) && (bRev != lastBoosterRev || BoosterStatsManager.history().activeId() >= 0);
             if ((showRate && rateTestWasActive && !actRate) || ((actRate || actItem || actBoost) && now - statsUpdated >= (actRate ? 500 : 1000))) {
                 statsUpdated = now; lastItemStatsRev = iRev; lastBoosterRev = bRev; refreshBody();
+            }
+            if (page == 2 && "Bank tracker".equals(act) && !editingSetting() && BankTracker.STATE.revision() != lastBankRev) {
+                lastBankRev = BankTracker.STATE.revision();
+                refreshBody();
             }
         }
         if (!haulAmounts.isEmpty() && ToolkitConfig.get().liveFishPrices && haulMarket != FishMarketPrices.INSTANCE.state()) refreshBody();
@@ -1687,6 +1900,10 @@ public final class ToolkitScreen extends Screen {
         for (var f : settingFields) if (f.visible) {
             ToolkitTheme.fillRound(g, f.getX() - 6, f.getY() - 4, f.getWidth() + 12, 20, 4, f.isFocused() ? p.panel() : p.recessed());
             ToolkitTheme.outlineRound(g, f.getX() - 6, f.getY() - 4, f.getWidth() + 12, 20, 4, f.isFocused() ? p.accent() : p.border());
+            if (f.getValue().isEmpty() && !f.isFocused()) {
+                String ph = f == bankNewGroupField ? "Group name (e.g. My Islands)" : f == bankRenameField ? "Group name" : null;
+                if (ph != null) ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(ph), f.getWidth()), f.getX(), f.getY() + 2, p.muted());
+            }
         }
         g.disableScissor();
         int maxS = layout.maxScroll(contentHeight);
@@ -1868,6 +2085,9 @@ public final class ToolkitScreen extends Screen {
     private boolean navigateBack() {
         if (page == 5) { exitEditor(); return true; }
         if (!query.isEmpty()) { searchBox.setValue(""); return true; }
+        if (page == 2 && "Bank tracker".equals(activeTopic()) && bankSelectedGroupId != null) {
+            bankSelectedGroupId = null; bankRenameDraft = ""; bankDeleteConfirmUntil = 0; scroll = bankSavedScroll; clearBody(); buildBody(); return true;
+        }
         if (subPage != null) { exitSub(); return true; }
         if (page == 1 && "History".equals(activeTopic()) && boosterHistorySelectedId >= 0) { boosterHistorySelectedId = -1; scroll = boosterHistorySavedScroll; clearBody(); buildBody(); return true; }
         if (page == 13 && "Item stats".equals(activeTopic()) && statsProfileId != null) {
@@ -1899,6 +2119,10 @@ public final class ToolkitScreen extends Screen {
             bindingTarget = 0; return true;
         }
         if (page != 5 && e.key() == GLFW.GLFW_KEY_F && (e.modifiers() & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SUPER)) != 0) { setFocused(searchBox); return true; }
+        if (e.key() == GLFW.GLFW_KEY_ENTER || e.key() == GLFW.GLFW_KEY_KP_ENTER) {
+            if (bankNewGroupField != null && getFocused() == bankNewGroupField) { submitNewBankGroup(); return true; }
+            if (bankRenameField != null && getFocused() == bankRenameField) { submitRenameBankGroup(); return true; }
+        }
         if (e.key() == GLFW.GLFW_KEY_ESCAPE && navigateBack()) return true;
         if (page == 5 && selectedHudId != 0) {
             if (selectedHudId == RUNE_HUD_ID && (e.key() == GLFW.GLFW_KEY_MINUS || e.key() == GLFW.GLFW_KEY_KP_SUBTRACT || e.key() == GLFW.GLFW_KEY_EQUAL || e.key() == GLFW.GLFW_KEY_KP_ADD)) {

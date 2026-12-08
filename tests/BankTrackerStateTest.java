@@ -46,6 +46,16 @@ public final class BankTrackerStateTest {
         var all = state.visible(java.util.List.of("Jlo #2", "Jlo #3", "Jlo #4", "Missing"), false, 500);
         check(all.size() == 3, "all visible when filter off");
 
-        System.out.println("PASS: bank island parsing, deposits, minion withdrawals and threshold filter");
+        long revBefore = state.revision();
+        check(state.removeBank("Jlo #4"), "removeBank removes existing island");
+        check(!state.removeBank("Jlo #4"), "removeBank returns false when absent");
+        check(state.revision() == revBefore + 1, "revision increments on removeBank");
+        check(state.size() == 2, "2 islands remain after removal");
+        state.setBank("Jlo #5", 1000, 2500, 7_000);
+        check(state.revision() == revBefore + 2, "revision increments on setBank");
+        state.clear();
+        check(state.revision() == revBefore + 3 && state.size() == 0, "revision increments on clear");
+
+        System.out.println("PASS: bank island parsing, deposits, minion withdrawals, removal, revision and threshold filter");
     }
 }

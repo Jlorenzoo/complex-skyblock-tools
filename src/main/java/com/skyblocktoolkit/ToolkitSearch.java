@@ -32,7 +32,7 @@ public final class ToolkitSearch {
         new Entry(2,"Trackers","Realm crops","crops harvest rate money per million realm farming income toggle trackers"),
         new Entry(2,"Trackers","XP per hour","experience earnings visibility xp per hour hud mining trackers"),
         new Entry(2,"Bank tracker","Bank HUD","gold shard bank island minion refill deposit hud groups tracker"),
-        new Entry(2,"Bank tracker","Only show while under threshold","gold shard bank island threshold only below red alert hud tracker"),
+        new Entry(2,"Bank tracker","Only low banks","only show while under threshold gold shard bank island below red alert hud tracker"),
         new Entry(2,"Bank tracker","Alert threshold","gold shard bank threshold 500 shards below red alert tracker"),
         new Entry(2,"Bank tracker","Bank HUD scale","gold shard bank hud scale size tracker"),
         new Entry(2,"Bank tracker","Add group","gold shard bank group islands create drag tracker"),

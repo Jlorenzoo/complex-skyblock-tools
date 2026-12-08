@@ -1520,34 +1520,68 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         BankTracker.STATE.clear();
         for (var g : new java.util.ArrayList<>(BankTracker.groups())) { BankTracker.deleteGroup(g); }
         var tk = ToolkitConfig.get();
-        boolean oldEnabled = tk.bankHudEnabled, oldOnlyBelow = tk.bankOnlyBelowThreshold;
-        int oldThreshold = tk.bankThreshold;
+        boolean oldEnabled = tk.bankHudEnabled, oldOnlyBelow = tk.bankOnlyBelowThreshold, oldLight = tk.lightMode;
+        int oldThreshold = tk.bankThreshold, oldScale = mc.options.guiScale().get();
         try {
+            mc.options.guiScale().set(2); mc.resizeGui();
             BankTracker.chat("[Jlo #3] ◆ [Pharaoh➕] JLorenzoo has deposited 266 gold shards to the bank.");
             BankTracker.chat("[Jlo #2] ◆ [Common] [Lvl. 9] Fish Fisher Minion has withdrawn 24 shards. (Action Refill) (2,061/2,500 Shards)");
-            check(BankTracker.STATE.size() == 2, "Bank tracker follows island chat prefixes");
+            BankTracker.STATE.setBank("Alt # 1", 1452, 2500, 3_000);
+            BankTracker.STATE.setBank("Eh nah Eh nah", 1924, 2500, 4_000);
+            BankTracker.STATE.setBank("Jlo #1", 2500, 2500, 5_000);
+            BankTracker.STATE.setBank("ʙʟᴏᴏᴅʜᴏᴜɴᴅꜱ", 265, 2500, 6_000);
+            check(BankTracker.STATE.size() == 6, "Bank tracker tracks all islands");
             check(BankTracker.STATE.bank("Jlo #3").balance() == 266, "Bank deposit tracked");
             check(BankTracker.STATE.bank("Jlo #2").balance() == 2061, "Bank minion refill balance tracked");
+
             mc.setScreenAndShow(new ToolkitScreen(null, 2, "Bank tracker"));
             check(mc.gui.screen() instanceof ToolkitScreen, "Bank tracker tab opens");
-            check(mc.gui.screen().children().stream().anyMatch(c -> c instanceof Button b && b.visible && b.getMessage().getString().startsWith("Only show while under threshold")), "Bank threshold toggle visible");
-            var group = BankTracker.createGroup("Jlo's islands");
+            check(mc.gui.screen().children().stream().anyMatch(c -> c instanceof Button b && b.visible && b.getMessage().getString().startsWith("Only low banks")), "Bank threshold toggle visible above fold");
+            check(mc.gui.screen().children().stream().anyMatch(c -> c instanceof Button b && b.visible && b.getMessage().getString().equals("Add group")), "Add group button visible above fold");
+            assertControls(mc);
+
+            // Create a group via the UI button + text field
+            var groupField = mc.gui.screen().children().stream()
+                    .filter(c -> c instanceof EditBox e && e.visible && e.getMessage().getString().equals("New group name"))
+                    .map(c -> (EditBox) c).findFirst().orElseThrow();
+            groupField.setValue("Jlo's islands");
+            pressTopic(mc, "Add group");
+            check(BankTracker.groups().size() == 1 && BankTracker.groups().getFirst().name.equals("Jlo's islands"), "UI Add group creates group");
+
+            var group = BankTracker.groups().getFirst();
+            BankTracker.moveIsland("Jlo #1", group);
             BankTracker.moveIsland("Jlo #2", group);
             BankTracker.moveIsland("Jlo #3", group);
             check(BankTracker.groupOf("Jlo #2").equals("Jlo's islands"), "Bank group assignment works");
+            check(BankTracker.groupFor("Jlo #2") == group, "Bank groupFor resolves group");
+            check(BankTracker.lowCount(group, 500) == 1, "Bank lowCount counts low islands in group");
             check(BankTracker.STATE.visible(group.islands, true, 500).size() == 1, "Bank only-below-threshold filter works");
             check(BankTracker.STATE.isLow(BankTracker.STATE.bank("Jlo #3"), 500), "Bank low balance flags red");
+
+            // Open Group Detail view via Edit button
+            mc.setScreenAndShow(new ToolkitScreen(null, 2, "Bank tracker"));
+            assertControls(mc);
+            pressTopic(mc, "Edit");
+            check(mc.gui.screen().children().stream().anyMatch(c -> c instanceof Button b && b.visible && b.getMessage().getString().equals("< Bank tracker / Jlo's islands")), "Group detail breadcrumb opens");
+            check(mc.gui.screen().children().stream().anyMatch(c -> c instanceof Button b && b.visible && b.getMessage().getString().equals("Included")), "Group detail shows Included pill");
+            assertControls(mc);
+
+            BankTracker.renameGroup(group, "My Islands");
+            check(group.name.equals("My Islands"), "renameGroup updates name");
+            check(BankTracker.removeIsland("Alt # 1") && BankTracker.STATE.bank("Alt # 1") == null, "removeIsland forgets tracked island");
+
             tk.bankOnlyBelowThreshold = true;
             tk.bankThreshold = 500;
             BankTracker.save();
             // HUD geometry must stay on screen for the filled preview.
             check(BankTracker.width(mc, group, true) > 0 && BankTracker.height(group, true) > 0, "Bank HUD geometry sane");
         } finally {
-            tk.bankHudEnabled = oldEnabled; tk.bankOnlyBelowThreshold = oldOnlyBelow; tk.bankThreshold = oldThreshold; tk.save();
+            tk.bankHudEnabled = oldEnabled; tk.bankOnlyBelowThreshold = oldOnlyBelow; tk.bankThreshold = oldThreshold; tk.lightMode = oldLight; tk.save();
+            mc.options.guiScale().set(oldScale); mc.resizeGui();
             BankTracker.STATE.clear();
             for (var g : new java.util.ArrayList<>(BankTracker.groups())) { BankTracker.deleteGroup(g); }
         }
-        Files.writeString(outputPath().resolve("bank-tracker.txt"), "PASS: island deposits, minion refills, groups and threshold filtering\n");
+        Files.writeString(outputPath().resolve("bank-tracker.txt"), "PASS: island deposits, minion refills, groups, detail view, and threshold filtering\n");
     }
 
     private void checkShardSettings(net.minecraft.client.Minecraft mc) throws Exception {
@@ -2127,6 +2161,12 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 if(Boolean.getBoolean("toolkit.earningsPreviewOnly") && stage==0){
                     checkEarningsDetailsKey(mc);
                     stage=327;
+                    return;
+                }
+                if(Boolean.getBoolean("toolkit.bankPreviewOnly") && stage==0){
+                    mc.setWindowActive(true);
+                    checkBankTracker(mc);
+                    stage=359;
                     return;
                 }
                 if(Boolean.getBoolean("toolkit.redesignPreview")){
@@ -3246,13 +3286,76 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     }
                     stage++;return;
                 }
-                if(stage==359||stage==335&&Boolean.getBoolean("toolkit.earningsPreviewOnly")){
+                if(stage==335&&Boolean.getBoolean("toolkit.earningsPreviewOnly")){
                     check(Files.exists(output.resolve("screenshots/earnings-details-3.png")), "Earnings breakdown rendered at the compact bottom edge");
                     Files.writeString(output.resolve("EARNINGS-DETAILS-PASS.txt"),"PASS: default and rebound held key, persistence, release, menu exclusion, unbind, repricing and four layouts\n");
-                    if(Boolean.getBoolean("toolkit.earningsPreviewOnly")){
-                        Files.copy(output.resolve("EARNINGS-DETAILS-PASS.txt"),output.resolve("PASS.txt"));
+                    Files.copy(output.resolve("EARNINGS-DETAILS-PASS.txt"),output.resolve("PASS.txt"));
+                    System.exit(0);
+                }
+                if(stage==359){
+                    var cfg=ToolkitConfig.get();
+                    cfg.lightMode=false;
+                    cfg.bankHudEnabled=true;
+                    cfg.bankOnlyBelowThreshold=false;
+                    cfg.bankThreshold=500;
+                    cfg.save();
+                    BankTracker.STATE.clear();
+                    for(var g:new java.util.ArrayList<>(BankTracker.groups()))BankTracker.deleteGroup(g);
+                    long t=System.currentTimeMillis();
+                    BankTracker.STATE.setBank("Alt # 1",1452,2500,t);
+                    BankTracker.STATE.setBank("Eh nah Eh nah",1924,2500,t);
+                    BankTracker.STATE.setBank("Jlo #1",2500,2500,t);
+                    BankTracker.STATE.setBank("Jlo #2",2037,2500,t);
+                    BankTracker.STATE.setBank("Jlo #3",320,2500,t);
+                    BankTracker.STATE.setBank("ʙʟᴏᴏᴅʜᴏᴜɴᴅꜱ",265,2500,t);
+                    var grp=BankTracker.createGroup("My Islands");
+                    BankTracker.moveIsland("Jlo #1",grp);
+                    BankTracker.moveIsland("Jlo #2",grp);
+                    BankTracker.moveIsland("Jlo #3",grp);
+                    mc.getWindow().setWindowed(1280,800);mc.options.guiScale().set(2);mc.resizeGui();
+                    mc.setScreenAndShow(new ToolkitScreen(null,2,"Bank tracker"));
+                    assertControls(mc);
+                    stage++;return;
+                }
+                if(stage==360){
+                    capture(mc,"bank-tracker-dark");
+                    assertControls(mc);
+                    switchTheme(mc);
+                    assertControls(mc);
+                    stage++;return;
+                }
+                if(stage==361){
+                    capture(mc,"bank-tracker-light");
+                    assertControls(mc);
+                    switchTheme(mc);
+                    pressTopic(mc,"Edit");
+                    assertControls(mc);
+                    stage++;return;
+                }
+                if(stage==362){
+                    capture(mc,"bank-group-detail-dark");
+                    assertControls(mc);
+                    mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE,0,0));
+                    mc.getWindow().setWindowed(1000,720);mc.options.guiScale().set(3);mc.resizeGui();
+                    assertControls(mc);
+                    stage++;return;
+                }
+                if(stage==363){
+                    capture(mc,"bank-tracker-compact");
+                    assertControls(mc);
+                    BankTracker.STATE.clear();
+                    for(var g:new java.util.ArrayList<>(BankTracker.groups()))BankTracker.deleteGroup(g);
+                    ToolkitConfig.get().lightMode=false;ToolkitConfig.get().save();
+                    mc.getWindow().setWindowed(1280,800);mc.options.guiScale().set(2);mc.resizeGui();
+                    stage++;return;
+                }
+                if(stage==364){
+                    if(Boolean.getBoolean("toolkit.bankPreviewOnly")){
+                        Files.copy(output.resolve("bank-tracker.txt"),output.resolve("PASS.txt"));
                         System.exit(0);
                     }
+                    check(Files.exists(output.resolve("screenshots/earnings-details-3.png")), "Earnings breakdown rendered at the compact bottom edge");
+                    Files.writeString(output.resolve("EARNINGS-DETAILS-PASS.txt"),"PASS: default and rebound held key, persistence, release, menu exclusion, unbind, repricing and four layouts\n");
                     Files.writeString(output.resolve("AUDIO-PASS.txt"),"PASS: all bundled sound events preloaded and started through the sound engine. Fishing choices, all alert preview routes, independent selection, persistence and four Sound Library layouts.\n");
                     Files.writeString(output.resolve("STATS-PASS.txt"),"PASS: reward-gated automatic Stats; no unused tools, storage or legacy armor rows; real named-stack eligibility; no registration/start controls; Overworld/Realm filters, session history and details in both themes and compact/full layouts\n");
                     for(int sample=0;sample<16;sample++)check(Files.exists(output.resolve("screenshots/booster-toast-"+sample+".png")),"Booster toast rendered: "+sample);

@@ -35,6 +35,11 @@ public final class BankTrackerState {
                        int depositedTotal, int withdrawnTotal) {}
 
     private final Map<String, Bank> banks = new LinkedHashMap<>();
+    private long revision;
+
+    public long revision() {
+        return revision;
+    }
 
     public static String clean(String raw) {
         if (raw == null) return "";
@@ -113,6 +118,7 @@ public final class BankTrackerState {
             newBalance = abs != null ? abs : clampBalance(prevBalance - amount, newCap);
         }
         banks.put(island, new Bank(island, newBalance, newCap, now, depTotal, wdTotal));
+        revision++;
         return true;
     }
 
@@ -155,10 +161,18 @@ public final class BankTrackerState {
         int cap = capacity > 0 ? capacity : DEFAULT_CAPACITY;
         banks.put(island, new Bank(island, clampBalance(balance, cap), cap, now,
                 prev == null ? 0 : prev.depositedTotal(), prev == null ? 0 : prev.withdrawnTotal()));
+        revision++;
+    }
+
+    public boolean removeBank(String island) {
+        if (island == null || banks.remove(island) == null) return false;
+        revision++;
+        return true;
     }
 
     public void clear() {
         banks.clear();
+        revision++;
     }
 
     public int size() {

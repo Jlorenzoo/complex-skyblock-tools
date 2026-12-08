@@ -29,6 +29,8 @@ public final class BankTracker {
     private static final int COLOR_VALUE = 0xFFF5F7FB;
     private static final int COLOR_LABEL = 0xFFD9DEE8;
     private static final int COLOR_LOW = 0xFFE5254A;
+    private static final int COLOR_GOLD = 0xFFF5B731;
+    private static final int COLOR_TRACK = 0xFF231D15;
     private static final int MAX_BASE_WIDTH = 220;
 
     public static final BankTrackerState STATE = new BankTrackerState();
@@ -192,15 +194,59 @@ public final class BankTracker {
         return "Ungrouped";
     }
 
+    public static synchronized Group groupById(String id) {
+        ensureLoaded();
+        if (id == null) return null;
+        for (var g : GROUPS) if (id.equals(g.id)) return g;
+        return null;
+    }
+
+    public static synchronized Group groupFor(String island) {
+        ensureLoaded();
+        if (island == null) return null;
+        for (var g : GROUPS) if (g.islands.contains(island)) return g;
+        return null;
+    }
+
+    public static synchronized void renameGroup(Group g, String name) {
+        ensureLoaded();
+        if (g == null || name == null || name.isBlank()) return;
+        String safe = name.strip();
+        g.name = safe.substring(0, Math.min(32, safe.length()));
+        save();
+    }
+
+    public static synchronized boolean removeIsland(String island) {
+        ensureLoaded();
+        if (island == null) return false;
+        boolean changed = false;
+        for (var g : GROUPS) changed |= g.islands.remove(island);
+        changed |= STATE.removeBank(island);
+        if (changed) save();
+        return changed;
+    }
+
+    public static synchronized int lowCount(Group g, int threshold) {
+        ensureLoaded();
+        if (g == null) return 0;
+        int count = 0;
+        for (String island : g.islands) {
+            if (STATE.isLow(STATE.bank(island), threshold)) count++;
+        }
+        return count;
+    }
+
     // --- HUD geometry (mirrors ChefTimerTracker style) ---
 
-    private record Row(String label, String value, boolean low) {}
+    private record Row(String label, String value, float progress, boolean low) {}
 
     private static List<Row> rowsFor(Group g, boolean preview) {
         ensureLoaded();
         var cfg = ToolkitConfig.get();
-        List<BankTrackerState.Bank> banks = preview ? null : STATE.visible(g.islands, cfg.bankOnlyBelowThreshold, cfg.bankThreshold);
-        if (preview) {
+        List<BankTrackerState.Bank> banks = preview
+                ? STATE.visible(g.islands, false, cfg.bankThreshold)
+                : STATE.visible(g.islands, cfg.bankOnlyBelowThreshold, cfg.bankThreshold);
+        if (preview && banks.isEmpty()) {
             banks = new ArrayList<>();
             banks.add(new BankTrackerState.Bank("Alt 1's Island", 2061, 2500, 0, 0, 0));
             banks.add(new BankTrackerState.Bank("Alt 2's Island", 320, 2500, 0, 0, 0));
@@ -208,21 +254,24 @@ public final class BankTracker {
         var out = new ArrayList<Row>(banks.size());
         for (var b : banks) {
             String value = String.format(Locale.ROOT, "%,d/%,d", b.balance(), b.capacity());
-            out.add(new Row(b.island(), value, STATE.isLow(b, cfg.bankThreshold)));
+            float progress = b.capacity() > 0 ? Math.clamp((float) b.balance() / b.capacity(), 0f, 1f) : 0f;
+            out.add(new Row(b.island(), value, progress, STATE.isLow(b, cfg.bankThreshold)));
         }
         return out;
     }
 
     private static int baseWidth(Font font, List<Row> rows, String groupName) {
-        int max = 110;
+        int max = 115;
         if (font == null) return max;
-        max = Math.max(max, font.width(groupName) + 16);
-        for (var r : rows) max = Math.max(max, font.width(r.label()) + 8 + font.width(r.value()) + 16);
-        return Math.clamp(max, 110, MAX_BASE_WIDTH);
+        max = Math.max(max, ToolkitTheme.uiWidth(font, groupName, 0.78f) + 16);
+        for (var r : rows) {
+            max = Math.max(max, ToolkitTheme.uiWidth(font, r.label(), 0.78f) + 8 + ToolkitTheme.boldWidth(font, r.value(), 0.82f) + 27);
+        }
+        return Math.clamp(max, 115, MAX_BASE_WIDTH);
     }
 
     private static int baseHeight(List<Row> rows) {
-        return 15 + rows.size() * 13;
+        return 18 + rows.size() * 17;
     }
 
     public static int width(Minecraft mc, Group g, boolean preview) {
@@ -287,28 +336,32 @@ public final class BankTracker {
     }
 
     private static void renderStyled(GuiGraphicsExtractor g, Font font, List<Row> rows, String groupName, int w, int h) {
+        boolean anyLow = rows.stream().anyMatch(Row::low);
         ToolkitTheme.fillRound(g, 0, 0, w, h, 4, BG_CARD);
-        ToolkitTheme.outlineRound(g, 0, 0, w, h, 4, BORDER_GLASS);
+        ToolkitTheme.outlineRound(g, 0, 0, w, h, 4, anyLow ? 0x88E5254A : BORDER_GLASS);
+        g.fill(4, 1, w - 4, 2, anyLow ? COLOR_LOW : COLOR_GOLD);
         // Header
-        ToolkitTheme.drawText(g, font, clip(font, groupName, w - 16), 7, 5, COLOR_LABEL, 0.78f, false);
-        g.fill(7, 13, w - 7, 14, 0x1EFFFFFF);
+        ToolkitTheme.drawText(g, font, clip(font, groupName, (int) ((w - 16) / 0.78f)), 7, 5, COLOR_LABEL, 0.78f, false);
+        g.fill(7, 14, w - 7, 15, 0x1EFFFFFF);
         ItemStack shard = ToolkitTheme.iconStack(Items.GOLD_NUGGET);
         for (int i = 0; i < rows.size(); i++) {
             var r = rows.get(i);
-            int ry = 15 + i * 13;
+            int ry = 16 + i * 17;
             ToolkitTheme.drawItem(g, shard, 6, ry, 10);
             int tx = 19;
-            int valueW = (int) Math.ceil(font.width(r.value()) * 0.82f);
-            int labelMaxW = Math.max(20, w - tx - valueW - 6);
-            ToolkitTheme.drawText(g, font, clip(font, r.label(), (int) (labelMaxW / 0.78f)), tx, ry + 2.5f, COLOR_LABEL, 0.78f, false);
-            ToolkitTheme.drawBoldText(g, font, r.value(), w - 6 - valueW, ry + 2.5f, r.low() ? COLOR_LOW : COLOR_VALUE, 0.82f, true);
+            int valueW = ToolkitTheme.boldWidth(font, r.value(), 0.82f);
+            int labelMaxW = Math.max(20, w - tx - valueW - 10);
+            ToolkitTheme.drawText(g, font, clip(font, r.label(), (int) (labelMaxW / 0.78f)), tx, ry + 2f, COLOR_LABEL, 0.78f, false);
+            ToolkitTheme.drawBoldText(g, font, r.value(), w - 6 - valueW, ry + 2f, r.low() ? COLOR_LOW : COLOR_VALUE, 0.82f, true);
+            ToolkitTheme.progressBar(g, 6, ry + 12, w - 12, 2, 1, r.progress(), COLOR_TRACK, r.low() ? COLOR_LOW : COLOR_GOLD);
         }
     }
 
     private static String clip(Font font, String text, int maxW) {
         if (maxW <= 0) return "";
-        if (font.width(text) <= maxW) return text;
+        Component styled = ToolkitTheme.uiText(text);
+        if (font.width(styled) <= maxW) return text;
         String ellipsis = "…";
-        return font.substrByWidth(Component.literal(text), Math.max(4, maxW - font.width(ellipsis))).getString() + ellipsis;
+        return font.substrByWidth(styled, Math.max(4, maxW - font.width(ToolkitTheme.uiText(ellipsis)))).getString() + ellipsis;
     }
 }
