@@ -347,6 +347,396 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         screen.mouseScrolled(layout.bodyX() + 12, layout.footerY() - 4, 0, steps);
     }
 
+    private static final class AuctionHouseChest extends ContainerScreen {
+        private final boolean tabHeld;
+
+        AuctionHouseChest(boolean tabHeld) {
+            this(new Inventory(null, null) {
+                @Override public Component getDisplayName() { return Component.translatable("container.inventory"); }
+            }, tabHeld);
+        }
+
+        private AuctionHouseChest(Inventory inventory, boolean tabHeld) {
+            super(ChestMenu.sixRows(1, inventory), inventory, Component.literal("§6§lAuction House §7(Page 1)"));
+            this.tabHeld = tabHeld;
+            populate();
+        }
+
+        private void populate() {
+            setAhItem(10, Items.DIAMOND_HOE, "§d§lPharaoh's Harvest Hoe", -32, "§d◆ Greed III", "Crate Exclusive");
+            setAhItem(11, Items.FISHING_ROD, "§c§lOni Fishing Rod", -24, "§c◆ Cursed Lure II", "Seasonal Crate");
+            setAhItem(12, Items.NETHERITE_LEGGINGS, "§5§lBone Leggings", 4, "§5◆ Burning Rush IV", "Crate Exclusive");
+            setAhItem(13, Items.GOLDEN_PICKAXE, "§b§lVoid Mining Pickaxe", 45, "§b◆ Void Strike II", "Seasonal Sets");
+            setAhItem(14, Items.GOLDEN_BOOTS, "§e§lHermes Boots", -28, "§e◆ Shuffle Deck I", "Seasonal Item");
+            setAhItem(15, Items.TRIDENT, "§3§lPoseidon's Fork", 8, "§3◆ Soulmate III", "Crate Exclusive");
+            setAhItem(16, Items.GOLD_NUGGET, "§6Gold Shard §7(x64)", -15, null, null);
+            setAhItem(19, Items.COD, "§bArtisan Cod §7[Rare]", -41, null, null);
+            setAhItem(20, Items.NETHERITE_AXE, "§c§lBerserk Cleaver", 34, "§c◆ Berserk IV", "Seasonal Crate");
+            setAhItem(21, Items.BOW, "§a§lEmerald Longbow", -26, "§a◆ Volley II", "Crate Exclusive");
+            setAhItem(22, Items.EXPERIENCE_BOTTLE, "§aXP Bottle Stack §7(x64)", 5, null, null);
+            setAhItem(23, Items.TRIPWIRE_HOOK, "§dVote Key §7(x8)", 52, null, null);
+            setAhItem(24, Items.DIAMOND_CHESTPLATE, "§b§lGuardian Plate", -22, "§b◆ Aegis III", "Seasonal Sets");
+            setAhItem(25, Items.SHEARS, "§e§lQuick Shears", 0, "§e◆ Snip I", "Seasonal Item");
+        }
+
+        private void setAhItem(int slot, net.minecraft.world.item.Item item, String name, int deltaPct, String tierLine, String exclusiveLine) {
+            var stack = new ItemStack(item);
+            stack.set(DataComponents.CUSTOM_NAME, Component.literal(name));
+            var lore = new java.util.ArrayList<Component>();
+            if (tierLine != null) lore.add(Component.literal(tierLine));
+            if (exclusiveLine != null) lore.add(Component.literal("§7" + exclusiveLine));
+            String mkt = deltaPct < 0
+                    ? "§7◆ Market: §f$6.54M/ea avg §a▼ " + Math.abs(deltaPct) + "% below avg"
+                    : deltaPct == 0
+                    ? "§7◆ Market: §f$12.0M/ea avg §e= at avg"
+                    : "§7◆ Market: §f$8.10M/ea avg §c▲ " + deltaPct + "% above avg";
+            lore.add(Component.literal(mkt));
+            stack.set(DataComponents.LORE, new ItemLore(lore));
+            getMenu().getSlot(slot).set(stack);
+        }
+
+        @Override public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float dt) {
+            super.extractBackground(g, mx, my, dt);
+            AuctionSlotOverlay.renderBackgroundPreview(g, this, leftPos, topPos, tabHeld);
+        }
+
+        @Override public void extractContents(GuiGraphicsExtractor g, int mx, int my, float dt) {
+            super.extractContents(g, mx, my, dt);
+            AuctionSlotOverlay.renderPreview(g, this, leftPos, topPos, tabHeld);
+        }
+    }
+
+    private static final class AuctionHousePreview extends Screen {
+        private final AuctionHouseChest chest;
+
+        AuctionHousePreview(boolean tabHeld) {
+            super(Component.literal("AH Preview"));
+            this.chest = new AuctionHouseChest(tabHeld);
+        }
+
+        @Override protected void init() { chest.init(width, height); }
+
+        @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float dt) {
+            chest.extractBackground(g, mx, my, dt);
+            chest.extractRenderState(g, mx, my, dt);
+        }
+    }
+
+    private static final class ShowcaseOverlayScreen extends Screen {
+        private final int mode; // 0=income, 1=income-breakdown, 2=fishing, 3=bank, 4=treasure, 5=chef, 6=booster, 7=runes-bone
+        private final int frame;
+        private final ItemStack boneLeggings;
+
+        ShowcaseOverlayScreen(int mode, int frame, ItemStack boneLeggings) {
+            super(Component.literal("Complexify 2.0 Showcase"));
+            this.mode = mode;
+            this.frame = frame;
+            this.boneLeggings = boneLeggings;
+        }
+
+        @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float dt) {
+            var mc = Minecraft.getInstance();
+            g.fill(0, 0, width, height, 0x2607090F);
+            switch (mode) {
+                case 0, 1 -> {
+                    String[] money = {"$514.82M/h", "$518.40M/h", "$523.33M/h", "$526.91M/h", "$528.74M/h", "$531.12M/h"};
+                    String[] xp = {"1.81M/h", "1.83M/h", "1.84M/h", "1.86M/h", "1.87M/h", "1.89M/h"};
+                    String[] harvest = {"157.4K/h", "158.1K/h", "159.2K/h", "160.0K/h", "160.8K/h", "161.5K/h"};
+                    int idx = Math.clamp(frame, 0, money.length - 1);
+                    var rows = java.util.List.of(
+                        new EarningsHud.StatRow(EarningsHudStack.Row.MONEY, "Money", "~" + money[idx], "Earning: ~" + money[idx],
+                            EarningsHud.emerald(), EarningsHud.moneyAccent(), true, false,
+                            java.util.List.of(EarningsHud.shard(), EarningsHud.key(), EarningsHud.hoe())),
+                        new EarningsHud.StatRow(EarningsHudStack.Row.XP, "XP", xp[idx], "XP (60s): " + xp[idx],
+                            EarningsHud.xpBottle(), ToolkitTheme.XP_TIMER, true, false, java.util.List.of()),
+                        new EarningsHud.StatRow(EarningsHudStack.Row.HARVEST, "Harvest", harvest[idx], "Harvest (60s): " + harvest[idx],
+                            EarningsHud.wheat(), EarningsHud.realmAccent(), true, false, java.util.List.of()));
+                    var bounds = EarningsHud.renderStack(g, mc, rows);
+                    if (mode == 1) {
+                        var details = java.util.List.of(
+                            new EarningsHud.IncomeDetail(EarningsHud.emerald(), EarningsHud.moneyAccent(),
+                                "Base + Boost (+39%)", "$241.50M/h", "Purse + sell wands", 241_500_000),
+                            new EarningsHud.IncomeDetail(EarningsHud.shard(), EarningsHud.shardAccent(),
+                                "Gold shards", "$95.92M/h", "780/h x $212.5M / 1.728K", 95_920_000),
+                            new EarningsHud.IncomeDetail(EarningsHud.key(), EarningsHud.keyAccent(),
+                                "Vote keys", "$23.32M/h", "12/h x $1.94M / ea", 23_320_000),
+                            new EarningsHud.IncomeDetail(EarningsHud.hoe(), EarningsHud.realmAccent(),
+                                "Realm payment", "$162.59M/h", "159.2K/h x $1.02B / 1M", 162_590_000));
+                        EarningsHud.renderDetails(g, mc.font, details, bounds.left(), bounds.top(), bounds);
+                    }
+                }
+                case 2 -> {
+                    String[] fishRates = {"~$44.6M/h", "~$46.1M/h", "~$48.2M/h", "~$49.8M/h", "~$51.4M/h", "~$52.7M/h"};
+                    int idx = Math.clamp(frame, 0, fishRates.length - 1);
+                    EarningsHud.renderStack(g, mc, java.util.List.of(EarningsHud.fishMoneyRow("Fishing: " + fishRates[idx])));
+                    CatchPopupHud.render(g, mc, false);
+                    g.fill(14, 152, 232, 174, 0xCC0B0E14);
+                    ToolkitTheme.outlineRound(g, 14, 152, 218, 22, 4, 0xFF38BDF8);
+                    ToolkitTheme.drawItem(g, ToolkitTheme.iconStack(Items.FISHING_ROD), 19, 156, 13);
+                    g.text(mc.font, "30.4m Max Depth · Pebble Splash", 36, 159, 0xFF7DD3FC, true);
+                    VisualAlertOverlay.render(g, width, height);
+                }
+                case 3 -> BankTracker.render(g, mc);
+                case 4 -> TreasureChestTracker.render(g, mc, false);
+                case 5 -> {
+                    ChefTimerTracker.render(g, mc, false);
+                    VisualAlertOverlay.render(g, width, height);
+                }
+                case 6 -> {
+                    BoosterTimerHud.render(g, mc, 16, 26, "Money +39%: §f0m 42s", 0.72f, BoosterTimers.Type.MONEY, false);
+                    BoosterTimerHud.render(g, mc, 16, 54, "XP +150%: §f2m 10s", 0.85f, BoosterTimers.Type.XP, false);
+                    VisualAlertOverlay.render(g, width, height);
+                }
+                case 7 -> {
+                    RuneCooldownHud.preview(g, mc);
+                    if (boneLeggings != null && !boneLeggings.isEmpty()) {
+                        BoneLeggingsTracker.renderEffectIcon(g, boneLeggings, 22, 82, true, true);
+                        g.text(mc.font, "Speed", 48, 86, 0xFF6EE7F9, true);
+                        BoneLeggingsTracker.renderEffectIcon(g, boneLeggings, 22, 114, false, true);
+                        g.text(mc.font, "Regen", 48, 118, 0xFFF48FB1, true);
+                    }
+                }
+            }
+        }
+    }
+
+    private void readmeShowcase(Minecraft mc, int step) throws Exception {
+        var cfg = ToolkitConfig.get();
+        var modCfg = ModConfig.getInstance();
+        long now = System.currentTimeMillis();
+        var boneSample = new ItemStack(Items.LEATHER_LEGGINGS);
+        boneSample.set(DataComponents.CUSTOM_NAME, Component.literal("§dBone §lLeggings"));
+        boneSample.set(DataComponents.DYED_COLOR, new net.minecraft.world.item.component.DyedItemColor(0xB143C9));
+        boneSample.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+        boneSample.set(DataComponents.ITEM_MODEL, Identifier.withDefaultNamespace("leather_leggings"));
+
+        switch (step) {
+            case 0 -> {
+                mc.getWindow().setWindowed(1280, 800);
+                mc.options.guiScale().set(2);
+                mc.resizeGui();
+                cfg.lightMode = false;
+                cfg.earningsHudStyle = EarningsHud.Style.PANEL;
+                cfg.earningsShowIcons = true;
+                cfg.earningsHudSize = 110;
+                cfg.treasureHudStyle = TreasureChestTracker.Style.CARD;
+                cfg.treasureShowIcons = true;
+                cfg.treasureScale = 1.1;
+                cfg.chefHudStyle = ChefTimerTracker.Style.CARD;
+                cfg.chefHudScale = 1.15;
+                cfg.chefDisplayMode = ChefTimerTracker.DisplayMode.ALL;
+                cfg.boosterHudStyle = BoosterTimerHud.Style.CARD;
+                cfg.boosterShowIcons = true;
+                cfg.runeCooldownHudStyle = RuneCooldownHud.Style.COMPACT;
+                cfg.runeCooldownHudVisible = true;
+                cfg.runeCooldownShowIcons = true;
+                cfg.runeCooldownHudSize = 100;
+                cfg.catchPopupHud = true;
+                cfg.catchPopupStyle = CatchPopupHud.Style.FLOATING_PILL;
+                cfg.bankHudEnabled = true;
+                cfg.bankThreshold = 500;
+                cfg.bankHudScale = 1.15;
+                cfg.ahPriceOutlines = true;
+                cfg.seasonalTierOverlay = true;
+                // Seed realistic Stats tool histories for stats-items capture
+                var history = ItemStatsTracker.history();
+                var oniRod = new ItemStack(Items.FISHING_ROD);
+                oniRod.set(DataComponents.CUSTOM_NAME, Component.literal("§cOni Fishing Rod"));
+                oniRod.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+                String oniSaved = ItemStack.CODEC.encodeStart(com.mojang.serialization.JsonOps.INSTANCE, oniRod).result().orElseThrow().toString();
+                var pRod = history.register(ItemStatsTracker.scope(), "showcase-oni-rod", "Oni Fishing Rod", "HAND", oniSaved);
+                history.rename(pRod, "My Oni Rod");
+                history.start(pRod, now - 600_000, ItemStatsLocation.REALM); history.tick(now - 1000);
+                history.money(48_200_000, 39, now - 599_000, now - 1000); history.shards(96, now - 10000); history.fish(420, 48_200_000, now - 10000);
+                history.stop(now, "Stopped");
+                var hoe = new ItemStack(Items.DIAMOND_HOE);
+                hoe.set(DataComponents.CUSTOM_NAME, Component.literal("§dPharaoh's Harvest Hoe"));
+                hoe.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+                String hoeSaved = ItemStack.CODEC.encodeStart(com.mojang.serialization.JsonOps.INSTANCE, hoe).result().orElseThrow().toString();
+                var pHoe = history.register(ItemStatsTracker.scope(), "showcase-harvest-hoe", "Pharaoh's Harvest Hoe", "HAND", hoeSaved);
+                history.start(pHoe, now - 1_200_000, ItemStatsLocation.REALM); history.tick(now - 601_000);
+                history.money(210_500_000, 39, now - 1_199_000, now - 601_000); history.shards(184, now - 610_000); history.crops(159_200, now - 610_000);
+                history.stop(now - 601_000, "Stopped");
+                var pick = new ItemStack(Items.NETHERITE_PICKAXE);
+                pick.set(DataComponents.CUSTOM_NAME, Component.literal("§bVoid Mining Pickaxe"));
+                pick.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+                String pickSaved = ItemStack.CODEC.encodeStart(com.mojang.serialization.JsonOps.INSTANCE, pick).result().orElseThrow().toString();
+                var pPick = history.register(ItemStatsTracker.scope(), "showcase-void-pick", "Void Mining Pickaxe", "HAND", pickSaved);
+                history.start(pPick, now - 2_000_000, ItemStatsLocation.OVERWORLD); history.tick(now - 1_400_000);
+                history.money(71_400_000, 25, now - 1_999_000, now - 1_400_000); history.shards(72, now - 1_500_000);
+                history.stop(now - 1_400_000, "Stopped");
+                mc.setScreenAndShow(new ToolkitScreen(null, 2));
+            }
+            case 1 -> { capture(mc, "hub-dark"); mc.setScreenAndShow(new ToolkitScreen(null, 3, "Regular")); }
+            case 2 -> { capture(mc, "hub-fishing"); cfg.lightMode = true; mc.setScreenAndShow(new ToolkitScreen(null, 2)); }
+            case 3 -> {
+                capture(mc, "hub-light");
+                cfg.lightMode = false;
+                cfg.treasureHudX = 435; cfg.treasureHudY = 12;
+                cfg.chefHudX = 435; cfg.chefHudY = 195;
+                cfg.voiceHudY = 165;
+                modCfg.setAveragePosition(12, 76);
+                mc.setScreenAndShow(new ToolkitScreen(null, 5));
+            }
+            case 4 -> {
+                capture(mc, "hub-edit-hud");
+                cfg.treasureHudX = 16; cfg.treasureHudY = 16;
+                cfg.chefHudX = 16; cfg.chefHudY = 16;
+                cfg.runeCooldownHudX = 16; cfg.runeCooldownHudY = 16;
+                cfg.catchPopupPosition = com.fishingpings.CatchPopupState.Position.CUSTOM;
+                cfg.catchPopupHudX = 14; cfg.catchPopupHudY = 44;
+                modCfg.setAveragePosition(14, 14);
+                mc.setScreenAndShow(new ShowcaseOverlayScreen(0, 0, boneSample));
+            }
+            case 5, 6, 7, 8, 9, 10 -> {
+                capture(mc, "income-" + (step - 5));
+                if (step < 10) mc.setScreenAndShow(new ShowcaseOverlayScreen(0, step - 4, boneSample));
+                else mc.setScreenAndShow(new ShowcaseOverlayScreen(1, 0, boneSample));
+            }
+            case 11, 12, 13, 14 -> {
+                capture(mc, "income-bd-" + (step - 11));
+                if (step < 14) mc.setScreenAndShow(new ShowcaseOverlayScreen(1, step - 10, boneSample));
+                else {
+                    CatchPopupHud.STATE.reset();
+                    CatchPopupHud.STATE.onTick(true, true, false, java.util.List.of(), java.util.List.of(), now - 300);
+                    CatchPopupHud.STATE.onTick(true, false, false, java.util.List.of(), java.util.List.of(
+                        new com.fishingpings.CatchPopupState.InventoryItem("cod", "Raw Cod", "minecraft:cod", 3)), now);
+                    mc.setScreenAndShow(new ShowcaseOverlayScreen(2, 0, boneSample));
+                }
+            }
+            case 15, 16, 17, 18, 19, 20 -> {
+                capture(mc, "fishing-" + (step - 15));
+                int f = step - 15;
+                if (f == 0) {
+                    CatchPopupHud.STATE.onTick(true, true, false, java.util.List.of(), java.util.List.of(), now - 200);
+                    CatchPopupHud.STATE.onTick(true, false, false, java.util.List.of(), java.util.List.of(
+                        new com.fishingpings.CatchPopupState.InventoryItem("shard", "Gold Shard", "minecraft:gold_nugget", 13)), now);
+                } else if (f == 2) {
+                    CatchPopupHud.STATE.onTick(true, true, false, java.util.List.of(), java.util.List.of(), now - 200);
+                    CatchPopupHud.STATE.onTick(true, false, false, java.util.List.of(), java.util.List.of(
+                        new com.fishingpings.CatchPopupState.InventoryItem("artisan", "Artisan Salmon [Rare]", "minecraft:salmon", 1)), now);
+                } else if (f == 3) {
+                    CatchPopupHud.STATE.onTick(true, true, false, java.util.List.of(), java.util.List.of(), now - 200);
+                    CatchPopupHud.STATE.onTick(true, false, false, java.util.List.of(), java.util.List.of(
+                        new com.fishingpings.CatchPopupState.InventoryItem("puffer", "Pufferfish", "minecraft:pufferfish", 2)), now);
+                }
+                if (step < 20) mc.setScreenAndShow(new ShowcaseOverlayScreen(2, f + 1, boneSample));
+                else {
+                    VisualAlertOverlay.reset();
+                    mc.setScreenAndShow(new AuctionHousePreview(false));
+                }
+            }
+            case 21 -> { capture(mc, "ah-clean"); mc.setScreenAndShow(new AuctionHousePreview(true)); }
+            case 22 -> { capture(mc, "ah-tab"); mc.setScreenAndShow(new HaulPreview(false, 12)); }
+            case 23 -> {
+                capture(mc, "haul-clean");
+                var haul = CurrentHaul.get();
+                haul.reset();
+                cfg.liveFishPrices = false;
+                cfg.fishSaleSource = ToolkitConfig.FishSaleSource.PLAYER_WARP;
+                cfg.prices.setCashPerGc(80_000_000);
+                for (var b : SellBonus.values()) cfg.setHaulSellBonus(b, b == SellBonus.BOOSTER || b == SellBonus.MISSION || b == SellBonus.PHARAOH);
+                cfg.codPrice = 9500; cfg.salmonPrice = 12000; cfg.pufferPrice = 15000; cfg.tropicalPrice = 11000;
+                cfg.setShopFishPrice(PriceSettings.Item.COD, 1200);
+                cfg.setShopFishPrice(PriceSettings.Item.SALMON, 2400);
+                cfg.setShopFishPrice(PriceSettings.Item.PUFFERFISH, 3200);
+                cfg.setShopFishPrice(PriceSettings.Item.TROPICAL_FISH, 4000);
+                cfg.setShopFishPrice(PriceSettings.Item.COOKED_COD, 5000);
+                cfg.setShopFishPrice(PriceSettings.Item.COOKED_SALMON, 6000);
+                haul.capture("Fishing Chest #1", new CurrentHaul.Contents(1728, 864, 120, 64, 320, 128, 0));
+                var chest = ((HaulPreview) mc.gui.screen()).chest;
+                ScreenKeyboardEvents.allowKeyPress(chest).invoker().allowKeyPress(chest, new KeyEvent(GLFW.GLFW_KEY_GRAVE_ACCENT, 0, 0));
+            }
+            case 24 -> {
+                capture(mc, "haul-backtick");
+                mc.setScreenAndShow(new ToolkitScreen(null, ToolkitScreen.HAUL_PAGE));
+            }
+            case 25 -> {
+                capture(mc, "haul-summary");
+                BankTracker.STATE.setBank("Jlo #2", 2061, 2500, now);
+                BankTracker.STATE.setBank("Jlo #3", 320, 2500, now);
+                BankTracker.STATE.setBank("Jlo #4", 1840, 2500, now);
+                var grp = BankTracker.groups().isEmpty() ? BankTracker.createGroup("Main Islands") : BankTracker.groups().getFirst();
+                grp.name = "Main Islands";
+                grp.x = 16; grp.y = 16; grp.visible = true;
+                BankTracker.moveIsland("Jlo #2", grp);
+                BankTracker.moveIsland("Jlo #3", grp);
+                BankTracker.moveIsland("Jlo #4", grp);
+                mc.setScreenAndShow(new ShowcaseOverlayScreen(3, 0, boneSample));
+            }
+            case 26 -> {
+                capture(mc, "bank-hud");
+                TreasureChestTracker.STATE.reset();
+                TreasureChestTracker.STATE.sync(3337, now);
+                TreasureChestTracker.chat(Component.literal("A Rare Treasure Chest was discovered in PHARAOH'S REALM"));
+                TreasureChestTracker.chat(Component.literal("An Epic Treasure Chest was discovered in PHARAOH'S TOMB"));
+                TreasureChestTracker.chat(Component.literal("A Legendary Treasure Chest was discovered in PHARAOH'S TOMB"));
+                TreasureChestTracker.chat(Component.literal("A Mythical Treasure Chest was discovered in PHARAOH'S REALM"));
+                TreasureChestTracker.chat(Component.literal("JLorenzoo opened the Treasure Chest and received: Gold Shards 110x"));
+                var swordMsg = Component.literal("Alex opened the Mythical Treasure Chest in PHARAOH'S REALM and received: Pharaoh's Sword");
+                TreasureChestTracker.chat(swordMsg);
+                mc.setScreenAndShow(new ShowcaseOverlayScreen(4, 0, boneSample));
+            }
+            case 27 -> {
+                capture(mc, "treasure-hud");
+                ChefTimerTracker.STATE.reset();
+                ChefTimerTracker.STATE.setCurrentIsland("Eh nah Eh nah");
+                ChefTimerTracker.STATE.onChatStart("✔ Deposited 10 ingredients.", now - 21_348_000L, true, 21600);
+                ChefTimerTracker.STATE.setCurrentIsland("New Eridu");
+                ChefTimerTracker.STATE.onChatStart("✔ Deposited 12 ingredients.", now - 20_710_000L, true, 21600);
+                mc.setScreenAndShow(new ShowcaseOverlayScreen(5, 0, boneSample));
+            }
+            case 28, 29, 30, 31, 32 -> {
+                capture(mc, "chef-" + (step - 28));
+                int cf = step - 28;
+                if (cf == 0) {
+                    ChefTimerTracker.STATE.reset();
+                    ChefTimerTracker.STATE.setCurrentIsland("Eh nah Eh nah");
+                    ChefTimerTracker.STATE.onChatStart("✔ Deposited 10 ingredients.", now - 21_480_000L, true, 21600);
+                    ChefTimerTracker.STATE.setCurrentIsland("New Eridu");
+                    ChefTimerTracker.STATE.onChatStart("✔ Deposited 12 ingredients.", now - 20_850_000L, true, 21600);
+                } else if (cf == 1) {
+                    ChefTimerTracker.STATE.reset();
+                    ChefTimerTracker.STATE.setCurrentIsland("Eh nah Eh nah");
+                    ChefTimerTracker.STATE.onChatStart("✔ Deposited 10 ingredients.", now - 21_595_000L, true, 21600);
+                    ChefTimerTracker.STATE.setCurrentIsland("New Eridu");
+                    ChefTimerTracker.STATE.onChatStart("✔ Deposited 12 ingredients.", now - 20_950_000L, true, 21600);
+                } else if (cf == 2) {
+                    ChefTimerTracker.STATE.reset();
+                    ChefTimerTracker.STATE.setCurrentIsland("Eh nah Eh nah");
+                    ChefTimerTracker.STATE.onChatStart("✔ Deposited 10 ingredients.", now - 21_602_000L, true, 21600);
+                    ChefTimerTracker.STATE.tickReady(now, true);
+                    ChefTimerTracker.STATE.setCurrentIsland("New Eridu");
+                    ChefTimerTracker.STATE.onChatStart("✔ Deposited 12 ingredients.", now - 20_955_000L, true, 21600);
+                    VisualAlertOverlay.triggerChefDone("Mythical Chef", 10, "Eh nah Eh nah");
+                }
+                if (step < 32) mc.setScreenAndShow(new ShowcaseOverlayScreen(5, cf + 1, boneSample));
+                else {
+                    VisualAlertOverlay.reset();
+                    VisualAlertOverlay.triggerCoconut(61, 0);
+                    mc.setScreenAndShow(new ShowcaseOverlayScreen(6, 0, boneSample));
+                }
+            }
+            case 33 -> {
+                capture(mc, "booster-hud");
+                VisualAlertOverlay.reset();
+                mc.setScreenAndShow(new ShowcaseOverlayScreen(7, 0, boneSample));
+            }
+            case 34 -> {
+                capture(mc, "runes-bone-hud");
+                GLFW.glfwSetCursorPos(mc.getWindow().handle(), 0, 0);
+                mc.setScreenAndShow(new ToolkitScreen(null, 13, "Item stats"));
+            }
+            case 35 -> {
+                capture(mc, "stats-items");
+            }
+            case 36 -> {
+                Files.writeString(output.resolve("PASS.txt"), "PASS: captured Complexify 2.0 README showcase frames\n");
+                mc.stop();
+            }
+        }
+    }
+
     private static final class HaulPreview extends Screen {
         private final HaulChest chest;
 
@@ -1626,6 +2016,11 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             try{
                 if(mc.gui.overlay()!=null||++ticks<100)return;
                 if(ticks%Integer.getInteger("toolkit.menuTickInterval",20)!=0)return;
+                if(Boolean.getBoolean("toolkit.readmeShowcase")) {
+                    mc.setWindowActive(true);
+                    readmeShowcase(mc, stage++);
+                    return;
+                }
                 if(Boolean.getBoolean("toolkit.earningsHudPreviewOnly")) {
                     mc.setWindowActive(true);
                     if (stage < 16) earningsHudPreview(mc, stage++);

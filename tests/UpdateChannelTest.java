@@ -27,6 +27,13 @@ public final class UpdateChannelTest {
         check(!UpdateChannel.matches("complexify-1.2.0+mc1.21.11-sources.jar", "1.2.0", "1.21.11"));
         check(!UpdateChannel.matches("complexify-1.2.0+mc1.21.1.jar", "1.2.0", "1.21.11"));
         check(!UpdateChannel.matches("complexify-1.3.0+mc1.21.11.jar", "1.2.0", "1.21.11"));
+        check(UpdateChannel.releaseVersion("v2.0.258-mc1.21.11").equals("2.0.258"));
+        check(UpdateChannel.releaseVersion("v2.0.258").equals("2.0.258"));
+        check(UpdateChannel.compareVersions("2.0.258", "1.1.256") > 0);
+        check(UpdateChannel.compareVersions("2.0.259", "2.0.258") > 0);
+        check(UpdateChannel.matches("complexify-2.0.258+mc1.21.11.jar", "2.0.258", "1.21.11"));
+        check(UpdateChannel.matches("skyblock-toolkit-2.0.258+mc1.21.11.jar", "2.0.258", "1.21.11"));
+        check(UpdateChannel.matches("skyblock-toolkit-2.0.258+mc26.2.jar", "2.0.258", "26.2"));
         System.out.println("PASS: releases and update assets stay on the correct Minecraft version");
     }
     private static void check(boolean ok) { if (!ok) throw new AssertionError(); }

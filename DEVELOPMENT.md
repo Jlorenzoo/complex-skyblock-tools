@@ -146,7 +146,7 @@ Output: `versions/1.21.11/build/libs/skyblock-toolkit-<patch>+mc1.21.11.jar`.
 Use a JDK 21 or newer (`JAVA_HOME`, or the configured `javac` JDK).
 `python scripts/install.py --wait` installs that target by default into the
 configured profile. Installer checks reject jars for a different known launcher
-Minecraft version. Every commit receives a numeric patch version (`1.1.<full Git commit count>`).
+Minecraft version. Every commit receives a numeric patch version (`2.0.<full Git commit count>`).
 `python scripts/build_version.py` prints the exact version. Commit before the final
 build/install; the same source commit produces the same version on every machine.
 Shallow clones are rejected; CI checks out full history. Keep the major/minor line

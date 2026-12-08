@@ -53,6 +53,7 @@ def main():
     preview.add_argument('--earnings-hud', action='store_true', help='Exercise earnings HUD styles in both themes and GUI sizes')
     preview.add_argument('--prices', action='store_true', help='Exercise server shop and price sync in all four layouts')
     preview.add_argument('--complex-pack', action='store_true', help='Exercise the offline Complex server pack lifecycle')
+    preview.add_argument('--readme-showcase', action='store_true', help='Capture real 2.0 gameplay/HUD showcase frames for README')
     parser.add_argument('--quick-play', action='store_true', help='Exercise Complex pack preload and auto-accept with vanilla Quick Play')
     parser.add_argument('--complex-pack-downloads', type=Path, help='Use a copy of the given download cache in the Complex pack check')
     parser.add_argument('--output', type=Path, default=ROOT / 'artifacts/menu-preview-linux', help='Separate output directory for screenshots and runtime evidence')
@@ -182,6 +183,7 @@ def main():
                 "-Dtoolkit.earningsHudPreviewOnly=" + str(cli.earnings_hud).lower(),
                 "-Dtoolkit.pricesPreviewOnly=" + str(cli.prices).lower(),
                 "-Dtoolkit.complexPackSmoke=" + str(cli.complex_pack).lower(),
+                "-Dtoolkit.readmeShowcase=" + str(cli.readme_showcase).lower(),
                 "-Dtoolkit.complexPackReplacement=" + replacement,
                 "-Dtoolkit.menuTickInterval=7",
                 "-Dtoolkit.testStartupConnect=true",
