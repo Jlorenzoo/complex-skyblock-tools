@@ -206,6 +206,15 @@ public final class ChefTimerStateTest {
         check(state.timerForIsland("New Eridu") == null && state.timerForIsland("Eh nah Eh nah") != null,
                 "each island's ready grace expires independently");
 
-        System.out.println("PASS: chef menu detection, deposit parsing, spoof rejection, duration formats, per-island timers, sidebar/teleport tracking, staggered alerts and reset");
+        // 8. Chef HUD style & display mode config parsing
+        check(ChefTimerTracker.Style.fromConfig("PILL") == ChefTimerTracker.Style.PILL, "pill style parsed");
+        check(ChefTimerTracker.Style.fromConfig("MINIMAL") == ChefTimerTracker.Style.MINIMAL, "minimal style parsed");
+        check(ChefTimerTracker.Style.fromConfig("unknown") == ChefTimerTracker.Style.CARD, "unknown style defaults to CARD");
+        check(ChefTimerTracker.DisplayMode.fromConfig("NEXT_ONLY") == ChefTimerTracker.DisplayMode.NEXT_ONLY, "next-only mode parsed");
+        check(ChefTimerTracker.DisplayMode.ALL.next() == ChefTimerTracker.DisplayMode.NEXT_ONLY
+                && ChefTimerTracker.DisplayMode.NEXT_ONLY.next() == ChefTimerTracker.DisplayMode.ALL,
+                "display mode toggles cleanly");
+
+        System.out.println("PASS: chef menu detection, deposit parsing, spoof rejection, duration formats, per-island timers, sidebar/teleport tracking, staggered alerts, HUD modes and reset");
     }
 }

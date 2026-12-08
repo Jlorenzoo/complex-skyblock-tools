@@ -1,15 +1,20 @@
 package com.skyblocktoolkit;
 
+import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.protocol.game.ClientboundOpenScreenPacket;
 import net.minecraft.network.protocol.game.ServerboundContainerClosePacket;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.scores.DisplaySlot;
+import net.minecraft.world.scores.PlayerScoreEntry;
+import net.minecraft.world.scores.PlayerTeam;
 
 /**
  * Silently opens and closes {@code /treasurechest} in the background on Complex
@@ -18,10 +23,13 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class BackgroundTreasureMenu {
     static final String COMMAND = "treasurechest";
-    private static final long WARMUP_MS = 2_500L;
-    private static final long IDLE_MS = 900L;
+    private static final long SKYBLOCK_WARMUP_MS = 800L;
+    private static final long FALLBACK_WARMUP_MS = 5_000L;
     private static final long REFRESH_MS = 30 * 60 * 1000L;
-    private static final long[] FAILURE_BACKOFF_MS = {30_000L, 120_000L, 300_000L};
+    private static final long[] FAILURE_BACKOFF_MS = {15_000L, 60_000L, 180_000L};
+    private static final Pattern FORMATTING = Pattern.compile("§.|[\\uE000-\\uF8FF\\p{Cf}]");
+    private static final Pattern SKYBLOCK_SIDEBAR = Pattern.compile(
+            "(?i)(?:skyblock|balance\\s*:|experience\\s*:|pharaoh'?s\\s+(?:realm|tomb)|owner\\s*:)");
 
     private static int chestRows(MenuType<?> type) {
         if (type == MenuType.GENERIC_9x1) return 1;
@@ -35,20 +43,23 @@ public final class BackgroundTreasureMenu {
 
     private static ClientPacketListener connection;
     private static long connectedAt;
+    private static long skyblockSince;
     private static Scan scan;
     private static long retryAt;
     private static int failures;
     private static long lastSyncedAt;
     private static int closingId;
     private static long closingUntil;
-    private static long idleSince;
-    private static Vec3 position;
-    private static float yaw, pitch;
+    private static boolean pendingSync;
 
     private BackgroundTreasureMenu() {}
 
     static boolean isScanning() {
         return scan != null;
+    }
+
+    static boolean isSyncingOrPending() {
+        return scan != null || pendingSync;
     }
 
     static boolean needsSync(boolean synced, boolean estimated, long now, long lastSync) {
@@ -57,7 +68,43 @@ public final class BackgroundTreasureMenu {
     }
 
     static boolean isTreasureTitle(String title) {
-        return title != null && title.toLowerCase(Locale.ROOT).contains("treasure");
+        if (title == null || title.isBlank()) return false;
+        String clean = Normalizer.normalize(FORMATTING.matcher(title).replaceAll(""), Normalizer.Form.NFKC)
+                .toLowerCase(Locale.ROOT);
+        return clean.contains("treasure");
+    }
+
+    private static boolean hasTreasureClock(Iterable<ItemStack> items) {
+        for (var stack : items) {
+            if (stack == null || stack.isEmpty()) continue;
+            String name = TreasureChestState.clean(stack.getHoverName().getString().replace('’', '\''))
+                    .toLowerCase(Locale.ROOT);
+            if (!name.equals("next chest spawn")) continue;
+            var lore = stack.get(DataComponents.LORE);
+            if (lore == null) continue;
+            for (var line : lore.lines()) {
+                if (TreasureChestState.menuSeconds(line.getString()) >= 0) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasSkyblockSidebar(Minecraft mc) {
+        if (mc.level == null) return false;
+        var scoreboard = mc.level.getScoreboard();
+        if (scoreboard == null) return false;
+        var objective = scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR);
+        if (objective == null) return false;
+        if (SKYBLOCK_SIDEBAR.matcher(FORMATTING.matcher(objective.getDisplayName().getString()).replaceAll("")).find()) {
+            return true;
+        }
+        for (PlayerScoreEntry entry : scoreboard.listPlayerScores(objective)) {
+            if (entry.isHidden()) continue;
+            PlayerTeam team = scoreboard.getPlayersTeam(entry.owner());
+            String line = FORMATTING.matcher(PlayerTeam.formatNameForTeam(team, entry.ownerName()).getString()).replaceAll("");
+            if (SKYBLOCK_SIDEBAR.matcher(line).find()) return true;
+        }
+        return false;
     }
 
     static void tick(Minecraft mc) {
@@ -66,24 +113,24 @@ public final class BackgroundTreasureMenu {
         if (connection != listener) {
             connection = listener;
             connectedAt = now;
+            skyblockSince = 0;
             scan = null;
             closingId = 0;
-            position = null;
+            pendingSync = false;
             // Reset retry backoff on transfer (e.g. moving from Complex Hub into Skyblock).
             retryAt = 0;
             failures = 0;
         }
         var config = ToolkitConfig.get();
         if ((!config.treasureChestHud || !config.treasureAutoSync) && scan == null) {
-            position = null;
+            pendingSync = false;
             return;
         }
         if (!ShopFishTracker.available(mc)) {
-            position = null;
+            pendingSync = false;
             return;
         }
 
-        boolean idle = idle(mc, now);
         if (scan != null) {
             if (scan.items == null) {
                 if (now >= scan.expiresAt) {
@@ -92,47 +139,52 @@ public final class BackgroundTreasureMenu {
                 }
             } else if (mc.player.containerMenu != mc.player.inventoryMenu) {
                 scan = null;
-            } else if (!config.treasureChestHud || !config.treasureAutoSync || !idle || scan.ready(now)) {
+            } else if (!config.treasureChestHud || !config.treasureAutoSync || scan.ready(now)) {
                 finish(true);
             }
             return;
         }
 
-        if (BackgroundFishShop.isScanning()) return;
         long wallNow = System.currentTimeMillis();
         if (!needsSync(TreasureChestTracker.STATE.isSynced(), TreasureChestTracker.STATE.isEstimated(), wallNow, lastSyncedAt)) {
+            pendingSync = false;
             return;
         }
-        if (idle && now - connectedAt >= WARMUP_MS && now - idleSince >= IDLE_MS
-                && (retryAt == 0 || now >= retryAt)) {
-            scan = new Scan(now);
-            listener.sendCommand(COMMAND);
+
+        if (hasSkyblockSidebar(mc)) {
+            if (skyblockSince == 0) skyblockSince = now;
         }
+        boolean readyWorld = (skyblockSince > 0 && now - skyblockSince >= SKYBLOCK_WARMUP_MS)
+                || (now - connectedAt >= FALLBACK_WARMUP_MS);
+        boolean canRetry = retryAt == 0 || now >= retryAt;
+        pendingSync = failures == 0 && (canRetry || !readyWorld);
+
+        if (BackgroundFishShop.isScanning() || !readyWorld || !canRetry || !safeToStart(mc)) {
+            return;
+        }
+        scan = new Scan(now);
+        listener.sendCommand(COMMAND);
     }
 
     private static void scheduleRetry(long now) {
         long delay = FAILURE_BACKOFF_MS[Math.min(failures, FAILURE_BACKOFF_MS.length - 1)];
         failures = Math.min(failures + 1, FAILURE_BACKOFF_MS.length);
         retryAt = now + delay;
+        pendingSync = false;
     }
 
-    private static boolean idle(Minecraft mc, long now) {
+    /**
+     * Allows running while walking/flying/looking around; only defers while a UI screen,
+     * resource reload overlay, container, or active click/use interaction is in progress.
+     */
+    private static boolean safeToStart(Minecraft mc) {
         var player = mc.player;
         var options = mc.options;
-        boolean still = player.position().equals(position)
-                && player.getYRot() == yaw && player.getXRot() == pitch;
-        position = player.position();
-        yaw = player.getYRot();
-        pitch = player.getXRot();
-        boolean idle = still && mc.gui.screen() == null && mc.gui.overlay() == null
+        return player != null && options != null
+                && mc.gui.screen() == null && mc.gui.overlay() == null
                 && player.containerMenu == player.inventoryMenu && player.isAlive()
-                && !player.isUsingItem() && player.fishing == null
-                && !options.keyAttack.isDown() && !options.keyUse.isDown()
-                && !options.keyUp.isDown() && !options.keyDown.isDown()
-                && !options.keyLeft.isDown() && !options.keyRight.isDown()
-                && !options.keyJump.isDown() && !options.keyShift.isDown();
-        if (!idle) idleSince = now;
-        return idle;
+                && !player.isUsingItem()
+                && !options.keyAttack.isDown() && !options.keyUse.isDown();
     }
 
     public static boolean open(ClientPacketListener listener, ClientboundOpenScreenPacket packet) {
@@ -148,13 +200,21 @@ public final class BackgroundTreasureMenu {
 
     public static boolean content(ClientPacketListener listener, int id, List<ItemStack> items) {
         if (!matches(listener, id)) return false;
-        scan.content(items, System.nanoTime() / 1_000_000);
+        long now = System.nanoTime() / 1_000_000;
+        scan.content(items, now);
+        if (hasTreasureClock(scan.items())) {
+            finish(true);
+        }
         return true;
     }
 
     public static boolean slot(ClientPacketListener listener, int id, int index, ItemStack item) {
         if (!matches(listener, id)) return false;
-        scan.slot(index, item, System.nanoTime() / 1_000_000);
+        long now = System.nanoTime() / 1_000_000;
+        scan.slot(index, item, now);
+        if (hasTreasureClock(List.of(item))) {
+            finish(true);
+        }
         return true;
     }
 
@@ -187,6 +247,7 @@ public final class BackgroundTreasureMenu {
             lastSyncedAt = wallNow;
             failures = 0;
             retryAt = now + 10_000L;
+            pendingSync = false;
         } else {
             scheduleRetry(now);
         }
@@ -199,7 +260,7 @@ public final class BackgroundTreasureMenu {
         private long settleAt = Long.MAX_VALUE;
 
         Scan(long now) {
-            expiresAt = now + 5000;
+            expiresAt = now + 4_000L;
         }
 
         boolean open(ClientboundOpenScreenPacket packet, long now) {
@@ -210,7 +271,7 @@ public final class BackgroundTreasureMenu {
             id = packet.getContainerId();
             items = new ItemStack[rows * 9];
             Arrays.fill(items, ItemStack.EMPTY);
-            expiresAt = now + 750;
+            expiresAt = now + 1_500L;
             return true;
         }
 
@@ -218,13 +279,13 @@ public final class BackgroundTreasureMenu {
             for (int i = 0; i < items.length; i++) {
                 items[i] = i < snapshot.size() ? snapshot.get(i) : ItemStack.EMPTY;
             }
-            settleAt = now + 75;
+            settleAt = now + 250L;
         }
 
         void slot(int index, ItemStack item, long now) {
             if (index < 0 || index >= items.length) return;
             items[index] = item;
-            settleAt = now + 75;
+            settleAt = now + 250L;
         }
 
         boolean ready(long now) {

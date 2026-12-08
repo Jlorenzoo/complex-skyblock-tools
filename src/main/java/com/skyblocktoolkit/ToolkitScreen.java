@@ -551,13 +551,16 @@ public final class ToolkitScreen extends Screen {
                 link("Edit fish prices", 144, PRICES_PAGE, "Fish (/pw)");
             }
             if (inSub("Catch popup options")) {
-                setting("Catch popup position", 16, () -> tk.catchPopupPosition.label, () -> {
+                int options = styleSetting("Catch popup style", CatchPopupHud.Style.values(), () -> tk.catchPopupStyle, style -> tk.catchPopupStyle = style,
+                    style -> style.label, style -> style.description,
+                    (style, g, mc, x, y, w, h) -> CatchPopupHud.renderStylePreview(g, mc, style, x, y, w, h));
+                setting("Catch popup position", options, () -> tk.catchPopupPosition.label, () -> {
                     tk.catchPopupPosition = tk.catchPopupPosition.nextPreset();
                     tk.catchPopupHudX = -1;
                     tk.catchPopupHudY = -1;
                 });
-                button("Preview catch popup", 40, CatchPopupHud::preview);
-                button("Move catch popup", 64, () -> { go(5); selectedHudId = CATCH_HUD_ID; });
+                button("Preview catch popup", options + 24, CatchPopupHud::preview);
+                button("Move catch popup", options + 48, () -> { go(5); selectedHudId = CATCH_HUD_ID; });
             }
             if (inSub("Sounds & volume")) {
                 dropdown("Bite sound", 16, () -> fc.biteSound.label, this::openBiteSounds);
@@ -770,8 +773,9 @@ public final class ToolkitScreen extends Screen {
         }
         if (topic("Chef")) {
             if (inMain()) {
-                toggle("Chef timer", "Per-island timer; starts on ingredient deposit.", 16,
-                    () -> cfg.chefTimerEnabled, () -> { cfg.chefTimerEnabled = !cfg.chefTimerEnabled; if (!cfg.chefTimerEnabled) ChefTimerTracker.clear(); });
+                toggleWithDetail("Chef timer", "Per-island timer; starts on ingredient deposit.", 16,
+                    () -> cfg.chefTimerEnabled, () -> { cfg.chefTimerEnabled = !cfg.chefTimerEnabled; if (!cfg.chefTimerEnabled) ChefTimerTracker.clear(); },
+                    "Style", page, "Chef", "Appearance");
                 chefDurationField(48);
                 hintFor("Timer duration", () -> "Accepts 15m, 1h 30m, 90s or mm:ss (number = minutes)", 68);
                 if (searchTopic == null) {
@@ -779,13 +783,24 @@ public final class ToolkitScreen extends Screen {
                     cardText(() -> ChefTimerTracker.STATE.menuStatus(System.currentTimeMillis(), cfg.chefTimerEnabled, cfg.chefTimerSeconds), 90, ToolkitTheme.palette().text(), 1, 8);
                 }
                 toggle("Show countdown HUD", 112, () -> cfg.chefTimerHud, () -> cfg.chefTimerHud = !cfg.chefTimerHud);
-                toggle("On-screen popup", 136, () -> cfg.chefTimerPopup, () -> cfg.chefTimerPopup = !cfg.chefTimerPopup);
-                toggle("Screen border flash", 160, () -> cfg.chefTimerFlash, () -> cfg.chefTimerFlash = !cfg.chefTimerFlash);
-                toggle("Sound alert", 184, () -> cfg.chefTimerSound, () -> cfg.chefTimerSound = !cfg.chefTimerSound);
+                setting("Chef HUD display", 136, () -> cfg.chefDisplayMode.label, () -> cfg.chefDisplayMode = cfg.chefDisplayMode.next());
+                toggle("On-screen popup", 160, () -> cfg.chefTimerPopup, () -> cfg.chefTimerPopup = !cfg.chefTimerPopup);
+                toggle("Screen border flash", 184, () -> cfg.chefTimerFlash, () -> cfg.chefTimerFlash = !cfg.chefTimerFlash);
+                toggle("Sound alert", 208, () -> cfg.chefTimerSound, () -> cfg.chefTimerSound = !cfg.chefTimerSound);
                 var cue = ToolkitAudio.Cue.CHEF_TIMER;
-                dropdown("Chef alert sound", 208, () -> cfg.audioChoice(cue).label, a -> openAudioSamples(a, cue));
-                pair(() -> "Preview popup", VisualAlertOverlay::previewChefAlert, () -> "Preview sound", () -> ToolkitAudio.preview(cue), 234);
-                pair(() -> "Edit HUD positions", () -> { go(5); selectedHudId = CHEF_HUD_ID; }, () -> "Clear timer", ChefTimerTracker::clear, 258);
+                dropdown("Chef alert sound", 232, () -> cfg.audioChoice(cue).label, a -> openAudioSamples(a, cue));
+                pair(() -> "Preview popup", VisualAlertOverlay::previewChefAlert, () -> "Preview sound", () -> ToolkitAudio.preview(cue), 258);
+                pair(() -> "Edit HUD positions", () -> { go(5); selectedHudId = CHEF_HUD_ID; }, () -> "Clear timer", ChefTimerTracker::clear, 282);
+            }
+            if (inSub("Appearance")) {
+                int options = styleSetting("Chef HUD style", ChefTimerTracker.Style.values(), () -> cfg.chefHudStyle, style -> cfg.chefHudStyle = style,
+                    style -> style.label, style -> style.description,
+                    (style, g, mc, x, y, w, h) -> ChefTimerTracker.renderStylePreview(g, mc, style, x, y, w, h, cfg.chefShowIcons, cfg.chefDisplayMode));
+                setting("Chef HUD display", options, () -> cfg.chefDisplayMode.label, () -> cfg.chefDisplayMode = cfg.chefDisplayMode.next());
+                toggle("Show chef icon", options + 24, () -> cfg.chefShowIcons, () -> cfg.chefShowIcons = !cfg.chefShowIcons);
+                setting("Chef HUD scale", options + 48, () -> Math.round(cfg.chefHudScale * 100) + "%",
+                    () -> cfg.chefHudScale = cfg.chefHudScale >= 1.5 ? .6 : Math.min(1.5, Math.round((cfg.chefHudScale + .1) * 10) / 10.0));
+                button("Edit HUD positions", options + 74, () -> { go(5); selectedHudId = CHEF_HUD_ID; });
             }
         }
     }

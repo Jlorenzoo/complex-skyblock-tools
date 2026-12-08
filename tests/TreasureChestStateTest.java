@@ -98,7 +98,9 @@ public final class TreasureChestStateTest {
         check(BackgroundTreasureMenu.needsSync(true,true,1000,1000),"estimated state needs background sync");
         check(!BackgroundTreasureMenu.needsSync(true,false,1000+60_000,1000),"freshly synced state skips background sync");
         check(BackgroundTreasureMenu.needsSync(true,false,1000+31*60_000L,1000),"stale synced state refreshes after 30m");
-        check(BackgroundTreasureMenu.isTreasureTitle("§6Treasure Chests")&&!BackgroundTreasureMenu.isTreasureTitle("Server Shop"),"treasure menu title filter");
+        check(BackgroundTreasureMenu.isTreasureTitle("§6Treasure Chests")
+                && BackgroundTreasureMenu.isTreasureTitle("§6\uE38B Treasure Chest \uE38B")
+                && !BackgroundTreasureMenu.isTreasureTitle("Server Shop"),"treasure menu title filter");
         System.out.println("PASS: treasure clock, rarity order, broadcast parsing, reward history, rarity capacities, expiry, session persistence, auto-sync checks and disconnect");
     }
 }

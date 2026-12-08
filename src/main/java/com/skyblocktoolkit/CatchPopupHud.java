@@ -20,13 +20,35 @@ import net.minecraft.world.phys.Vec3;
  * fishing rod (regular, Void Rod, Oni Rod, and enchanted rods).
  */
 public final class CatchPopupHud {
+    public enum Style {
+        FLOATING_PILL("Floating pill", "Borderless rounded capsule alert"),
+        CLEAN_FLOAT("Borderless text", "Pure floating icon & shadowed text"),
+        GLASS_CARD("Glass badge", "Bordered dark box with accent stripe");
+
+        public final String label, description;
+
+        Style(String label, String description) {
+            this.label = label;
+            this.description = description;
+        }
+
+        public static Style fromConfig(String v) {
+            if (v == null) return FLOATING_PILL;
+            return switch (v) {
+                case "CLEAN_FLOAT" -> CLEAN_FLOAT;
+                case "GLASS_CARD" -> GLASS_CARD;
+                default -> FLOATING_PILL;
+            };
+        }
+    }
+
     public static final CatchPopupState STATE = new CatchPopupState();
 
-    private static final int ROW_HEIGHT = 16;
-    private static final int ROW_GAP = 3;
-    private static final int LEFT_PAD = 8;
-    private static final int ICON_ADVANCE = 14;
-    private static final int RIGHT_PAD = 6;
+    private static final int ROW_HEIGHT = 15;
+    private static final int ROW_GAP = 4;
+    private static final int LEFT_PAD = 7;
+    private static final int ICON_ADVANCE = 13;
+    private static final int RIGHT_PAD = 7;
     private static final int COUNT_COLOR = 0xFFFFD166;
     private static final int MAX_NAME_WIDTH = 160;
 
@@ -430,12 +452,23 @@ public final class CatchPopupHud {
         };
     }
 
-    private static int pillWidth(Font font, String name, String suffix) {
-        int textW = font.width(name);
+    private static int pillWidth(Font font, String name, String suffix, Style style) {
+        float textScale = style == Style.FLOATING_PILL ? 0.90f : 1.0f;
+        int textW = (int) Math.ceil(font.width(name) * textScale);
         if (suffix != null && !suffix.isEmpty()) {
-            textW += font.width(" " + suffix);
+            textW += (int) Math.ceil(font.width(" " + suffix) * textScale);
         }
-        return LEFT_PAD + ICON_ADVANCE + textW + RIGHT_PAD;
+        int left = switch (style) {
+            case FLOATING_PILL -> 11;
+            case CLEAN_FLOAT -> 2;
+            case GLASS_CARD -> LEFT_PAD + 1;
+        };
+        int right = style == Style.CLEAN_FLOAT ? 2 : RIGHT_PAD;
+        return left + ICON_ADVANCE + textW + right;
+    }
+
+    private static int pillWidth(Font font, String name, String suffix) {
+        return pillWidth(font, name, suffix, ToolkitConfig.get().catchPopupStyle);
     }
 
     private enum Align { LEFT, CENTER, RIGHT }
@@ -469,13 +502,14 @@ public final class CatchPopupHud {
         Align align = resolveAlign(mc, boxX, boxW);
         boolean upward = stackUpward(mc, boxY, boxH);
 
+        Style style = ToolkitConfig.get().catchPopupStyle;
         if (editorPreview) {
-            renderPreviewPill(g, mc.font, ToolkitTheme.iconStack(Items.COD), "Raw Cod", "x3",
+            renderStyledPill(g, mc.font, ToolkitTheme.iconStack(Items.COD), "Raw Cod", "x3",
                 CatchPopupState.FISH_ACCENT, CatchPopupState.DEFAULT_TEXT,
-                boxX, boxY, boxW, align, sw, sh, 1.0f, false);
-            renderPreviewPill(g, mc.font, ToolkitTheme.iconStack(Items.GOLD_NUGGET), "Gold Shard", "x13",
+                boxX, boxY, boxW, align, sw, sh, 1.0f, false, style);
+            renderStyledPill(g, mc.font, ToolkitTheme.iconStack(Items.GOLD_NUGGET), "Gold Shard", "x13",
                 CatchPopupState.SPECIAL_ACCENT, CatchPopupState.SPECIAL_TEXT,
-                boxX, boxY + ROW_HEIGHT + ROW_GAP, boxW, align, sw, sh, 1.0f, false);
+                boxX, boxY + ROW_HEIGHT + ROW_GAP, boxW, align, sw, sh, 1.0f, false, style);
             return;
         }
 
@@ -494,16 +528,32 @@ public final class CatchPopupHud {
             float alpha = entry.alpha(now);
             if (alpha <= 0.02f) continue;
             float slide = entry.slideProgress(now);
-            int slideOffset = Math.round((1.0f - slide) * 4.0f) * (upward ? 1 : -1);
+            float travel = style == Style.GLASS_CARD ? 4.0f : 6.0f;
+            int slideOffset = Math.round((1.0f - slide) * travel) * (upward ? 1 : -1);
             int rowY = upward
                 ? anchorBottom - ROW_HEIGHT - i * (ROW_HEIGHT + ROW_GAP) + slideOffset
                 : boxY + i * (ROW_HEIGHT + ROW_GAP) + slideOffset;
             String name = clipName(mc.font, entry.name());
             String suffix = entry.countSuffix();
             ItemStack icon = resolveIcon(entry);
-            renderPreviewPill(g, mc.font, icon, name, suffix, entry.accentColor(), entry.textColor(),
-                boxX, rowY, boxW, align, sw, sh, alpha, overScreen);
+            renderStyledPill(g, mc.font, icon, name, suffix, entry.accentColor(), entry.textColor(),
+                boxX, rowY, boxW, align, sw, sh, alpha, overScreen, style);
         }
+    }
+
+    public static void renderStylePreview(GuiGraphicsExtractor g, Minecraft mc, Style style, int x, int y, int w, int h) {
+        int pw1 = pillWidth(mc.font, "Raw Cod", "x3", style);
+        int pw2 = pillWidth(mc.font, "Gold Shard", "x13", style);
+        int bw = Math.max(pw1, pw2);
+        int bh = ROW_HEIGHT * 2 + ROW_GAP;
+        ToolkitTheme.previewStage(g, x, y, w, h, Math.max(1, bw), Math.max(1, bh), 0.55f, 1.0f, () -> {
+            renderStyledPill(g, mc.font, ToolkitTheme.iconStack(Items.COD), "Raw Cod", "x3",
+                CatchPopupState.FISH_ACCENT, CatchPopupState.DEFAULT_TEXT,
+                0, 0, bw, Align.CENTER, bw + 8, bh + 8, 1.0f, false, style);
+            renderStyledPill(g, mc.font, ToolkitTheme.iconStack(Items.GOLD_NUGGET), "Gold Shard", "x13",
+                CatchPopupState.SPECIAL_ACCENT, CatchPopupState.SPECIAL_TEXT,
+                0, ROW_HEIGHT + ROW_GAP, bw, Align.CENTER, bw + 8, bh + 8, 1.0f, false, style);
+        });
     }
 
     private static String clipName(Font font, String name) {
@@ -513,11 +563,11 @@ public final class CatchPopupHud {
             Math.max(12, MAX_NAME_WIDTH - font.width(ellipsis))).getString() + ellipsis;
     }
 
-    private static void renderPreviewPill(GuiGraphicsExtractor g, Font font, ItemStack icon,
-                                          String name, String suffix, int accentRgb, int textArgb,
-                                          int boxX, int rowY, int boxW, Align align,
-                                          int sw, int sh, float alpha, boolean overScreen) {
-        int pillW = pillWidth(font, name, suffix);
+    private static void renderStyledPill(GuiGraphicsExtractor g, Font font, ItemStack icon,
+                                         String name, String suffix, int accentRgb, int textArgb,
+                                         int boxX, int rowY, int boxW, Align align,
+                                         int sw, int sh, float alpha, boolean overScreen, Style style) {
+        int pillW = pillWidth(font, name, suffix, style);
         int rawX = switch (align) {
             case LEFT -> boxX;
             case RIGHT -> boxX + boxW - pillW;
@@ -526,30 +576,46 @@ public final class CatchPopupHud {
         int px = Math.clamp(rawX, 2, Math.max(2, sw - pillW - 2));
         int py = Math.clamp(rowY, 2, Math.max(2, sh - ROW_HEIGHT - 2));
 
-        int bg = faded(overScreen ? 0xF00B0D12 : 0xCC0B0D12, alpha);
-        int border = faded(overScreen ? 0x44FFFFFF : 0x30FFFFFF, alpha);
-        BoosterHudOverlay.drawGlassPill(g, px, py, pillW, ROW_HEIGHT, bg, border);
-
-        // Crisp 2px left accent bar distinguishing fish, treasure, Artisan grades, and Oni rewards.
         int accent = faded(0xFF000000 | (accentRgb & 0xFFFFFF), alpha);
-        g.fill(px + 3, py + 3, px + 5, py + ROW_HEIGHT - 3, accent);
+        int contentX;
+        float textScale = 1.0f;
+        float textY = py + 3.5f;
 
-        int contentX = px + LEFT_PAD;
+        if (style == Style.FLOATING_PILL) {
+            // Soft floating capsule pill: true rounded ends, subtle tinted wash, zero hard borders.
+            int bg = faded(overScreen ? 0xE60B0E14 : 0xA40B0E14, alpha);
+            int tint = faded(0x18000000 | (accentRgb & 0xFFFFFF), alpha);
+            ToolkitTheme.fillRound(g, px, py, pillW, ROW_HEIGHT, ROW_HEIGHT / 2, bg);
+            ToolkitTheme.fillRound(g, px, py, pillW, ROW_HEIGHT, ROW_HEIGHT / 2, tint);
+            ToolkitTheme.fillRound(g, px + 5, py + 6, 3, 3, 1, accent);
+            contentX = px + 11;
+            textScale = 0.90f;
+            textY = py + 4.0f;
+        } else if (style == Style.CLEAN_FLOAT) {
+            contentX = px + 2;
+            textY = py + 3.5f;
+        } else {
+            int bg = faded(overScreen ? 0xF00B0D12 : 0xCC0B0D12, alpha);
+            int border = faded(overScreen ? 0x44FFFFFF : 0x30FFFFFF, alpha);
+            BoosterHudOverlay.drawGlassPill(g, px, py, pillW, ROW_HEIGHT, bg, border);
+            g.fill(px + 3, py + 3, px + 5, py + ROW_HEIGHT - 3, accent);
+            contentX = px + LEFT_PAD + 1;
+        }
+
         if (icon != null && !icon.isEmpty() && alpha >= 0.25f) {
             g.pose().pushMatrix();
             g.pose().translate(contentX, py + 2);
-            g.pose().scale(0.75f, 0.75f);
+            g.pose().scale(0.6875f, 0.6875f);
             g.item(icon, 0, 0);
             g.pose().popMatrix();
         }
         int textX = contentX + ICON_ADVANCE;
-        int textY = py + 4;
         int nameColor = faded(textArgb, alpha);
         if ((nameColor >>> 24) >= 8) {
-            g.text(font, name, textX, textY, nameColor, true);
+            ToolkitTheme.drawText(g, font, name, textX, textY, nameColor, textScale, true);
             if (suffix != null && !suffix.isEmpty()) {
-                int suffixX = textX + font.width(name + " ");
-                g.text(font, suffix, suffixX, textY, faded(COUNT_COLOR, alpha), true);
+                int suffixX = textX + (int) Math.ceil(font.width(name + " ") * textScale);
+                ToolkitTheme.drawText(g, font, suffix, suffixX, textY, faded(COUNT_COLOR, alpha), textScale, true);
             }
         }
     }

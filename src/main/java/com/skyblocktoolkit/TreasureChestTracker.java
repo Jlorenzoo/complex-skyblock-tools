@@ -185,8 +185,14 @@ public final class TreasureChestTracker {
 
     private static List<HudRow> rows(boolean preview) {
         var c = ToolkitConfig.get();
-        return preview ? PREVIEW
-                : STATE.hudRows(System.currentTimeMillis(), c.treasureDetailsSeconds, c.treasureShowChests, c.treasureInferOpens, c.treasureLastThirtySeconds);
+        if (preview) return PREVIEW;
+        var list = STATE.hudRows(System.currentTimeMillis(), c.treasureDetailsSeconds, c.treasureShowChests, c.treasureInferOpens, c.treasureLastThirtySeconds);
+        if (!STATE.isSynced() && c.treasureAutoSync && BackgroundTreasureMenu.isSyncingOrPending() && !list.isEmpty() && list.getFirst().timer()) {
+            var updated = new ArrayList<>(list);
+            updated.set(0, new HudRow("Treasure · syncing...", null, null));
+            return updated;
+        }
+        return list;
     }
 
     private static List<HudRow> fittedRows(Minecraft mc, boolean preview) {

@@ -58,6 +58,7 @@ public final class ToolkitConfig {
     public boolean clearHarvest=true;
     public int fishHudX=12,fishHudY=58;
     public boolean catchPopupHud=true;
+    public CatchPopupHud.Style catchPopupStyle=CatchPopupHud.Style.FLOATING_PILL;
     public com.fishingpings.CatchPopupState.Position catchPopupPosition=com.fishingpings.CatchPopupState.Position.ABOVE_HOTBAR;
     public int catchPopupHudX=-1,catchPopupHudY=-1;
     private List<EarningsHudStack.Row> earningsHudOrder=EarningsHudStack.DEFAULT_ORDER;
@@ -93,7 +94,10 @@ public final class ToolkitConfig {
     public boolean treasureChestHud=false,treasureAutoSync=true,treasureLastThirtySeconds=false,treasureShowChests=true,treasureInferOpens=true,treasureBackground=true;
     public int treasureDetailsSeconds=120,treasureHudX=-1,treasureHudY=48;
     public double treasureScale=1;
-    public boolean chefTimerEnabled=true,chefTimerHud=true,chefTimerPopup=true,chefTimerFlash=false,chefTimerSound=true;
+    public boolean chefTimerEnabled=true,chefTimerHud=true,chefTimerPopup=true,chefTimerFlash=false,chefTimerSound=true,chefShowIcons=true;
+    public ChefTimerTracker.Style chefHudStyle=ChefTimerTracker.Style.CARD;
+    public ChefTimerTracker.DisplayMode chefDisplayMode=ChefTimerTracker.DisplayMode.ALL;
+    public double chefHudScale=1.0;
     public int chefTimerSeconds=ChefTimerState.DEFAULT_DURATION_SECONDS,chefHudX=-1,chefHudY=122;
     public boolean fullBright=false;
     public boolean showStatusEffects=true;
@@ -155,6 +159,7 @@ public final class ToolkitConfig {
             if(j.has("fishHudX"))fishHudX=Math.clamp(j.get("fishHudX").getAsInt(),0,10000);
             if(j.has("fishHudY"))fishHudY=Math.clamp(j.get("fishHudY").getAsInt(),0,10000);
             if(j.has("catchPopupHud"))catchPopupHud=j.get("catchPopupHud").getAsBoolean();
+            if(j.has("catchPopupStyle"))catchPopupStyle=CatchPopupHud.Style.fromConfig(j.get("catchPopupStyle").getAsString());
             if(j.get("catchPopupPosition") instanceof JsonPrimitive pos&&pos.isString()){
                 try{catchPopupPosition=com.fishingpings.CatchPopupState.Position.valueOf(pos.getAsString());}
                 catch(IllegalArgumentException ignored){}
@@ -194,6 +199,9 @@ public final class ToolkitConfig {
             if(j.has("treasureHudY"))treasureHudY=Math.clamp(j.get("treasureHudY").getAsInt(),0,10000);
             if(j.has("treasureScale")){double v=j.get("treasureScale").getAsDouble();if(Double.isFinite(v))treasureScale=Math.clamp(v,.6,1.5);}
             if(j.has("chefTimerSeconds"))chefTimerSeconds=Math.clamp(j.get("chefTimerSeconds").getAsInt(),ChefTimerState.MIN_DURATION_SECONDS,ChefTimerState.MAX_DURATION_SECONDS);
+            if(j.has("chefHudStyle"))chefHudStyle=ChefTimerTracker.Style.fromConfig(j.get("chefHudStyle").getAsString());
+            if(j.has("chefDisplayMode"))chefDisplayMode=ChefTimerTracker.DisplayMode.fromConfig(j.get("chefDisplayMode").getAsString());
+            if(j.has("chefHudScale")){double v=j.get("chefHudScale").getAsDouble();if(Double.isFinite(v))chefHudScale=Math.clamp(v,.6,1.5);}
             if(j.has("chefHudX"))chefHudX=Math.clamp(j.get("chefHudX").getAsInt(),-1,10000);
             if(j.has("chefHudY"))chefHudY=Math.clamp(j.get("chefHudY").getAsInt(),0,10000);
             if(j.has("startupServer")&&!j.get("startupServer").isJsonNull())startupServer=j.get("startupServer").getAsString().trim();
@@ -349,6 +357,7 @@ public final class ToolkitConfig {
             j.addProperty("cropHarvestHudY",cropHarvestHudY);
             j.addProperty("fishHudX",fishHudX);j.addProperty("fishHudY",fishHudY);
             j.addProperty("catchPopupHud",catchPopupHud);
+            j.addProperty("catchPopupStyle",catchPopupStyle.name());
             j.addProperty("catchPopupPosition",catchPopupPosition.name());
             j.addProperty("catchPopupHudX",catchPopupHudX);j.addProperty("catchPopupHudY",catchPopupHudY);
             var orderArr=new JsonArray();
@@ -377,6 +386,9 @@ public final class ToolkitConfig {
             j.addProperty("treasureDetailsSeconds",treasureDetailsSeconds);j.addProperty("treasureScale",treasureScale);
             j.addProperty("treasureHudX",treasureHudX);j.addProperty("treasureHudY",treasureHudY);
             j.addProperty("chefTimerSeconds",chefTimerSeconds);
+            j.addProperty("chefHudStyle",chefHudStyle.name());
+            j.addProperty("chefDisplayMode",chefDisplayMode.name());
+            j.addProperty("chefHudScale",chefHudScale);
             j.addProperty("chefHudX",chefHudX);j.addProperty("chefHudY",chefHudY);
             String json=GSON.toJson(j)+"\n";
             if(json.equals(lastSavedJson)&&Files.exists(path))return;
