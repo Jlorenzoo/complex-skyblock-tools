@@ -64,7 +64,7 @@ public final class BackgroundFishShop {
             return;
         }
 
-        if (BackgroundTreasureMenu.isScanning() || !idle || now - idleSince < IDLE_MS) return;
+        if (BackgroundTreasureMenu.isScanning() || BackgroundEventsMenu.isScanning() || !idle || now - idleSince < IDLE_MS) return;
         long wall = System.currentTimeMillis();
         boolean localDue = due(wall, config.lastDailyFishShopRefresh, FishPriceHistory.get());
         if (!SharedFishHistory.enabled()) {
