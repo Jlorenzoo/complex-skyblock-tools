@@ -52,6 +52,25 @@ public final class FishPriceHistoryTest {
         check(FishPriceHistoryPage.pointY(1_000, 900, 1_100, 20, 100) == 60, "linear y-axis");
         check(FishPriceHistoryPage.pointY(1, 900, 1_100, 20, 100) == 100, "chart safely clamps y-axis");
 
+        // The extracted rendering model uses the stored prices directly, even with one point.
+        var latest = recovered.latest(day.plusDays(1));
+        var series = FishPriceHistoryPage.Series.values();
+        check(series.length == 5 && series[4] == FishPriceHistoryPage.Series.AVERAGE, "four named fish with the average drawn on top");
+        check(Math.abs(series[0].price(latest) - 714) < 1e-8 && series[1].price(latest) == 1_326
+                && series[2].price(latest) == 1_020 && series[3].price(latest) == 1_020
+                && series[4].price(latest) == 1_020, "series use separate per-fish values from the same observation");
+        for (var palette : java.util.List.of(ToolkitPalette.DARK, ToolkitPalette.LIGHT)) {
+            var inks = java.util.Arrays.stream(series).map(s -> s.ink(palette)).distinct().toList();
+            check(inks.size() == 5 && (inks.getLast() >>> 24) > (inks.getFirst() >>> 24), "individual series are distinct and less prominent in both themes");
+        }
+        var range = FishPriceHistoryPage.range(java.util.List.of(latest), 1_500);
+        check(range.min() < 714 && range.max() > 1_500, "shared price scale includes all individual series and the baseline");
+        var firstDay = day.minusDays(29);
+        check(FishPriceHistoryPage.pointX(firstDay, firstDay, 20, 200) == 20
+                && FishPriceHistoryPage.pointX(day, firstDay, 20, 200) == 200, "a lone point stays at its real date; never stretched into a line");
+        check(!FishPriceHistoryPage.connects(null, day) && !FishPriceHistoryPage.connects(day.minusDays(2), day)
+                && FishPriceHistoryPage.connects(day.minusDays(1), day), "no series bridges unobserved days");
+
         Files.writeString(path, "broken");
         var corrupt = new FishPriceHistory(path, zone);
         check(!corrupt.error().isEmpty() && !corrupt.observe(basket(900), time("2026-12-11T09:00:00Z")), "corrupt file is not overwritten");

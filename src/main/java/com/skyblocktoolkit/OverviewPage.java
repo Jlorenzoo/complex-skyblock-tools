@@ -10,18 +10,21 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 final class OverviewPage {
-    private static final int CARD_HEIGHT = 91, GAP = 7, MAX_ROWS = 3;
+    private static final int CARD_HEIGHT = 91, GAP = 7, ROW_HEIGHT = 10, SUMMARY_ROWS = 3;
     private static List<CurrentHaul.Entry> cachedHaulEntries;
     private static CurrentHaul.Contents cachedHaulTotals;
     private static final List<PinOption> DEFAULT_OPTIONS = List.of(
-            new PinOption(OverviewPins.BANKS, "Gold shard banks", "Pin total shards and low balances."),
+            new PinOption(OverviewPins.BANKS, "Gold shard banks", "Pin every tracked bank and its balance."),
             new PinOption(OverviewPins.CHEFS, "Chef timers", "Pin upcoming and ready island chefs."),
             new PinOption(OverviewPins.HAUL, "Current Haul", "Pin a compact summary of your saved fish."));
 
     record PinOption(String id, String label, String description) {}
     record Row(String label, String value, boolean warning, boolean positive) {}
     private record Card(String kicker, String title, String value, String footer,
-                        ItemStack icon, List<Row> rows, boolean warning, boolean positive) {}
+                        ItemStack icon, List<Row> rows, boolean warning, boolean positive) {
+        int height() { return cardHeight(rows.size()); }
+    }
+    record Grid(List<Integer> topOffsets, int height) {}
 
     private OverviewPage() {}
 
@@ -39,36 +42,60 @@ final class OverviewPage {
     static boolean isPinned(ToolkitConfig cfg, String id) { return cfg.isOverviewPinned(id); }
     static void togglePin(ToolkitConfig cfg, String id) { cfg.toggleOverviewPin(id); }
 
-    static int columns(int width) { return width >= 374 ? 3 : width >= 233 ? 2 : 1; }
+    static int columns(int width) { return width >= 233 ? 2 : 1; }
 
-    static int gridHeight(int count, int width) {
-        if (count == 0) return 47;
-        return Math.ceilDiv(count, columns(width)) * (CARD_HEIGHT + GAP) - GAP;
+    static int cardHeight(int rows) { return CARD_HEIGHT + Math.max(0, rows - SUMMARY_ROWS) * ROW_HEIGHT; }
+
+    /** Put each succeeding row below the tallest card in the previous one. */
+    static Grid grid(List<Integer> heights, int width) {
+        if (heights.isEmpty()) return new Grid(List.of(), 47);
+        int columns = columns(width), y = 0;
+        var topOffsets = new ArrayList<Integer>(heights.size());
+        for (int i = 0; i < heights.size(); i += columns) {
+            int rowHeight = 0;
+            for (int c = i; c < Math.min(heights.size(), i + columns); c++) {
+                topOffsets.add(y);
+                rowHeight = Math.max(rowHeight, heights.get(c));
+            }
+            y += rowHeight + GAP;
+        }
+        return new Grid(List.copyOf(topOffsets), y - GAP);
+    }
+
+    private static List<Card> cards(ToolkitConfig cfg) {
+        long now = System.currentTimeMillis();
+        return pinned(cfg).stream().map(pin -> card(cfg, pin, now)).toList();
+    }
+
+    private static Grid cardGrid(List<Card> cards, int width) {
+        return grid(cards.stream().map(Card::height).toList(), width);
     }
 
     static int height(ToolkitConfig cfg, int width) {
-        return gridHeight(pinned(cfg).size(), width);
+        return cardGrid(cards(cfg), width).height();
     }
 
-    static void render(GuiGraphicsExtractor g, Minecraft mc, ToolkitConfig cfg, int x, int y, int width) {
+    static void render(GuiGraphicsExtractor g, Minecraft mc, ToolkitConfig cfg, int x, int y, int width, int clipTop, int clipBottom) {
         if (width < 45) return;
         var colors = ToolkitTheme.palette();
-        var pinned = pinned(cfg);
-        if (pinned.isEmpty()) {
-            ToolkitTheme.rounded(g, x, y, width, gridHeight(0, width), 5, colors.surface());
+        var cards = cards(cfg);
+        var grid = cardGrid(cards, width);
+        if (cards.isEmpty()) {
+            ToolkitTheme.rounded(g, x, y, width, grid.height(), 5, colors.surface());
             text(g, mc.font, "Nothing pinned yet", x + 10, y + 9, width - 20, colors.text(), .9f);
             text(g, mc.font, "Choose Manage pins. Your HUD stays as it is.", x + 10, y + 25, width - 20, colors.muted(), .72f);
             return;
         }
         int columns = columns(width);
         int columnWidth = (width - (columns - 1) * GAP) / columns;
-        long now = System.currentTimeMillis();
-        for (int i = 0; i < pinned.size(); i++) {
+        for (int i = 0; i < cards.size(); i++) {
+            var card = cards.get(i);
+            int top = y + grid.topOffsets().get(i);
+            if (top >= clipBottom || top + card.height() <= clipTop) continue;
             int col = i % columns;
             int edge = x + col * (columnWidth + GAP);
             int w = col + 1 == columns ? x + width - edge : columnWidth;
-            var card = card(cfg, pinned.get(i), now);
-            renderCard(g, mc.font, card, edge, y + i / columns * (CARD_HEIGHT + GAP), w, colors);
+            renderCard(g, mc.font, card, edge, top, w, colors, clipTop, clipBottom);
         }
     }
 
@@ -93,15 +120,18 @@ final class OverviewPage {
     private static Card bankCard(ToolkitConfig cfg, String title, List<BankTrackerState.Bank> banks, String kicker) {
         long sum = banks.stream().mapToLong(BankTrackerState.Bank::balance).sum();
         int low = (int) banks.stream().filter(b -> BankTracker.STATE.isLow(b, cfg.bankThreshold)).count();
-        var ordered = new ArrayList<>(banks);
-        ordered.sort(Comparator.comparingInt(BankTrackerState.Bank::balance)
-                .thenComparing(BankTrackerState.Bank::island, String.CASE_INSENSITIVE_ORDER));
-        var rows = ordered.stream().limit(MAX_ROWS).map(b -> new Row(b.island(),
-                Integer.toString(b.balance()) + "/" + b.capacity(), BankTracker.STATE.isLow(b, cfg.bankThreshold), false)).toList();
+        var rows = bankRows(banks, cfg.bankThreshold);
         String footer = banks.isEmpty() ? "No balances tracked yet"
                 : count(banks.size(), "bank") + (low > 0 ? " · " + low + " low" : "");
         return new Card(kicker, title, CompactMoney.display(sum) + " shards", footer,
                 ToolkitTheme.iconStack(Items.GOLD_NUGGET), rows, low > 0, false);
+    }
+
+    static List<Row> bankRows(List<BankTrackerState.Bank> banks, int threshold) {
+        // Keep the familiar low-balance-first order, but make every tracked bank reachable.
+        return banks.stream().sorted(Comparator.comparingInt(BankTrackerState.Bank::balance)
+                        .thenComparing(BankTrackerState.Bank::island, String.CASE_INSENSITIVE_ORDER))
+                .map(b -> new Row(b.island(), b.balance() + "/" + b.capacity(), b.balance() < threshold, false)).toList();
     }
 
     private static Card chefCard(ToolkitConfig cfg, long now) {
@@ -109,7 +139,7 @@ final class OverviewPage {
                 : List.<ChefTimerState.IslandTimer>of();
         int ready = (int) timers.stream().filter(t -> t.isReady(now)).count();
         var next = timers.stream().filter(t -> t.isRunning(now)).findFirst().orElse(null);
-        var rows = timers.stream().limit(MAX_ROWS).map(t -> new Row(t.labelPrefix(),
+        var rows = timers.stream().limit(SUMMARY_ROWS).map(t -> new Row(t.labelPrefix(),
                 t.isReady(now) ? "Ready" : ChefTimerState.formatCountdown(t.remainingMs(now)), false, t.isReady(now))).toList();
         String value = ready > 0 ? ready + " ready" : next == null ? "No active timers"
                 : "Next in " + ChefTimerState.formatCountdown(next.remainingMs(now));
@@ -147,9 +177,10 @@ final class OverviewPage {
 
     private static String count(int n, String word) { return n + " " + word + (n == 1 ? "" : "s"); }
 
-    private static void renderCard(GuiGraphicsExtractor g, Font f, Card c, int x, int y, int w, ToolkitPalette colors) {
-        ToolkitTheme.rounded(g, x, y, w, CARD_HEIGHT, 5, colors.border());
-        ToolkitTheme.rounded(g, x + 1, y + 1, w - 2, CARD_HEIGHT - 2, 4, colors.surface());
+    private static void renderCard(GuiGraphicsExtractor g, Font f, Card c, int x, int y, int w, ToolkitPalette colors, int clipTop, int clipBottom) {
+        int height = c.height();
+        ToolkitTheme.rounded(g, x, y, w, height, 5, colors.border());
+        ToolkitTheme.rounded(g, x + 1, y + 1, w - 2, height - 2, 4, colors.surface());
         ToolkitTheme.rounded(g, x + 7, y + 7, 17, 17, 4, colors.recessed());
         ToolkitTheme.drawItem(g, c.icon(), x + 9, y + 9, 13);
         text(g, f, c.kicker(), x + 29, y + 5, w - 36, colors.muted(), .65f);
@@ -161,11 +192,12 @@ final class OverviewPage {
             int right = x + w - 8;
             float scale = .72f;
             int n = Math.min((w - 16) / 2, ToolkitTheme.uiWidth(f, row.value(), scale));
-            int rowY = y + 49 + i * 10;
+            int rowY = y + 49 + i * ROW_HEIGHT;
+            if (rowY + ROW_HEIGHT <= clipTop || rowY >= clipBottom) continue;
             text(g, f, row.label(), x + 8, rowY, w - n - 20, colors.text(), scale);
             text(g, f, row.value(), right - n, rowY, n, row.warning() ? colors.error() : row.positive() ? colors.moneyText() : colors.muted(), scale);
         }
-        text(g, f, c.footer(), x + 8, y + 80, w - 16, colors.muted(), .68f);
+        text(g, f, c.footer(), x + 8, y + height - 11, w - 16, colors.muted(), .68f);
     }
 
     private static void text(GuiGraphicsExtractor g, Font f, String value, int x, int y,
