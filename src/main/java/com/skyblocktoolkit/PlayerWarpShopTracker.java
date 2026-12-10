@@ -14,7 +14,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 
-/** Passively reads merchant offers shown on a confirmed Complex player warp. */
+/** Passively reads merchant offers from verified shop containers on Complex. */
 final class PlayerWarpShopTracker {
     enum Side { BUY, SELL } // Merchant's point of view.
     enum Unit { FISH, SHULKER }
@@ -26,7 +26,8 @@ final class PlayerWarpShopTracker {
     private record Goods(String species, Unit unit, int fishPerUnit, int maxBatch) {}
     record Offer(Side side, int quantity, double priceEach) {}
 
-    private static final long PENDING_MS = 15_000, WARP_MS = 5 * 60_000, POLL_MS = 500;
+    static final String UNKNOWN_LOCATION = "Warp not confirmed";
+    private static final long PENDING_MS = 15_000, WARP_MS = 5 * 60_000, POLL_MS = 250;
     private static final int MAX_OBSERVATIONS = 256;
     private static final Pattern START = Pattern.compile("^[✔✓] Teleporting to ([^\"]{1,80})'s Warp \"([^\"]{1,100})\"(?:\\.{3}|…)$");
     private static final Pattern SUCCESS = Pattern.compile("^[✔✓] Teleported to \"([^\"]{1,100})\" on ([^\"]{1,80})\\.$");
@@ -39,10 +40,10 @@ final class PlayerWarpShopTracker {
     private static final String ACCOUNT = "([A-Za-z0-9_]{3,16})";
     private static final Pattern SHOP = Pattern.compile("^" + RANKS + ACCOUNT + "'s Shop$");
     private static final String AMOUNT = "(?:[0-9]{1,15}|[0-9]{1,3}(?:,[0-9]{3}){1,4})(?:\\.[0-9]{1,2})?";
-    private static final Pattern BULLET = Pattern.compile("^[◆◇♦✦✧✥❖●•▸] *");
+    private static final Pattern BULLET = Pattern.compile("^[\\p{So}\\p{Co}➜➤➡→➔▶»+•]{1,4} *");
     private static final Pattern OFFER = Pattern.compile("^(Buying|Selling): ([1-9][0-9]{0,3})x for \\$(" + AMOUNT + ")/each$");
     private static final Pattern ACTION = Pattern.compile(
-        "^(?:[➜➤➡→➔▶»] *)?(?:Left|Right) Click to (give|buy|sell) ([1-9][0-9]{0,3})x (.{1,80}?) (?:to|from) "
+        "^(?:Left|Right) Click to (give|buy|sell) ([1-9][0-9]{0,3})x (.{1,80}?) (?:to|from) "
             + RANKS + ACCOUNT + " for \\$(" + AMOUNT + ")\\.?$");
     private static final Pattern MOVING = Pattern.compile("^(?:[✔✓✖✘❌] )?(?:Teleport(?:ing|ed)|You were teleported|Teleportation)\\b.*");
     private static final Pattern FAILED = Pattern.compile("^(?:[✖✘❌] )?(?:Failed to teleport|Could not teleport|Cannot teleport|You cannot teleport|Warp not found)\\b.*");
@@ -50,6 +51,7 @@ final class PlayerWarpShopTracker {
     private static final LinkedHashMap<Observation, Boolean> PUBLISHED = new LinkedHashMap<>();
     private static Object connection, level, menu;
     private static long nextPoll;
+    private static String lastShopStatus = "No player fish shop read in this session.";
 
     private PlayerWarpShopTracker() {}
 
@@ -86,6 +88,7 @@ final class PlayerWarpShopTracker {
             PUBLISHED.clear();
             menu = null;
             nextPoll = 0;
+            lastShopStatus = "No player fish shop read in this session.";
         }
     }
 
@@ -93,7 +96,7 @@ final class PlayerWarpShopTracker {
         synchronize(mc);
         long now = clock();
         Warp warp = SESSION.warp(now);
-        if (warp == null || !ShopFishTracker.available(mc) || mc.player == null
+        if (!ShopFishTracker.available(mc) || mc.player == null
                 || !(mc.gui.screen() instanceof AbstractContainerScreen<?> screen)
                 || !(screen.getMenu() instanceof ChestMenu chest)
                 || chest != mc.player.containerMenu) {
@@ -104,9 +107,9 @@ final class PlayerWarpShopTracker {
         if (owner == null) return;
         if (menu != chest) {
             menu = chest;
-            // Let the server populate its container before reading the slots.
-            nextPoll = now + POLL_MS;
-            return;
+            // Read already populated slots on the first tick; retry if the contents arrive later.
+            nextPoll = now;
+            lastShopStatus = "Opened " + owner + "'s shop; no verified fish offer yet.";
         }
         if (now < nextPoll) return;
         nextPoll = now + POLL_MS;
@@ -114,6 +117,7 @@ final class PlayerWarpShopTracker {
             var slot = chest.getSlot(i);
             if (slot.container == mc.player.getInventory()) continue;
             for (var observation : read(warp, owner, slot.getItem())) {
+                lastShopStatus = "Read fish offers from " + owner + "'s shop.";
                 if (PUBLISHED.putIfAbsent(observation, Boolean.TRUE) != null) continue;
                 if (PUBLISHED.size() > MAX_OBSERVATIONS) PUBLISHED.pollFirstEntry();
                 sink.accept(observation);
@@ -121,19 +125,24 @@ final class PlayerWarpShopTracker {
         }
     }
 
+    static String lastShopStatus() { return lastShopStatus; }
+
     static String owner(String title) {
         var match = SHOP.matcher(clean(title));
         return match.matches() ? match.group(1) : null;
     }
 
     static List<Observation> read(Warp warp, String owner, ItemStack stack) {
-        if (warp == null || owner == null || stack.isEmpty()) return List.of();
+        if (owner == null || stack.isEmpty()) return List.of();
         var lore = stack.get(DataComponents.LORE);
         if (lore == null) return List.of();
         var goods = goods(stack);
         if (goods == null) return List.of();
         var lines = lore.lines().stream().map(line -> line.getString()).toList();
-        var offers = offers(lines, owner, goods.maxBatch());
+        // The shop can prove its offer even if the player just restarted at a warp or
+        // arrived without a matching teleport pair. Do not invent an island or a /pw command.
+        var offers = offers(lines, owner, goods.maxBatch(), warp == null);
+        if (warp == null) warp = new Warp(owner + "'s Shop", UNKNOWN_LOCATION);
         var observations = new ArrayList<Observation>(offers.size());
         for (var offer : offers) observations.add(new Observation(warp.title(), warp.island(), owner, warp.command(), goods.species(),
             offer.side(), goods.unit(), offer.quantity(), goods.fishPerUnit(), offer.priceEach()));
@@ -175,7 +184,12 @@ final class PlayerWarpShopTracker {
     }
 
     static List<Offer> offers(List<String> lore, String owner, int maxBatch) {
+        return offers(lore, owner, maxBatch, false);
+    }
+
+    private static List<Offer> offers(List<String> lore, String owner, int maxBatch, boolean requireAction) {
         var offers = new java.util.EnumMap<Side, Offer>(Side.class);
+        var corroborated = java.util.EnumSet.noneOf(Side.class);
         var invalid = java.util.EnumSet.noneOf(Side.class);
         for (String line : lore) {
             var text = BULLET.matcher(clean(line)).replaceFirst("");
@@ -188,22 +202,30 @@ final class PlayerWarpShopTracker {
             var side = "Buying".equals(match.group(1)) ? Side.BUY : Side.SELL;
             int quantity = Integer.parseInt(match.group(2));
             double price = money(match.group(3));
-            if (quantity > maxBatch || price <= 0) { invalid.add(side); continue; }
+            if (quantity > maxBatch || price <= 0 || price > 1e12) { invalid.add(side); continue; }
             var value = new Offer(side, quantity, price);
             var previous = offers.putIfAbsent(side, value);
             if (previous != null && !previous.equals(value)) invalid.add(side);
         }
         // Trade instructions are only corroboration; never treat their total as a per-unit offer.
-        for (String line : lore) {
-            var match = ACTION.matcher(clean(line));
-            if (!match.matches()) continue;
-            Side side = "buy".equals(match.group(1)) ? Side.SELL : Side.BUY;
-            var offer = offers.get(side);
-            if (offer != null && (!owner.equalsIgnoreCase(match.group(4))
-                    || offer.quantity() != Integer.parseInt(match.group(2))
-                    || Math.abs(offer.priceEach() * offer.quantity() - money(match.group(5))) > 0.011))
-                invalid.add(side);
+        for (int i = 0; i < lore.size(); i++) {
+            String text = BULLET.matcher(clean(lore.get(i))).replaceFirst("");
+            if (text.startsWith("Left Click to ") || text.startsWith("Right Click to ")) {
+                if (i + 1 < lore.size()) {
+                    String continuation = clean(lore.get(i + 1));
+                    if (continuation.startsWith("to ") || continuation.startsWith("from ")) text += " " + continuation;
+                }
+                var match = ACTION.matcher(text);
+                if (!match.matches()) continue;
+                Side side = "buy".equals(match.group(1)) ? Side.SELL : Side.BUY;
+                var offer = offers.get(side);
+                if (offer == null) continue;
+                if (!owner.equalsIgnoreCase(match.group(4)) || offer.quantity() != Integer.parseInt(match.group(2))
+                        || Math.abs(offer.priceEach() * offer.quantity() - money(match.group(5))) > 0.011) invalid.add(side);
+                else corroborated.add(side);
+            }
         }
+        if (requireAction) offers.keySet().retainAll(corroborated);
         for (var side : invalid) offers.remove(side);
         return List.copyOf(offers.values());
     }
@@ -216,7 +238,7 @@ final class PlayerWarpShopTracker {
     private static long clock() { return System.nanoTime() / 1_000_000; }
 
     private static String clean(String text) {
-        return ChatFormatting.stripFormatting(text).replace('\u00a0', ' ').replaceAll("[ \\t]+", " ").strip();
+        return ChatFormatting.stripFormatting(text).replaceAll("[\\p{Cf}\\uFE0E\\uFE0F]", "").replaceAll("[\\p{Zs}\\t]+", " ").strip();
     }
 
     static final class Session {
