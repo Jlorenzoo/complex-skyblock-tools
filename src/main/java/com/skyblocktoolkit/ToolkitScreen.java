@@ -1249,8 +1249,10 @@ public final class ToolkitScreen extends Screen {
         }
         pair(() -> "Manage pins", () -> openTarget(OVERVIEW_PAGE, null, "Manage pins"),
             () -> "Fish price history", () -> openTarget(PRICES_PAGE, FISH_HISTORY, null), 5);
+        lastBankRev = BankTracker.STATE.revision();
         int height = OverviewPage.height(cfg, layout.bodyWidth());
-        addContentStage(30, height, (g, mc, x, y, w, h) -> OverviewPage.render(g, mc, cfg, x, y, w));
+        addContentStage(30, height, (g, mc, x, y, w, h) ->
+            OverviewPage.render(g, mc, cfg, x, y, w, layout.bodyY(), layout.footerY()));
     }
 
     private void addContentStage(int top, int height, StageRenderer render) {
@@ -1306,7 +1308,7 @@ public final class ToolkitScreen extends Screen {
                 () -> ShopFishTracker.openList(Minecraft.getInstance()));
             shop.active = ShopFishTracker.available(Minecraft.getInstance());
             shop.setTooltip(Tooltip.create(Component.literal(shop.active ? "Read a fresh /shop 5 quote" : "Join Complex Skyblock to read /shop 5")));
-            addContentStage(62, 144, FishPriceHistoryPage::render);
+            addContentStage(62, 160, FishPriceHistoryPage::render);
         }
         if (topic("Shared")) {
             label("Price edits sync automatically to everyone.", 16);
@@ -1903,7 +1905,8 @@ public final class ToolkitScreen extends Screen {
             if ((showRate && rateTestWasActive && !actRate) || ((actRate || actItem || actBoost) && now - statsUpdated >= (actRate ? 500 : 1000))) {
                 statsUpdated = now; lastItemStatsRev = iRev; lastBoosterRev = bRev; refreshBody();
             }
-            if (page == 2 && "Bank tracker".equals(act) && !editingSetting() && BankTracker.STATE.revision() != lastBankRev) {
+            if (((page == 2 && "Bank tracker".equals(act)) || page == OVERVIEW_PAGE)
+                    && !editingSetting() && !isDragging() && BankTracker.STATE.revision() != lastBankRev) {
                 lastBankRev = BankTracker.STATE.revision();
                 refreshBody();
             }
