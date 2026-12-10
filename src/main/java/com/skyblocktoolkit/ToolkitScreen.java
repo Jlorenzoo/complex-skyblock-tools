@@ -26,6 +26,12 @@ public final class ToolkitScreen extends Screen {
     private static final DateTimeFormatter STATS_DATE = DateTimeFormatter.ofPattern("dd MMM HH:mm");
     static final int PRICES_PAGE = 14, HAUL_PAGE = 15, OVERVIEW_PAGE = 16;
     static final String FISH_HISTORY = "Fish History";
+    private static final String FISH_TAB = "Fish";
+    private static final int FISH_SELECTOR_HEIGHT = 18, FISH_SELECTOR_SPACE = 22;
+    private static final List<FishPane> FISH_PANES = List.of(
+        new FishPane("Fish (/sell)", "Shop", "/sell", "Server shop prices & fish shop"),
+        new FishPane("Fish (/pw)", "Player shops", "/pw", "Fish estimates, market sync & player offers"),
+        new FishPane(FISH_HISTORY, "History", "Trend", "Daily server sell prices for four fish"));
     private static final int OPTION_H = 16, RUNE_HUD_ID = 9, CATCH_HUD_ID = 10, CHEF_HUD_ID = 11, EVENTS_HUD_ID = 12, HAUL_ROW_H = 16, HAUL_ROW_STEP = 13, BANK_HUD_ID = 20;
     private static final int DOCK_PILL_W = 56, DOCK_PILL_H = 18, DOCK_GAP = 6, DOCK_PAD = 4;
     private static final int DOCK_W = DOCK_PILL_W * 3 + DOCK_GAP * 2 + DOCK_PAD * 2, DOCK_H = DOCK_PILL_H + 6;
@@ -34,6 +40,7 @@ public final class ToolkitScreen extends Screen {
         Dropdown(Button anchor, List<String> labels, int selected, IntConsumer choose) { this(anchor, labels, selected, choose, null); }
     }
     private record SubTab(String label, String compact, String summary) {}
+    private record FishPane(String topic, String label, String compact, String summary) {}
     private record SidebarLabel(String text, int y) {}
     private record SearchTopic(int page, String category, String section, String subPage) {}
     private record HaulAmount(int top, String title, String amount, ItemStack icon, int titleColor, int amountColor, int offset, int width, int height) {}
@@ -57,6 +64,8 @@ public final class ToolkitScreen extends Screen {
     private int hudGuideX = HudSnapGrid.NO_GUIDE, hudGuideY = HudSnapGrid.NO_GUIDE;
     private boolean hudDragMoved;
     private boolean draggingScrollbar, confirmingHaulReset, rateTestWasActive, hasSubTabBar;
+    private int fishContentInset;
+    private String lastFishTopic = FISH_PANES.getFirst().topic();
     private double grabX, grabY;
     private long hudResetConfirmUntil, layoutResetConfirmUntil, boosterResetConfirmUntil, lastItemStatsRev = -1, lastBoosterRev = -1, boosterHistorySelectedId = -1, statsUpdated, bankDeleteConfirmUntil, lastBankRev = -1;
     private int bankSavedScroll;
@@ -104,9 +113,7 @@ public final class ToolkitScreen extends Screen {
             new SubTab("Rate tests", "Rates", "Measure hourly money or Minecraft XP rate")),
         PRICES_PAGE, List.of(
             new SubTab("Farming & GC", "General", "GC exchange rate, Realm crops, shards & Vote Keys"),
-            new SubTab("Fish (/pw)", "/pw", "Fish estimate source, Fish Market sync & /pw rates"),
-            new SubTab("Fish (/sell)", "/sell", "Base prices, current prices & fish shop"),
-            new SubTab(FISH_HISTORY, "Trend", "Daily server sell prices for four fish"),
+            new SubTab(FISH_TAB, FISH_TAB, "Shop prices, player shops & price history"),
             new SubTab("Shared", "Sync", "Automatic updates for everyone using the mod")),
         6, List.of(
             new SubTab("Keybinds", "Keys", "Global keybinds & tooltip copy"),
@@ -119,7 +126,7 @@ public final class ToolkitScreen extends Screen {
     private static final List<Category> CATEGORIES = List.of(
         new Category(OVERVIEW_PAGE, "Overview", "Home", "overview"),
         new Category(2, "Trackers", "Track", "farm"),
-        new Category(3, "Fishing", "Fish", "fish"),
+        new Category(3, "Fishing", "Rods", "fish"),
         new Category(1, "Boosters", "Boost", "boost"),
         new Category(HAUL_PAGE, "Current Haul", "Haul", "haul"),
         new Category(13, "Stats", "Stats", "stats"),
@@ -223,7 +230,18 @@ public final class ToolkitScreen extends Screen {
             case "Startup & updates" -> "Updates";
             default -> raw;
         };
+        if (page == PRICES_PAGE && fishPane(mapped) != null) return mapped;
         return subTabs(page).stream().anyMatch(t -> t.label().equals(mapped)) ? mapped : null;
+    }
+
+    private static FishPane fishPane(String topic) {
+        for (var pane : FISH_PANES) if (pane.topic().equals(topic)) return pane;
+        return null;
+    }
+
+    static String sectionLabel(int page, String topic) {
+        var fish = page == PRICES_PAGE ? fishPane(topic) : null;
+        return fish != null ? FISH_TAB + " / " + fish.label() : topic;
     }
 
     private String activeTopic() {
@@ -231,6 +249,14 @@ public final class ToolkitScreen extends Screen {
         var tabs = subTabs();
         if (tabs.isEmpty()) return null;
         String chosen = selectedTopics.get(page);
+        if (page == PRICES_PAGE) {
+            String fishTopic = FISH_TAB.equals(chosen) ? lastFishTopic : chosen;
+            if (fishPane(fishTopic) != null) {
+                lastFishTopic = fishTopic;
+                selectedTopics.put(page, fishTopic);
+                return fishTopic;
+            }
+        }
         if (chosen != null && tabs.stream().anyMatch(t -> t.label().equals(chosen))) return chosen;
         String first = tabs.getFirst().label();
         selectedTopics.put(page, first);
@@ -256,7 +282,10 @@ public final class ToolkitScreen extends Screen {
     private void showPlace(MenuPlace place, boolean keepQuery) {
         boolean rebuild = page != place.page() || (!keepQuery && !query.isEmpty());
         page = place.page();
-        if (place.section() != null && page != HAUL_PAGE) selectedTopics.put(page, place.section());
+        if (place.section() != null && page != HAUL_PAGE) {
+            String section = page == PRICES_PAGE ? resolveTopic(page, place.section()) : place.section();
+            if (section != null) selectedTopics.put(page, section);
+        }
         subPage = place.detail();
         scroll = place.scroll();
         bindingTarget = 0;
@@ -274,7 +303,13 @@ public final class ToolkitScreen extends Screen {
 
     private void openTopic(String title) {
         String target = resolveTopic(page, title);
-        if (target != null) openTarget(page, target, null);
+        if (target == null) return;
+        if (page == PRICES_PAGE && FISH_TAB.equals(target)) {
+            // The tab itself is already selected on any Fish pane.
+            if (fishPane(activeTopic()) != null) return;
+            target = lastFishTopic;
+        }
+        openTarget(page, target, null);
     }
 
     private void openTarget(int targetPage, String section, String detail) {
@@ -447,8 +482,8 @@ public final class ToolkitScreen extends Screen {
             bankSelectedGroupId = null;
         }
         if (subPage != null) {
-            String from = detailReturn == null ? topic : detailReturn.section();
             int fromPage = detailReturn == null ? page : detailReturn.page();
+            String from = sectionLabel(fromPage, detailReturn == null ? topic : detailReturn.section());
             String eventId = eventDetailId();
             String backLabel = eventId != null || page == 4 && "Events settings".equals(subPage)
                     ? "Events" : from == null ? categoryTitle(fromPage) : from;
@@ -474,17 +509,49 @@ public final class ToolkitScreen extends Screen {
             return;
         }
         hasSubTabBar = true;
+        String visibleTopic = page == PRICES_PAGE && fishPane(topic) != null ? FISH_TAB : topic;
         int count = tabs.size(), innerW = layout.bodyWidth() - 4, gap = 2, curX = layout.bodyX() + 2, baseW = (innerW - (count - 1) * gap) / count, rem = (innerW - (count - 1) * gap) % count;
         for (int i = 0; i < count; i++) {
             var tab = tabs.get(i); int tw = baseW + (i < rem ? 1 : 0);
             String lbl = layout.compact() ? tab.compact() : tab.label();
-            var btn = addRenderableWidget(ToolkitButton.subTab(lbl, b -> openTopic(tab.label()), curX, barY + 2, tw, 18, tab.label().equals(topic)));
+            var btn = addRenderableWidget(ToolkitButton.subTab(lbl, b -> openTopic(tab.label()), curX, barY + 2, tw, 18, tab.label().equals(visibleTopic)));
             if (!lbl.equals(tab.label())) { var full = Component.literal(tab.label()); btn.setMessage(full); btn.setTooltip(Tooltip.create(full)); }
             subTabButtons.add(btn); curX += tw + gap;
         }
     }
 
+    private void buildFishSelector(FishPane selected) {
+        // Keep the selector in reach while scrolling, except on very short GUI scales
+        // where it should scroll away rather than squeezing out the first settings row.
+        boolean pinned = layout.viewport() >= FISH_SELECTOR_SPACE + 38;
+        int y = layout.bodyY(), x = layout.bodyX();
+        int remaining = Math.min(layout.bodyWidth(), 212), gap = 3;
+        for (int i = 0; i < FISH_PANES.size(); i++) {
+            FishPane pane = FISH_PANES.get(i);
+            int after = FISH_PANES.size() - i - 1;
+            int w = (remaining - after * gap) / (after + 1);
+            String label = ToolkitTheme.textWidth(font, pane.label()) + 10 <= w ? pane.label() : pane.compact();
+            var control = addRenderableWidget(ToolkitButton.pill(label, b -> {
+                if (pane != selected) openTopic(pane.topic());
+            }, x, y, w, FISH_SELECTOR_HEIGHT, pane == selected));
+            control.setMessage(Component.literal(pane.label()));
+            control.setTooltip(Tooltip.create(Component.literal(pane.label() + " · " + pane.summary())));
+            if (pinned) subTabButtons.add(control);
+            else controls.add(new Control(control, 0, FISH_SELECTOR_HEIGHT));
+            x += w + gap;
+            remaining -= w + gap;
+        }
+        if (pinned) {
+            layout = new ToolkitLayout(layout.x(), layout.y(), layout.width(), layout.height(), layout.bodyX(),
+                y + FISH_SELECTOR_SPACE, layout.bodyWidth(), layout.footerY(), layout.compact());
+        } else {
+            // Setting coordinates are scaled by ToolkitLayout.settingY after they are built.
+            fishContentInset = 18;
+        }
+    }
+
     private void buildBody() {
+        fishContentInset = 0;
         layout = ToolkitLayout.hub(width, height, appearance);
         if (!query.isBlank()) {
             layout = new ToolkitLayout(layout.x(), layout.y(), layout.width(), layout.height(), layout.bodyX(), layout.y() + (layout.compact() ? 82 : 52), layout.bodyWidth(), layout.footerY(), layout.compact());
@@ -542,7 +609,8 @@ public final class ToolkitScreen extends Screen {
         searchTop = 0;
         for (var entry : groups.entrySet()) {
             var t = entry.getKey();
-            String heading = t.subPage() == null ? t.category() + " / " + t.section() : t.category() + " / " + t.section() + " / " + t.subPage();
+            String section = sectionLabel(t.page(), t.section());
+            String heading = t.category() + " / " + section + (t.subPage() == null ? "" : " / " + t.subPage());
             var header = addRenderableWidget(new SearchHeaderButton(heading, layout.bodyX(), layout.bodyY(), layout.bodyWidth(),
                 b -> openTarget(t.page(), t.section(), t.subPage())));
             controls.add(new Control(header, searchTop, 16)); contentHeight = Math.max(contentHeight, searchTop + 16); searchTop += 18;
@@ -1330,7 +1398,7 @@ public final class ToolkitScreen extends Screen {
             }
             toggle("Daily fish price refresh", "Checks while connected to Complex and idle.", 16,
                 () -> cfg.dailyFishShopRefresh, () -> cfg.dailyFishShopRefresh = !cfg.dailyFishShopRefresh);
-            var shop = addAction(() -> "Open Fish Shop", 24, 0, layout.bodyWidth() / 2,
+            var shop = addAction(() -> "Open Fish Shop", relativeTop(40), 0, layout.bodyWidth() / 2,
                 () -> ShopFishTracker.openList(Minecraft.getInstance()));
             shop.active = ShopFishTracker.available(Minecraft.getInstance());
             shop.setTooltip(Tooltip.create(Component.literal(shop.active ? "Read a fresh /shop 5 quote" : "Join Complex Skyblock to read /shop 5")));
@@ -1596,7 +1664,7 @@ public final class ToolkitScreen extends Screen {
     // --- Reusable UI builders ---
 
     private int relativeTop(int top) {
-        return page == HAUL_PAGE || page == OVERVIEW_PAGE || !query.isBlank() ? top : top - 16;
+        return page == HAUL_PAGE || page == OVERVIEW_PAGE || !query.isBlank() ? top : top - 16 + fishContentInset;
     }
 
     private int settingTop(String name, int top, int h) {
