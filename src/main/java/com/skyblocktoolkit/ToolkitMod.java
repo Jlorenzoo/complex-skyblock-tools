@@ -71,11 +71,15 @@ public final class ToolkitMod implements ClientModInitializer {
         sellAllKey=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.skyblocktoolkit.sellall",GLFW.GLFW_KEY_UNKNOWN,CATEGORY));
         fullBrightKey=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.skyblocktoolkit.fullbright",GLFW.GLFW_KEY_B,CATEGORY));
         earningsDetailsKey=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.skyblocktoolkit.earnings_details",GLFW.GLFW_KEY_GRAVE_ACCENT,CATEGORY));
+        net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents.COMMAND.register(command -> {
+            if (ToolkitConfig.get().automaticPwarpOffers) PlayerWarpShopTracker.outgoingCommand(command);
+        });
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message,overlay)->{
             var mc=net.minecraft.client.Minecraft.getInstance();if(mc.level!=null&&mc.player!=null){
                 String text=message.getString();
                 ChefTimerTracker.chat(mc,text);
                 if(!overlay){
+                    if (ToolkitConfig.get().automaticPwarpOffers) PlayerWarpShopTracker.systemMessage(mc,text);
                     if(mc.level!=previousLevel){FISHING_EARNINGS.reset();previousLevel=mc.level;}
                     if(!FISHING.holdingOniRod(mc)&&FISHING_EARNINGS.accept(text,System.currentTimeMillis())){
                         long count=com.fishingpings.FishingEarnings.caught(text);
@@ -168,6 +172,10 @@ public final class ToolkitMod implements ClientModInitializer {
             UpdateManager.tick();
             ShopFishTracker.tick(mc);
             BackgroundFishShop.tick(mc);
+            if (sharedPricesEnabled && config.automaticPwarpOffers) {
+                PlayerWarpShopTracker.tick(mc, PwarpObservations.INSTANCE::collect);
+                PwarpObservations.INSTANCE.tick();
+            }
             BackgroundTreasureMenu.tick(mc);
             if(sharedPricesEnabled)
                 PricingSync.tick(config,mc.gui.screen() instanceof ToolkitScreen menu&&menu.editingSetting());
