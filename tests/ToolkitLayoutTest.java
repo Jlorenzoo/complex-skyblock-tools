@@ -22,13 +22,13 @@ public final class ToolkitLayoutTest {
   if(!ToolkitLayout.hub(426,240).compact()||ToolkitLayout.settingY(48)-ToolkitLayout.settingY(24)!=30)
    throw new AssertionError("Compact navigation and relaxed setting spacing");
 
-  // Verify the restructured 8-tab category map and moved/new search destinations.
+  // Verify the restructured 9-tab category map and moved/new search destinations.
   Map<Integer,String> expectedPages=Map.of(
-   1,"Boosters",2,"Trackers",3,"Fishing",4,"HUD & Overlays",6,"Utilities",13,"Stats",14,"Prices",15,"Current Haul"
+   1,"Boosters",2,"Trackers",3,"Fishing",4,"HUD & Overlays",6,"Utilities",13,"Stats",14,"Prices",15,"Current Haul",16,"Overview"
   );
   Set<Integer> searchPages=ToolkitSearch.ENTRIES.stream().map(ToolkitSearch.Entry::page).collect(Collectors.toSet());
   if(!searchPages.equals(expectedPages.keySet()))
-   throw new AssertionError("Expected 8 search pages "+expectedPages.keySet()+" but got "+searchPages);
+   throw new AssertionError("Expected 9 search pages "+expectedPages.keySet()+" but got "+searchPages);
   for(var entry:ToolkitSearch.ENTRIES){
    if(!expectedPages.get(entry.page()).equals(entry.category()))
     throw new AssertionError("Page/category mismatch for "+entry.title()+": "+entry.page()+" vs "+entry.category());
@@ -56,6 +56,9 @@ public final class ToolkitLayoutTest {
      ||ToolkitSearch.find("fish estimate source").stream().noneMatch(e->e.page()==14&&e.section().equals("Fish (/pw)"))
      ||ToolkitSearch.find("cooked cod /sell").stream().noneMatch(e->e.page()==14&&e.section().equals("Fish (/sell)")))
    throw new AssertionError("Prices (page 14) must expose all three price sections");
+  if(ToolkitSearch.find("manage pins").stream().noneMatch(e->e.page()==16)
+     ||ToolkitSearch.find("fish price history").stream().noneMatch(e->e.page()==14&&"Fish History".equals(e.section())))
+   throw new AssertionError("Overview pins and the sell price chart have independent search routes");
   if(ToolkitSearch.find("voice & music").stream().noneMatch(e->e.page()==4&&e.section().equals("HUD & Overlays")))
    throw new AssertionError("Voice & music must appear in HUD & Overlays (page 4)");
   if(ToolkitSearch.find("keybinds blackout toggle key").stream().noneMatch(e->e.page()==6&&e.section().equals("Keybinds"))
@@ -83,7 +86,7 @@ public final class ToolkitLayoutTest {
   if(fbResults.isEmpty() || fbResults.stream().noneMatch(e -> e.setting().equals("Fullbright") && e.page() == 6))
     throw new AssertionError("Expected fullbright setting in utilities");
   if(!ToolkitSearch.find("no-such-setting").isEmpty())throw new AssertionError("No matches");
-  System.out.println("PASS: 8-tab search structure, global setting search, canonical sell-all result, responsive bounds, fixed footer and scroll limits");
+  System.out.println("PASS: 9-tab search structure, global setting search, canonical sell-all result, responsive bounds, fixed footer and scroll limits");
  }
  static void check(ToolkitLayout l,int w,int h){
    if(l.x()<0||l.y()<0||l.x()+l.width()>w||l.y()+l.height()>h)throw new AssertionError("frame bounds");

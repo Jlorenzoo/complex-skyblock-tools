@@ -24,7 +24,8 @@ public final class ToolkitScreen extends Screen {
     private static final Identifier LOGO = Identifier.fromNamespaceAndPath("skyblocktoolkit", "textures/gui/logo.png");
     private static final DateTimeFormatter HISTORY_DATE = DateTimeFormatter.ofPattern("dd MMM HH:mm:ss");
     private static final DateTimeFormatter STATS_DATE = DateTimeFormatter.ofPattern("dd MMM HH:mm");
-    static final int PRICES_PAGE = 14, HAUL_PAGE = 15;
+    static final int PRICES_PAGE = 14, HAUL_PAGE = 15, OVERVIEW_PAGE = 16;
+    static final String FISH_HISTORY = "Fish History";
     private static final int OPTION_H = 16, RUNE_HUD_ID = 9, CATCH_HUD_ID = 10, CHEF_HUD_ID = 11, HAUL_ROW_H = 16, HAUL_ROW_STEP = 13, BANK_HUD_ID = 20;
     private static final int DOCK_PILL_W = 56, DOCK_PILL_H = 18, DOCK_GAP = 6, DOCK_PAD = 4;
     private static final int DOCK_W = DOCK_PILL_W * 2 + DOCK_GAP + DOCK_PAD * 2, DOCK_H = DOCK_PILL_H + 6;
@@ -45,6 +46,7 @@ public final class ToolkitScreen extends Screen {
         Label(Supplier<String> text, int top, int color, float scale) { this(text, top, color, scale, 0); }
     }
     private record StylePreview(Panel bounds, Supplier<String> description, StageRenderer stage) {}
+    private record ContentStage(int top, int height, StageRenderer render) {}
     private interface StageRenderer { void render(GuiGraphicsExtractor g, Minecraft mc, int x, int y, int w, int h); }
     private record HudPart(int id, String text, int x, int y, boolean visible) {}
 
@@ -81,6 +83,7 @@ public final class ToolkitScreen extends Screen {
     private final List<Label> labels = new ArrayList<>();
     private final List<HaulAmount> haulAmounts = new ArrayList<>();
     private final List<Panel> panels = new ArrayList<>();
+    private final List<ContentStage> contentStages = new ArrayList<>();
 
     private static final Map<Integer, List<SubTab>> SECTIONS = Map.of(
         2, List.of(
@@ -101,6 +104,7 @@ public final class ToolkitScreen extends Screen {
             new SubTab("Farming & GC", "General", "GC exchange rate, Realm crops, shards & Vote Keys"),
             new SubTab("Fish (/pw)", "/pw", "Fish estimate source, Fish Market sync & /pw rates"),
             new SubTab("Fish (/sell)", "/sell", "Base prices, current prices & fish shop"),
+            new SubTab(FISH_HISTORY, "Trend", "Daily server sell prices for four fish"),
             new SubTab("Shared", "Sync", "Automatic updates for everyone using the mod")),
         6, List.of(
             new SubTab("Keybinds", "Keys", "Global keybinds & tooltip copy"),
@@ -111,6 +115,7 @@ public final class ToolkitScreen extends Screen {
     private record Category(int page, String title, String compact, String icon) {}
 
     private static final List<Category> CATEGORIES = List.of(
+        new Category(OVERVIEW_PAGE, "Overview", "Home", "overview"),
         new Category(2, "Trackers", "Track", "farm"),
         new Category(3, "Fishing", "Fish", "fish"),
         new Category(1, "Boosters", "Boost", "boost"),
@@ -184,7 +189,7 @@ public final class ToolkitScreen extends Screen {
     }
 
     private static int routePage(int p) {
-        return switch (p) { case 1 -> 1; case 0, 2, 9, 11 -> 2; case 3, 12 -> 3; case 4, 8 -> 4; case 5 -> 5; case 6, 7, 10 -> 6; case 13, PRICES_PAGE, HAUL_PAGE -> p; default -> Math.clamp(p, 1, 6); };
+        return switch (p) { case 1 -> 1; case 0 -> OVERVIEW_PAGE; case 2, 9, 11 -> 2; case 3, 12 -> 3; case 4, 8 -> 4; case 5 -> 5; case 6, 7, 10 -> 6; case 13, PRICES_PAGE, HAUL_PAGE, OVERVIEW_PAGE -> p; default -> Math.clamp(p, 1, 6); };
     }
 
     private static List<SubTab> subTabs(int pg) { return SECTIONS.getOrDefault(pg, List.of()); }
@@ -317,7 +322,7 @@ public final class ToolkitScreen extends Screen {
         dropdown = null; draggingScrollbar = false;
         layout = ToolkitLayout.hub(width, height, appearance);
         topicBack = null; haulResetButton = null; bankNewGroupField = null; bankRenameField = null; subTabButtons.clear(); navButtons.clear(); sidebarLabels.clear();
-        controls.clear(); statsItemTooltips.clear(); labels.clear(); dividers.clear(); haulAmounts.clear(); panels.clear(); settingFields.clear(); stylePreview = null; contentHeight = 0;
+        controls.clear(); statsItemTooltips.clear(); labels.clear(); dividers.clear(); haulAmounts.clear(); panels.clear(); contentStages.clear(); settingFields.clear(); stylePreview = null; contentHeight = 0;
         if (page == 5) return;
         int x = layout.x(), y = layout.y(), w = layout.width();
         var cfg = ToolkitConfig.get();
@@ -359,8 +364,8 @@ public final class ToolkitScreen extends Screen {
             return;
         }
         boolean spacious = h >= 350;
-        int labelGap = spacious ? 10 : 8, pitch = spacious ? 22 : 20, curY = y + (spacious ? 72 : 68);
-        int[] groupStarts = {0, 2, 6}; String[] groupTitles = {"GAMEPLAY", "ECONOMY", "INTERFACE"}; int gIdx = 0;
+        int labelGap = spacious ? 10 : 8, pitch = spacious ? 22 : 19, curY = y + (spacious ? 72 : 67);
+        int[] groupStarts = {1, 3, 7}; String[] groupTitles = {"GAMEPLAY", "ECONOMY", "INTERFACE"}; int gIdx = 0;
         for (int i = 0; i < CATEGORIES.size(); i++) {
             if (gIdx < groupStarts.length && i == groupStarts[gIdx]) {
                 if (i > 0) curY += spacious ? 6 : 3;
@@ -406,7 +411,7 @@ public final class ToolkitScreen extends Screen {
         subTabButtons.forEach(this::removeBodyWidget);
         subTabButtons.clear(); hasSubTabBar = false;
         controls.forEach(c -> removeBodyWidget(c.widget()));
-        controls.clear(); statsItemTooltips.clear(); labels.clear(); dividers.clear(); haulAmounts.clear(); panels.clear(); settingFields.clear(); stylePreview = null; contentHeight = 0;
+        controls.clear(); statsItemTooltips.clear(); labels.clear(); dividers.clear(); haulAmounts.clear(); panels.clear(); contentStages.clear(); settingFields.clear(); stylePreview = null; contentHeight = 0;
     }
 
     private void removeBodyWidget(AbstractWidget widget) {
@@ -485,7 +490,8 @@ public final class ToolkitScreen extends Screen {
             cachedHeaderDesc = subPage != null ? (topic != null ? topic + " · " + subPage : subPage)
                 : (page == 1 && "History".equals(topic) && boosterHistorySelectedId >= 0 && BoosterStatsManager.history().find(boosterHistorySelectedId) != null) ? "Extra booster earnings · shop trades excluded"
                 : subTabs().stream().filter(t -> t.label().equals(topic)).map(SubTab::summary).findFirst().orElse(
-                    page == HAUL_PAGE ? "Chest scans, /sell values & booster profit"
+                    page == OVERVIEW_PAGE ? "Your pinned tools, off the HUD"
+                    : page == HAUL_PAGE ? "Chest scans, /sell values & booster profit"
                     : page == 2 ? "Toggle what Complexify tracks across farming, fishing & XP"
                     : page == 4 ? "Toggle HUDs and click Edit to configure settings & appearance" : "");
             buildTopic(page);
@@ -498,6 +504,7 @@ public final class ToolkitScreen extends Screen {
         switch (category) {
             case 1 -> boosters(); case 2 -> farming(); case 3 -> fishing(); case 4 -> hudOverlays();
             case 6 -> utilities(); case 13 -> stats(); case PRICES_PAGE -> prices(); case HAUL_PAGE -> haul();
+            case OVERVIEW_PAGE -> overview();
         }
     }
 
@@ -1223,6 +1230,36 @@ public final class ToolkitScreen extends Screen {
         }
     }
 
+    private void overview() {
+        var cfg = ToolkitConfig.get();
+        if (searchTopic != null) {
+            button("Open Overview", 4, () -> openTarget(OVERVIEW_PAGE, null, null));
+            button("Manage pins", 29, () -> openTarget(OVERVIEW_PAGE, null, "Manage pins"));
+            return;
+        }
+        if (inSub("Manage pins")) {
+            hint("Pinned here only. Your in-game HUD stays as it is.", 6);
+            int top = 23;
+            for (var option : OverviewPage.pinOptions()) {
+                toggle("Pin " + option.label(), option.description(), top, () -> OverviewPage.isPinned(cfg, option.id()),
+                    () -> OverviewPage.togglePin(cfg, option.id()));
+                top += 25;
+            }
+            return;
+        }
+        pair(() -> "Manage pins", () -> openTarget(OVERVIEW_PAGE, null, "Manage pins"),
+            () -> "Fish price history", () -> openTarget(PRICES_PAGE, FISH_HISTORY, null), 5);
+        int height = OverviewPage.height(cfg, layout.bodyWidth());
+        addContentStage(30, height, (g, mc, x, y, w, h) -> OverviewPage.render(g, mc, cfg, x, y, w));
+    }
+
+    private void addContentStage(int top, int height, StageRenderer render) {
+        if (height <= 0) return;
+        int row = relativeTop(top);
+        contentStages.add(new ContentStage(ToolkitLayout.settingY(row), height, render));
+        contentHeight = Math.max(contentHeight, row + (int) Math.ceil(height / 1.25) + 2);
+    }
+
     private void prices() {
         var cfg = ToolkitConfig.get(); var ps = cfg.prices;
         if (topic("Farming & GC")) {
@@ -1257,6 +1294,19 @@ public final class ToolkitScreen extends Screen {
             ShopFishPrices[] order = {ShopFishPrices.COD, ShopFishPrices.SALMON, ShopFishPrices.PUFFERFISH, ShopFishPrices.TROPICAL_FISH, ShopFishPrices.COOKED_COD, ShopFishPrices.COOKED_SALMON};
             String[] names = {"Raw cod /sell", "Raw salmon /sell", "Pufferfish /sell", "Tropical fish /sell", "Cooked cod /sell", "Cooked salmon /sell"};
             for (int i = 0; i < order.length; i++) shopFishPriceRow(names[i], order[i], 102 + i * 30);
+        }
+        if (topic(FISH_HISTORY)) {
+            if (searchTopic != null) {
+                button("Open fish price history", 4, () -> openTarget(PRICES_PAGE, FISH_HISTORY, null));
+                return;
+            }
+            toggle("Daily fish price refresh", "Checks while connected to Complex and idle.", 16,
+                () -> cfg.dailyFishShopRefresh, () -> cfg.dailyFishShopRefresh = !cfg.dailyFishShopRefresh);
+            var shop = addAction(() -> "Open Fish Shop", 24, 0, layout.bodyWidth() / 2,
+                () -> ShopFishTracker.openList(Minecraft.getInstance()));
+            shop.active = ShopFishTracker.available(Minecraft.getInstance());
+            shop.setTooltip(Tooltip.create(Component.literal(shop.active ? "Read a fresh /shop 5 quote" : "Join Complex Skyblock to read /shop 5")));
+            addContentStage(62, 144, FishPriceHistoryPage::render);
         }
         if (topic("Shared")) {
             label("Price edits sync automatically to everyone.", 16);
@@ -1410,7 +1460,7 @@ public final class ToolkitScreen extends Screen {
     // --- Reusable UI builders ---
 
     private int relativeTop(int top) {
-        return page == HAUL_PAGE || !query.isBlank() ? top : top - 16;
+        return page == HAUL_PAGE || page == OVERVIEW_PAGE || !query.isBlank() ? top : top - 16;
     }
 
     private int settingTop(String name, int top, int h) {
@@ -1934,6 +1984,12 @@ public final class ToolkitScreen extends Screen {
             ToolkitTheme.text(g, font, font.substrByWidth(Component.literal(t), (int) ((layout.bodyWidth() - l.offset()) / l.scale())).getString(), layout.bodyX() + l.offset(), layout.bodyY() + l.top() - scroll, l.color(), l.scale());
         }
         renderStylePreview(g, p);
+        for (var stage : contentStages) {
+            int offset = stage.top() - scroll;
+            if (offset >= layout.viewport() || offset + stage.height() <= 0) continue;
+            stage.render().render(g, Minecraft.getInstance(), layout.bodyX(), layout.bodyY() + offset,
+                layout.bodyWidth(), stage.height());
+        }
         for (var f : settingFields) if (f.visible) {
             ToolkitTheme.fillRound(g, f.getX() - 6, f.getY() - 4, f.getWidth() + 12, 20, 4, f.isFocused() ? p.panel() : p.recessed());
             ToolkitTheme.outlineRound(g, f.getX() - 6, f.getY() - 4, f.getWidth() + 12, 20, 4, f.isFocused() ? p.accent() : p.border());

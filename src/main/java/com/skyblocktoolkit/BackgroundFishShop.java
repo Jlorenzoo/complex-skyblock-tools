@@ -61,7 +61,7 @@ public final class BackgroundFishShop {
 
         if (BackgroundTreasureMenu.isScanning()) return;
         if (idle && now - idleSince >= IDLE_MS && (retryAt == 0 || now >= retryAt)
-                && due(System.currentTimeMillis(), config.lastDailyFishShopRefresh)) {
+                && due(System.currentTimeMillis(), config.lastDailyFishShopRefresh, FishPriceHistory.get())) {
             retryAt = now + RETRY_MS;
             scan = new Scan(now);
             listener.sendCommand(ShopFishTracker.LIST_COMMAND);
@@ -70,6 +70,10 @@ public final class BackgroundFishShop {
 
     static boolean due(long now, long lastRefresh) {
         return lastRefresh == 0 || lastRefresh > now || now - lastRefresh >= DAILY_MS;
+    }
+
+    static boolean due(long now, long lastRefresh, FishPriceHistory history) {
+        return due(now, lastRefresh) || history.needsSample(now);
     }
 
     private static boolean idle(Minecraft mc, long now) {
@@ -147,6 +151,7 @@ public final class BackgroundFishShop {
         long now = System.currentTimeMillis();
         var config = ToolkitConfig.get();
         var quotes = ShopFishTracker.listingQuotes(completed.items(), now);
+        if (FishPriceHistory.completeBasket(quotes)) FishPriceHistory.get().observe(quotes, now);
         boolean changed = ShopFishTracker.saveQuotes(config, quotes);
         if (!quotes.isEmpty()) changed |= config.recordFishShopCheck(now);
         if (quotes.size() == ShopFishPrices.values().length

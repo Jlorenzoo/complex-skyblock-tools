@@ -54,6 +54,7 @@ public final class ToolkitConfig {
     private final EnumMap<ShopFishPrices,ShopFishPrices.Quote> shopFishQuotes=new EnumMap<>(ShopFishPrices.class);
     JsonObject sharedPriceBaseline=new JsonObject();
     JsonObject lastMenuView=new JsonObject();
+    private java.util.Set<String> overviewPins=OverviewPins.read(null);
     public final PriceSettings prices = new PriceSettings();
     private final EnumSet<SellBonus> haulSellBonuses = EnumSet.of(SellBonus.BOOSTER, SellBonus.MISSION, SellBonus.PHARAOH);
     public int cropHarvestHudX=12,cropHarvestHudY=90;
@@ -134,6 +135,7 @@ public final class ToolkitConfig {
             readSwitches(j);
             if (!j.has("xpBoosterHud")) xpBoosterHud = boosterHud;
             if(j.get("lastMenuView") instanceof JsonObject view)lastMenuView=view;
+            overviewPins=OverviewPins.read(j.get("overviewPins"));
             if(j.has("voiceHudX"))voiceHudX=Math.clamp(j.get("voiceHudX").getAsInt(),4,10000);
             if(j.has("voiceHudY"))voiceHudY=Math.clamp(j.get("voiceHudY").getAsInt(),4,10000);
             if(j.has("coconutSoundThreshold"))coconutSoundThreshold=Math.clamp(j.get("coconutSoundThreshold").getAsInt(),0,100000);
@@ -382,12 +384,15 @@ public final class ToolkitConfig {
     }
     public void clearHudAnchor(String id){if(id!=null)hudAnchors.remove(id);}
     public void clearHudAnchors(){hudAnchors.clear();}
+    boolean isOverviewPinned(String id){return overviewPins.contains(id);}
+    void toggleOverviewPin(String id){if(OverviewPins.toggle(overviewPins,id))save();}
     public void save(){
         if(path==null)return;
         Path temp=null;try{
             var j = new JsonObject();
             for (Field field : SWITCHES) j.addProperty(field.getName(), field.getBoolean(this));
             j.add("lastMenuView",lastMenuView);
+            j.add("overviewPins",OverviewPins.write(overviewPins));
             j.addProperty("voiceHudX",voiceHudX);j.addProperty("voiceHudY",voiceHudY);
             j.addProperty("startupServer",startupServer);
             j.addProperty("coconutSoundThreshold",coconutSoundThreshold);

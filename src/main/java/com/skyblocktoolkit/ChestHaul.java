@@ -20,7 +20,7 @@ import static com.skyblocktoolkit.ChestHaulLayout.*;
 
 public final class ChestHaul {
     public enum Style {
-        CARD("Unified card", "Docked side panels with highlighted value rows"),
+        CARD("Match chest", "Uses the same container texture and font as your chest"),
         CLEAN("Clean text", "Docked frame with simplified value rows"),
         STRIPS("Slim strips", "Tinted rows with accent bars"),
         THEMED("Complexify card", "Theme-aware card with best-payout highlight"),
@@ -64,12 +64,12 @@ public final class ChestHaul {
         panels = ChestHaulLayout.at(left, top, width, height, screenWidth, screenHeight);
         if (panels.reset() != null) {
             var reset = panels.reset();
-            resetButton = ToolkitButton.action("Reset", ignored -> resetHaul(), reset.x(), reset.y(), reset.width(), BUTTON_H);
+            resetButton = action("Reset", this::resetHaul, reset);
             resetButton.setTooltip(Tooltip.create(Component.literal("Clear all saved scans from Current Haul")));
         }
         if (panels.add() != null) {
             var add = panels.add();
-            addButton = ToolkitButton.action("Add to Haul", ignored -> capture(), add.x(), add.y(), add.width(), BUTTON_H);
+            addButton = action("Add to Haul", this::capture, add);
             addButton.setTooltip(Tooltip.create(Component.literal("Scan chest & shulkers into Current Haul")));
         }
         ScreenKeyboardEvents.allowKeyPress(screen).register((cur, key) -> {
@@ -101,6 +101,14 @@ public final class ChestHaul {
         ScreenEvents.remove(screen).register(cur -> held = confirmingReset = false);
     }
 
+    private static Button action(String title, Runnable click, ActionBounds bounds) {
+        if (ToolkitConfig.get().haulOverlayStyle == Style.CARD) {
+            return Button.builder(Component.literal(title), ignore -> click.run())
+                .bounds(bounds.x(), bounds.y(), bounds.width(), BUTTON_H).build();
+        }
+        return ToolkitButton.action(title, ignore -> click.run(), bounds.x(), bounds.y(), bounds.width(), BUTTON_H);
+    }
+
     private boolean visible(Minecraft client) {
         if (!client.isWindowActive()) held = false;
         boolean v = held && screen.getMenu().getCarried().isEmpty();
@@ -130,17 +138,17 @@ public final class ChestHaul {
             renderRail(g, client.font, panels, panels.left(), false,
                 shulker ? "This shulker" : "This chest", shulker ? shulkerIcon() : chestIcon(),
                 preview.fish() + " fish" + (preview.unknownBoxes() == 0 ? "" : " · " + preview.unknownBoxes() + " hidden"),
-                stats(preview, cfg, market).metrics(), style, icons);
+                stats(preview, cfg, market).metrics(), style, icons, shulker);
             renderPriceChecks(g, client.font, panels.left(), panels.summaryY(), panels.summaryHeight(),
-                sellChecked, marketChecked, colors);
+                sellChecked, marketChecked, colors, style == Style.CARD);
         }
         if (panels.right().visible()) {
             var sale = stats(total, cfg, market);
             renderRail(g, client.font, panels, panels.right(), true, "Current Haul", haulIcon(),
-                total.fish() + " fish · " + haul.entries().size() + " saved", sale.metrics(), style, icons);
-            renderProfit(g, client.font, panels, total, sale);
+                total.fish() + " fish · " + haul.entries().size() + " saved", sale.metrics(), style, icons, shulker);
+            renderProfit(g, client.font, panels, total, sale, style == Style.CARD);
         }
-        renderGcRate(g, client.font, screen.width, cfg.prices.cashPerGc(), colors);
+        renderGcRate(g, client.font, screen.width, cfg.prices.cashPerGc(), colors, style == Style.CARD, shulker);
         if (addButton != null) {
             addButton.setMessage(Component.literal(!feedback.isEmpty() ? feedback : saved ? "Added" : "Add to Haul"));
             addButton.extractRenderState(g, mouseX, mouseY, tick);
@@ -163,11 +171,17 @@ public final class ChestHaul {
             () -> {
                 var rail = new Rail(0, 140);
                 var colors = ToolkitTheme.palette();
-                renderRail(g, mc.font, layout, rail, false, "This chest", chestIcon(), "3242 fish", sample, style, icons);
+                renderRail(g, mc.font, layout, rail, false, "This chest", chestIcon(), "3242 fish", sample, style, icons, false);
                 renderPriceChecks(g, mc.font, rail, layout.summaryY(), layout.summaryHeight(),
-                    "/sell  14:32", "/pw  14:28", colors);
-                inset(g, rail, layout.footerY(), BUTTON_H, colors.accentSurface());
-                drawFit(g, mc.font, "Add to Haul", PAD + 5, layout.footerY() + 4, rail.width() - 2 * PAD - 10, colors.accent(), 0.77f, false);
+                    "/sell  14:32", "/pw  14:28", colors, style == Style.CARD);
+                if (style == Style.CARD) {
+                    ChestHaulSkin.inset(g, PAD, layout.footerY(), rail.width() - 2 * PAD, BUTTON_H);
+                    ChestHaulSkin.text(g, mc.font, "Add to Haul", PAD + 5, layout.footerY() + 4,
+                        rail.width() - 2 * PAD - 10, ChestHaulSkin.TEXT, 0.85f);
+                } else {
+                    inset(g, rail, layout.footerY(), BUTTON_H, colors.accentSurface());
+                    drawFit(g, mc.font, "Add to Haul", PAD + 5, layout.footerY() + 4, rail.width() - 2 * PAD - 10, colors.accent(), 0.77f, false);
+                }
             });
     }
 
@@ -185,12 +199,16 @@ public final class ChestHaul {
     }
 
     private static void renderRail(GuiGraphicsExtractor g, Font f, Panels p, Rail rail, boolean right,
-                                   String title, ItemStack icon, String count, Metric[] metrics, Style style, boolean icons) {
+                                   String title, ItemStack icon, String count, Metric[] metrics, Style style, boolean icons, boolean shulker) {
+        if (style == Style.CARD) {
+            renderVanillaRail(g, f, p, rail, right, title, icon, count, metrics, icons, shulker);
+            return;
+        }
         var colors = ToolkitTheme.palette();
         int x = rail.x(), w = rail.width(), top = p.top(), bottom = p.bottom();
         // Square along the chest itself, rounded only at the two outward corners.
         int innerX = right ? x : x + w - 5;
-        int border = style == Style.CARD ? colors.border() : colors.divider();
+        int border = colors.divider();
         int fill = style == Style.CLASSIC ? colors.surface() : colors.panel();
         ToolkitTheme.fillRound(g, x, top, w, p.height(), 5, border);
         g.fill(innerX, top, innerX + 5, bottom, border);
@@ -233,38 +251,84 @@ public final class ChestHaul {
         }
     }
 
+    private static void renderVanillaRail(GuiGraphicsExtractor g, Font f, Panels p, Rail rail, boolean right,
+                                          String title, ItemStack icon, String count, Metric[] metrics, boolean icons, boolean shulker) {
+        int x = rail.x(), w = rail.width(), top = p.top();
+        ChestHaulSkin.wing(g, x, top, w, p.height(), shulker, right ? ChestHaulSkin.Dock.LEFT : ChestHaulSkin.Dock.RIGHT);
+        int tx = x + PAD + 2;
+        if (icons && w >= 82) { ToolkitTheme.drawItem(g, icon, tx, top + 8, 12); tx += 15; }
+        ChestHaulSkin.text(g, f, title, tx, top + 7, x + w - PAD - tx, ChestHaulSkin.TEXT, 1);
+        ChestHaulSkin.text(g, f, count, tx, top + 19, x + w - PAD - tx, ChestHaulSkin.MUTED, 0.78f);
+        int left = x + PAD, rightEdge = x + w - PAD;
+        ChestHaulSkin.inset(g, left, p.metricsY() - 2, rightEdge - left, p.summaryY() - p.metricsY() - 1);
+        for (int i = 0; i < metrics.length; i++) {
+            var metric = metrics[i];
+            int y = p.rowY(i), stop = p.rowY(i + 1);
+            int center = y + (stop - y - 17) / 2;
+            if (i > 0) g.fill(left + 3, y, rightEdge - 3, y + 1, 0x28000000);
+            int ix = left + 6;
+            if (icons && w >= 94) { ToolkitTheme.drawItem(g, metric.icon(), ix, center + 2, 11); ix += 14; }
+            int available = rightEdge - 5 - ix;
+            ChestHaulSkin.text(g, f, metric.label(), ix, center, available, ChestHaulSkin.MUTED, 0.76f);
+            ChestHaulSkin.text(g, f, metric.value(), ix, center + 8, available, ChestHaulSkin.TEXT, 0.98f);
+        }
+    }
+
     private static void inset(GuiGraphicsExtractor g, Rail rail, int y, int height, int color) {
         ToolkitTheme.fillRound(g, rail.x() + PAD, y, rail.width() - 2 * PAD, height, 4, color);
     }
 
     private static void renderPriceChecks(GuiGraphicsExtractor g, Font f, Rail rail, int y, int h,
-                                          String sell, String market, ToolkitPalette colors) {
+                                          String sell, String market, ToolkitPalette colors, boolean vanilla) {
         // Keep this quieter than the valuation rows and net profit card.
         int x = rail.x() + PAD + 5, w = rail.width() - 2 * PAD - 10;
         int top = y + (h - 25) / 2;
+        if (vanilla) {
+            ChestHaulSkin.text(g, f, "Price checks", x, top, w, ChestHaulSkin.MUTED, 0.71f);
+            ChestHaulSkin.text(g, f, sell, x, top + 8, w, ChestHaulSkin.MUTED, 0.71f);
+            ChestHaulSkin.text(g, f, market, x, top + 17, w, ChestHaulSkin.MUTED, 0.71f);
+            return;
+        }
         g.fill(rail.x() + PAD, y, rail.x() + rail.width() - PAD, y + 1, colors.divider());
         drawFit(g, f, "Price checks", x, top, w, colors.muted(), 0.68f, false);
         drawFit(g, f, sell, x, top + 8, w, colors.muted(), 0.70f, false);
         drawFit(g, f, market, x, top + 17, w, colors.muted(), 0.70f, false);
     }
 
-    private static void renderGcRate(GuiGraphicsExtractor g, Font f, int screenWidth, double rate, ToolkitPalette colors) {
+    private static void renderGcRate(GuiGraphicsExtractor g, Font f, int screenWidth, double rate, ToolkitPalette colors, boolean vanilla, boolean shulker) {
         String label = FishPriceFreshness.gcLabel(rate);
         if (label.isEmpty()) return;
         int textWidth = Math.min(screenWidth - 20, (int) Math.ceil(f.width(label) * 0.73));
         if (textWidth < 12) return;
         int x = screenWidth - textWidth - 15;
+        if (vanilla) {
+            ChestHaulSkin.wing(g, x - 5, 5, textWidth + 10, 14, shulker, ChestHaulSkin.Dock.NONE);
+            ChestHaulSkin.text(g, f, label, x, 9, textWidth, ChestHaulSkin.MUTED, 0.73f);
+            return;
+        }
         ToolkitTheme.fillRound(g, x - 5, 5, textWidth + 10, 14, 4, (colors.panel() & 0x00FFFFFF) | 0xD8000000);
         drawFit(g, f, label, x, 9, textWidth, colors.muted(), 0.73f, false);
     }
 
-    private static void renderProfit(GuiGraphicsExtractor g, Font f, Panels p, CurrentHaul.Contents total, Sale sale) {
+    private static void renderProfit(GuiGraphicsExtractor g, Font f, Panels p, CurrentHaul.Contents total, Sale sale, boolean vanilla) {
         var colors = ToolkitTheme.palette();
         var rail = p.right();
         int y = p.summaryY(), h = p.summaryHeight();
         boolean empty = total.fish() == 0 && !sale.value().partial();
         boolean unpriced = sale.value().partial() && sale.value().igm() == 0;
         double net = sale.estimate().netBoostedGross();
+        if (vanilla) {
+            int x = rail.x() + PAD, width = rail.width() - 2 * PAD;
+            int start = y + (h - 30) / 2;
+            int tone = empty || unpriced || net == 0 ? ChestHaulSkin.MUTED : net < 0 ? ChestHaulSkin.LOSS : ChestHaulSkin.PROFIT;
+            ChestHaulSkin.inset(g, x, y, width, h);
+            ChestHaulSkin.text(g, f, "Net /sell profit", x + 6, start, width - 12, ChestHaulSkin.MUTED, 0.78f);
+            ChestHaulSkin.text(g, f, empty ? "No haul yet" : unpriced ? "Unpriced" : fmtIgm(net, sale.value().partial()),
+                x + 6, start + 10, width - 12, tone, 1.12f);
+            ChestHaulSkin.text(g, f, CurrentHaul.SELL_BOOSTER_GC + " GC · " + CompactMoney.display(sale.estimate().boosterCost()) + " IGM",
+                x + 6, start + 23, width - 12, ChestHaulSkin.MUTED, 0.69f);
+            return;
+        }
         int accent = empty || unpriced || net == 0 ? colors.muted() : net < 0 ? colors.error() : colors.moneyText();
         inset(g, rail, y, h, colors.surface());
         g.fill(rail.x() + PAD + 2, y + 5, rail.x() + PAD + 4, y + h - 5, accent);

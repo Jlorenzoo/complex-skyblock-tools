@@ -23,6 +23,9 @@ public final class ToolkitSearch {
     }
 
     public static final List<Entry> ENTRIES = List.of(
+        new Entry(ToolkitScreen.OVERVIEW_PAGE, null, "Open Overview", "main menu home dashboard pinned cards"),
+        new Entry(ToolkitScreen.OVERVIEW_PAGE, null, "Manage pins", "dashboard pin menu-only bank groups chef timers chest haul"),
+
         // Page 2: Trackers
         new Entry(2,"Trackers","Crop harvesting","crops harvested crop/h harvest per hour hud farm farming rate trackers"),
         new Entry(2,"Trackers","Money (crops)","money average visibility farm farming crop earnings hud trackers"),
@@ -120,6 +123,7 @@ public final class ToolkitSearch {
         new Entry(ToolkitScreen.PRICES_PAGE,"Fish (/sell)","Use current shop prices","dynamic live base server shop fish /sell"),
         new Entry(ToolkitScreen.PRICES_PAGE,"Fish (/sell)","Open Fish Shop","refresh fish prices /shop 5"),
         new Entry(ToolkitScreen.PRICES_PAGE,"Fish (/sell)","Daily fish price refresh","automatic background idle shop 5"),
+        new Entry(ToolkitScreen.PRICES_PAGE,ToolkitScreen.FISH_HISTORY,"Open fish price history","daily average trend graph high low cooked cod cooked salmon pufferfish tropical fish sell prices"),
         new Entry(ToolkitScreen.PRICES_PAGE,"Shared","Refresh shared prices","sync global prices automatic community shared feed shared prices"),
 
         // Page 4: HUD & Overlays
