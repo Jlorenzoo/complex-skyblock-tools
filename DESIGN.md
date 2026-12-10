@@ -108,7 +108,7 @@ The desktop sidebar keeps related destinations together. A fresh menu opens to F
 | Gameplay | Boosters | Timers & alerts, Coconuts, History |
 | Economy | Current Haul | Saved chest scans, /sell and /pw values, booster comparison, sell bonuses |
 | Economy | Stats | Item stats, Rate tests, XP & Mining |
-| Economy | Prices | Farming & GC, Fish (/pw), Fish (/sell), Shared |
+| Economy | Prices | Farming & GC, Fish (Shop, Player shops, History), Shared |
 | Interface | HUD & Overlays | All HUDs, Earnings & Voice, Runes & Gear, Treasure |
 | Interface | Utilities | Keybinds, Display & AFK, Chat & Sounds, Updates |
 

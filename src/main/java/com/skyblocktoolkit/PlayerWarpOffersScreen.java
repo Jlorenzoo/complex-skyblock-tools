@@ -198,11 +198,14 @@ final class PlayerWarpOffersScreen extends Screen {
         quantity.setBordered(false);
         quantity.setTextShadow(false);
         quantity.setMaxLength(12);
-        quantity.setFilter(value -> value.matches("[0-9]{0,8}(?:[.,][0-9]{0,3})?"));
         quantity.setValue(quantities[index]);
         quantity.setHint(Component.literal("0"));
         quantity.setTextColor(ToolkitTheme.palette().text());
-        quantity.setResponder(value -> quantities[index] = value);
+        // EditBox exposes setResponder on both targets; setFilter is absent on 26.2.
+        quantity.setResponder(value -> {
+            if (value.matches("[0-9]{0,8}(?:[.,][0-9]{0,3})?")) quantities[index] = value;
+            else quantity.setValue(quantities[index]);
+        });
         visibleInventory.add(new InventoryCell(index, quantity, x + width, y));
     }
 

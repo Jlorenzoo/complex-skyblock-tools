@@ -14,7 +14,7 @@ public final class ToolkitSearch {
         public String title() { return category() + " / " + setting; }
 
         private boolean matches(String[] terms) {
-            String haystack = (title() + " " + (section == null ? "" : section) + (subPage == null ? "" : " " + subPage) + " " + keywords).toLowerCase(Locale.ROOT);
+            String haystack = (title() + " " + (section == null ? "" : section + " " + ToolkitScreen.sectionLabel(page, section)) + (subPage == null ? "" : " " + subPage) + " " + keywords).toLowerCase(Locale.ROOT);
             for (String term : terms) {
                 if (!haystack.contains(term)) return false;
             }
