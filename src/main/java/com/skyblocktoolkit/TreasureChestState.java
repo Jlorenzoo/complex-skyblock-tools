@@ -21,6 +21,8 @@ public final class TreasureChestState {
         public int confirmed,matched,possible;
         Chest(Rarity rarity,String location,long at){this.rarity=rarity;this.location=location;this.at=at;}
     }
+    record Discovery(Rarity rarity, String location, int fewestLeft, int mostLeft) {}
+
     record HudRow(String text, Rarity rarity, String suffix, boolean note) {
         HudRow(String text, Rarity rarity, String suffix) { this(text, rarity, suffix, false); }
         static HudRow note(String text) { return new HudRow(text, null, null, true); }
@@ -120,6 +122,24 @@ public final class TreasureChestState {
         return hudRows(now, seconds, showChests, infer, lastThirtySeconds).stream().map(HudRow::displayText).toList();
     }
 
+    private static boolean recent(Chest chest, long now, int seconds) {
+        return now - chest.at < seconds * 1000L;
+    }
+
+    int discoveryCount(long now, int seconds) {
+        int count = 0;
+        for (var chest : chests) if (recent(chest, now, seconds)) count++;
+        return count;
+    }
+
+    List<Discovery> discoveries(long now, int seconds, boolean infer) {
+        return chests.stream().filter(c -> recent(c, now, seconds)).sorted(BY_RARITY)
+                .map(c -> new Discovery(c.rarity, c.location,
+                        c.rarity.capacity - (infer ? c.possible : c.confirmed),
+                        c.rarity.capacity - (infer ? c.matched : c.confirmed)))
+                .toList();
+    }
+
     List<HudRow> hudRows(long now,int seconds,boolean showChests,boolean infer,boolean lastThirtySeconds){
         // Advance estimated cycles even while the countdown is hidden.
         String countdown=timer(now);
@@ -128,13 +148,13 @@ public final class TreasureChestState {
         if (showTimerRow) result.add(new HudRow(countdown, null, null));
         if (showChests) {
             long detailsDuration = seconds * 1000L;
-            var visible = chests.stream().filter(c -> now - c.at < detailsDuration).sorted(BY_RARITY).toList();
+            var visible = discoveries(now, seconds, infer);
             if (visible.isEmpty() && spawnedActive && !lastThirtySeconds) {
                 result.add(HudRow.note("(no data)"));
             }
             for (var c : visible) {
-                int mostLeft = c.rarity.capacity - (infer ? c.matched : c.confirmed);
-                int fewestLeft = c.rarity.capacity - (infer ? c.possible : c.confirmed);
+                int mostLeft = c.mostLeft();
+                int fewestLeft = c.fewestLeft();
                 var count = new StringBuilder().append(fewestLeft);
                 for (int left = fewestLeft + 1; left <= mostLeft; left++) {
                     count.append(left == mostLeft ? " or " : ", ").append(left);

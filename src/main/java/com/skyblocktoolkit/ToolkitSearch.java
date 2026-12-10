@@ -24,7 +24,7 @@ public final class ToolkitSearch {
 
     public static final List<Entry> ENTRIES = List.of(
         new Entry(ToolkitScreen.OVERVIEW_PAGE, null, "Open Overview", "main menu home dashboard pinned cards"),
-        new Entry(ToolkitScreen.OVERVIEW_PAGE, null, "Manage pins", "dashboard pin menu-only bank groups chef timers chest haul"),
+        new Entry(ToolkitScreen.OVERVIEW_PAGE, null, "Manage pins", "dashboard pin menu-only bank groups chef timers treasure chest spawn haul"),
 
         // Page 2: Trackers
         new Entry(2,"Trackers","Crop harvesting","crops harvested crop/h harvest per hour hud farm farming rate trackers"),

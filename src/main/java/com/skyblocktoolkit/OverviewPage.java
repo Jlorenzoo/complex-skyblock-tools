@@ -16,7 +16,8 @@ final class OverviewPage {
     private static final List<PinOption> DEFAULT_OPTIONS = List.of(
             new PinOption(OverviewPins.BANKS, "Gold shard banks", "Pin every tracked bank and its balance."),
             new PinOption(OverviewPins.CHEFS, "Chef timers", "Pin upcoming and ready island chefs."),
-            new PinOption(OverviewPins.HAUL, "Current Haul", "Pin a compact summary of your saved fish."));
+            new PinOption(OverviewPins.HAUL, "Current Haul", "Pin a compact summary of your saved fish."),
+            new PinOption(OverviewPins.TREASURE, "Treasure chests", "Show the next spawn and recent discoveries."));
 
     record PinOption(String id, String label, String description) {}
     record Row(String label, String value, boolean warning, boolean positive) {}
@@ -108,6 +109,7 @@ final class OverviewPage {
             case OverviewPins.BANKS -> bankCard(cfg, "Gold shard banks", BankTracker.STATE.banks(), "All tracked banks");
             case OverviewPins.CHEFS -> chefCard(cfg, now);
             case OverviewPins.HAUL -> haulCard(cfg);
+            case OverviewPins.TREASURE -> treasureCard(cfg, now);
             default -> {
                 var group = BankTracker.groupById(pin.id().substring(OverviewPins.GROUP_PREFIX.length()));
                 var banks = group == null ? List.<BankTrackerState.Bank>of()
@@ -148,6 +150,36 @@ final class OverviewPage {
                 : count(timers.size(), "island");
         return new Card("Island production", "Chef timers", value, footer,
                 ToolkitTheme.iconStack(Items.CLOCK), rows, false, ready > 0);
+    }
+
+    record TreasureSummary(String value, String footer, boolean spawned, List<Row> rows) {}
+
+    static int treasureCardHeight(ToolkitConfig cfg, long now) {
+        return cfg.isOverviewPinned(OverviewPins.TREASURE)
+                ? cardHeight(TreasureChestTracker.STATE.discoveryCount(now, cfg.treasureDetailsSeconds)) : 0;
+    }
+
+    private static Card treasureCard(ToolkitConfig cfg, long now) {
+        var summary = treasureSummary(TreasureChestTracker.STATE, now, cfg.treasureDetailsSeconds,
+                cfg.treasureInferOpens, cfg.treasureAutoSync && BackgroundTreasureMenu.isSyncingOrPending());
+        return new Card("Pharaoh’s Tomb & Realm", "Treasure chests", summary.value(), summary.footer(),
+                ToolkitTheme.iconStack(Items.CHEST), summary.rows(), false, summary.spawned());
+    }
+
+    static TreasureSummary treasureSummary(TreasureChestState state, long now, int seconds, boolean infer, boolean syncing) {
+        boolean spawned = state.isSpawned();
+        String timer = !state.isSynced() ? (syncing ? "Syncing…" : "Not synced")
+                : spawned ? "Spawned" : state.timer(now).substring("Treasure · ".length()).replace(" estimated", "");
+        String footer = !state.isSynced() && !syncing ? "Open /treasurechest to sync"
+                : state.isEstimated() ? "Estimated next spawn"
+                : spawned ? "No recent discoveries" : "Until next spawn";
+        var rows = state.discoveries(now, seconds, infer).stream().map(chest -> {
+            int min = chest.fewestLeft(), max = chest.mostLeft();
+            String remaining = min == max ? (min == 0 ? "Opened" : min + " left") : min + "–" + max + " left";
+            return new Row(chest.rarity().label + " · " + chest.location(), remaining, false, min > 0);
+        }).toList();
+        if (spawned && !rows.isEmpty()) footer = rows.size() + (rows.size() == 1 ? " recent discovery" : " recent discoveries");
+        return new TreasureSummary(timer, footer, spawned, rows);
     }
 
     private static Card haulCard(ToolkitConfig cfg) {
