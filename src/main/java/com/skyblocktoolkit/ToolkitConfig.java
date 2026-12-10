@@ -76,6 +76,7 @@ public final class ToolkitConfig {
     public boolean eventHud=false,eventAutoSync=true,eventIcons=true;
     public int eventHudX=12,eventHudY=150,eventHudScale=100;
     EventsHud.Style eventHudStyle=EventsHud.Style.CARD;
+    HudSnapGrid.Mode hudGridMode=HudSnapGrid.Mode.SNAP;
     final Map<String,String> eventCatalog=new LinkedHashMap<>();
     private final Map<String,EventTimers.Mode> eventModes=new LinkedHashMap<>();
     public boolean treasureShowIcons=true;
@@ -197,6 +198,7 @@ public final class ToolkitConfig {
             if(j.has("earningsHudStyle"))earningsHudStyle=EarningsHud.Style.fromConfig(j.get("earningsHudStyle").getAsString());
             if(j.has("earningsHudSize"))earningsHudSize=EarningsHud.clampSize(j.get("earningsHudSize").getAsInt());
             if(j.has("haulOverlayStyle"))haulOverlayStyle=ChestHaul.Style.fromConfig(j.get("haulOverlayStyle").getAsString());
+            if(j.get("hudGridMode") instanceof JsonPrimitive gridMode && gridMode.isString())hudGridMode=HudSnapGrid.Mode.read(gridMode.getAsString());
             if(j.get("eventHudStyle") instanceof JsonPrimitive eventValue && eventValue.isString())eventHudStyle=EventsHud.Style.read(eventValue.getAsString());
             if(j.get("eventHudX") instanceof JsonPrimitive eventValue && eventValue.isNumber())eventHudX=Math.clamp(eventValue.getAsInt(),-1,10000);
             if(j.get("eventHudY") instanceof JsonPrimitive eventValue && eventValue.isNumber())eventHudY=Math.clamp(eventValue.getAsInt(),-1,10000);
@@ -456,6 +458,7 @@ public final class ToolkitConfig {
             j.addProperty("haulOverlayStyle",haulOverlayStyle.name());
             j.addProperty("treasureHudStyle",treasureHudStyle.name());
             j.addProperty("eventHudStyle",eventHudStyle.name());
+            j.addProperty("hudGridMode",hudGridMode.name());
             j.addProperty("eventHudX",eventHudX);j.addProperty("eventHudY",eventHudY);j.addProperty("eventHudScale",eventHudScale);
             var events=new JsonObject();
             eventCatalog.forEach((id,label)->{
