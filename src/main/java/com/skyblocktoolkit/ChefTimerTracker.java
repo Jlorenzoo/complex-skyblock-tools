@@ -103,20 +103,25 @@ public final class ChefTimerTracker {
     }
 
     private static void syncSidebarFromClient(Minecraft mc, long now) {
-        if (mc == null || mc.level == null) return;
+        var lines = sidebarLines(mc);
+        if (!lines.isEmpty()) STATE.observeSidebar(lines, now);
+    }
+
+    static List<String> sidebarLines(Minecraft mc) {
+        if (mc == null || mc.level == null) return List.of();
         var scoreboard = mc.level.getScoreboard();
-        if (scoreboard == null) return;
+        if (scoreboard == null) return List.of();
         var objective = scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR);
-        if (objective == null) return;
+        if (objective == null) return List.of();
         var scores = scoreboard.listPlayerScores(objective);
-        if (scores.isEmpty()) return;
         var lines = new ArrayList<String>(scores.size());
         for (PlayerScoreEntry entry : scores) {
             if (entry.isHidden()) continue;
             PlayerTeam team = scoreboard.getPlayersTeam(entry.owner());
-            lines.add(PlayerTeam.formatNameForTeam(team, entry.ownerName()).getString());
+            var display = entry.display();
+            lines.add((display == null ? PlayerTeam.formatNameForTeam(team, entry.ownerName()) : display).getString());
         }
-        STATE.observeSidebar(lines, now);
+        return lines;
     }
 
     public static void chat(Minecraft mc, String text) {

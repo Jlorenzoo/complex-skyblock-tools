@@ -3,6 +3,7 @@ package com.skyblocktoolkit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import net.minecraft.ChatFormatting;
@@ -49,7 +50,7 @@ final class PlayerWarpShopTracker {
     private static final Pattern FAILED = Pattern.compile("^(?:[✖✘❌] )?(?:Failed to teleport|Could not teleport|Cannot teleport|You cannot teleport|Warp not found)\\b.*");
     private static final Session SESSION = new Session();
     private static final LinkedHashMap<Observation, Boolean> PUBLISHED = new LinkedHashMap<>();
-    private static Object connection, level, menu;
+    private static Object network, connection, level, menu;
     private static long nextPoll;
     private static String lastShopStatus = "No player fish shop read in this session.";
 
@@ -77,14 +78,13 @@ final class PlayerWarpShopTracker {
     }
 
     private static void synchronize(Minecraft mc) {
+        var currentNetwork = ServerSession.key(mc);
         var current = mc.getConnection();
-        if (connection != current || level != mc.level) {
-            var pending = connection == current ? SESSION.pending(clock()) : null;
+        if (!Objects.equals(network, currentNetwork) || connection != current || level != mc.level) {
+            SESSION.worldChanged("complex".equals(currentNetwork) && Objects.equals(network, currentNetwork), clock());
+            network = currentNetwork;
             connection = current;
             level = mc.level;
-            // Keep only an unfinished attempt across an in-session world replacement.
-            SESSION.clear();
-            if (pending != null) SESSION.start(pending, clock());
             PUBLISHED.clear();
             menu = null;
             nextPoll = 0;
@@ -95,7 +95,6 @@ final class PlayerWarpShopTracker {
     static void tick(Minecraft mc, Consumer<Observation> sink) {
         synchronize(mc);
         long now = clock();
-        Warp warp = SESSION.warp(now);
         if (!ShopFishTracker.available(mc) || mc.player == null
                 || !(mc.gui.screen() instanceof AbstractContainerScreen<?> screen)
                 || !(screen.getMenu() instanceof ChestMenu chest)
@@ -107,21 +106,27 @@ final class PlayerWarpShopTracker {
         if (owner == null) return;
         if (menu != chest) {
             menu = chest;
+            PUBLISHED.clear();
             // Read already populated slots on the first tick; retry if the contents arrive later.
             nextPoll = now;
             lastShopStatus = "Opened " + owner + "'s shop; no verified fish offer yet.";
         }
         if (now < nextPoll) return;
         nextPoll = now + POLL_MS;
+        String island = ChefTimerState.parseSidebarIsland(ChefTimerTracker.sidebarLines(mc), false);
+        Warp warp = SESSION.shopLocation(owner, island, now);
+        readListings(chest, warp, owner, observation -> {
+            lastShopStatus = "Read fish offers from " + owner + "'s shop.";
+            if (PUBLISHED.putIfAbsent(observation, Boolean.TRUE) != null) return;
+            if (PUBLISHED.size() > MAX_OBSERVATIONS) PUBLISHED.pollFirstEntry();
+            sink.accept(observation);
+        });
+    }
+
+    static void readListings(ChestMenu chest, Warp warp, String owner, Consumer<Observation> sink) {
         for (int i = 0; i < chest.getRowCount() * 9; i++) {
             var slot = chest.getSlot(i);
-            if (slot.container == mc.player.getInventory()) continue;
-            for (var observation : read(warp, owner, slot.getItem())) {
-                lastShopStatus = "Read fish offers from " + owner + "'s shop.";
-                if (PUBLISHED.putIfAbsent(observation, Boolean.TRUE) != null) continue;
-                if (PUBLISHED.size() > MAX_OBSERVATIONS) PUBLISHED.pollFirstEntry();
-                sink.accept(observation);
-            }
+            read(warp, owner, slot.getItem()).forEach(sink);
         }
     }
 
@@ -138,16 +143,18 @@ final class PlayerWarpShopTracker {
         if (lore == null) return List.of();
         var goods = goods(stack);
         if (goods == null) return List.of();
-        var lines = lore.lines().stream().map(line -> line.getString()).toList();
-        // The shop can prove its offer even if the player just restarted at a warp or
-        // arrived without a matching teleport pair. Do not invent an island or a /pw command.
-        var offers = offers(lines, owner, goods.maxBatch(), warp == null);
-        if (warp == null) warp = new Warp(owner + "'s Shop", UNKNOWN_LOCATION);
+        var lines = lore.lines().stream().flatMap(line -> line.getString().lines()).toList();
+        // A sidebar identifies the island only. Without a confirmed warp, require the trade
+        // instruction to corroborate the owner, quantity and unit price.
+        var offers = offers(lines, owner, goods.maxBatch(), warp == null || warp.title().equals(shopName(owner)));
+        if (warp == null) warp = new Warp(shopName(owner), UNKNOWN_LOCATION);
         var observations = new ArrayList<Observation>(offers.size());
         for (var offer : offers) observations.add(new Observation(warp.title(), warp.island(), owner, warp.command(), goods.species(),
             offer.side(), goods.unit(), offer.quantity(), goods.fishPerUnit(), offer.priceEach()));
         return List.copyOf(observations);
     }
+
+    static String shopName(String owner) { return owner + "'s Shop"; }
 
     private static Goods goods(ItemStack stack) {
         if (stack.getItem() instanceof BlockItem item && item.getBlock() instanceof ShulkerBoxBlock) {
@@ -225,8 +232,9 @@ final class PlayerWarpShopTracker {
                 else corroborated.add(side);
             }
         }
-        if (requireAction) offers.keySet().retainAll(corroborated);
         for (var side : invalid) offers.remove(side);
+        corroborated.retainAll(offers.keySet());
+        if (requireAction && corroborated.isEmpty()) return List.of();
         return List.copyOf(offers.values());
     }
 
@@ -244,18 +252,42 @@ final class PlayerWarpShopTracker {
     static final class Session {
         private Warp attempt, destination;
         private long begunAt, arrivedAt, commandAt;
+        private long travelAt = Long.MIN_VALUE;
         private String typed = "";
 
         void clear() {
             attempt = destination = null;
             begunAt = arrivedAt = commandAt = 0;
             typed = "";
+            travelAt = Long.MIN_VALUE;
+        }
+
+        void worldChanged(boolean sameNetwork, long now) {
+            // Complex can confirm a warp just before the proxy replaces the client world.
+            if (!sameNetwork || !recent(travelAt, now, PENDING_MS)
+                    && (destination == null || !recent(arrivedAt, now, PENDING_MS))) clear();
+        }
+
+        Warp shopLocation(String owner, String sidebarIsland, long now) {
+            if (recent(travelAt, now, PENDING_MS)) return null;
+            boolean sidebarMatches = destination != null && !sidebarIsland.isBlank()
+                && ChefTimerState.islandKey(sidebarIsland).equals(ChefTimerState.islandKey(destination.island()));
+            if (sidebarMatches || warp(now) != null && (sidebarIsland.isBlank() || recent(arrivedAt, now, 5_000))) {
+                return destination;
+            }
+            if (destination != null && !sidebarIsland.isBlank()) clear();
+            return sidebarIsland.isBlank() ? null : new Warp(shopName(owner), sidebarIsland);
+        }
+
+        private static boolean recent(long then, long now, long duration) {
+            return then != Long.MIN_VALUE && now >= then && now - then <= duration;
         }
 
         void start(Warp warp, long now) {
             clear();
             attempt = warp;
             begunAt = now;
+            travelAt = now;
         }
 
         Warp pending(long now) {
@@ -270,6 +302,7 @@ final class PlayerWarpShopTracker {
             String cleaned = clean(outgoing);
             if (!TRAVEL_COMMAND.matcher(cleaned).matches()) return;
             clear();
+            travelAt = now;
             var match = PW_COMMAND.matcher(cleaned);
             if (match.matches()) {
                 typed = "/pw " + match.group(1).strip();
@@ -281,7 +314,7 @@ final class PlayerWarpShopTracker {
             String cleaned = clean(text);
             var start = START.matcher(cleaned);
             if (start.matches()) {
-                String command = now >= commandAt && now - commandAt <= 5_000 ? typed : "";
+                String command = recent(commandAt, now, PENDING_MS) ? typed : "";
                 start(new Warp(start.group(2).strip(), start.group(1).strip(), command), now);
                 return;
             }
@@ -297,7 +330,10 @@ final class PlayerWarpShopTracker {
                 }
                 return;
             }
-            if (MOVING.matcher(cleaned).matches() || FAILED.matcher(cleaned).matches()) clear();
+            if (MOVING.matcher(cleaned).matches() || FAILED.matcher(cleaned).matches()) {
+                clear();
+                travelAt = now;
+            }
         }
     }
 }

@@ -3532,12 +3532,40 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         }
         if(stage==19){
             check(priceInput(mc,"Cooked salmon /sell").visible,"Reopening from the shop returns to the prices the player was editing");
+            stage++;return;
+        }
+        if(stage>=20&&stage<32){
+            int layout=(stage-20)/3;
+            switch((stage-20)%3){
+                case 0 -> openObservedShopPreview(mc,config,layout);
+                case 1 -> {
+                    assertControls(mc);
+                    capture(mc,"pwarp-offers-"+layout);
+                    press(mc,"Cooked cod");
+                    assertControls(mc);
+                    press(mc,"Copy /bal");
+                    check(mc.keyboardHandler.getClipboard().equals("/bal AvatarJacob"),"The merchant balance command uses the shop owner");
+                }
+                case 2 -> {
+                    capture(mc,"pwarp-detail-"+layout);
+                    press(mc,"Copy /pw");
+                    check(mc.keyboardHandler.getClipboard().equals("/pw fishmarket"),"The exact typed warp command can be copied");
+                    press(mc,"Back to offers");
+                    press(mc,"Shops selling");
+                    press(mc,"Raw salmon");
+                }
+            }
+            stage++;return;
+        }
+        if(stage==32){
             for(int i=0;i<4;i++){
                 if(!Files.exists(output.resolve("screenshots/server-shop-"+i+".png"))
-                        ||!Files.exists(output.resolve("screenshots/price-sync-"+i+".png")))return;
+                        ||!Files.exists(output.resolve("screenshots/price-sync-"+i+".png"))
+                        ||!Files.exists(output.resolve("screenshots/pwarp-offers-"+i+".png"))
+                        ||!Files.exists(output.resolve("screenshots/pwarp-detail-"+i+".png")))return;
             }
             if(!Files.exists(output.resolve("screenshots/sell-one-tooltip.png")))return;
-            Files.writeString(output.resolve("PASS.txt"),"PASS: daily hidden shop packets, one bulk shop shortcut, manual overrides, Sell 1 tooltip before rank bonuses, last topic and scroll reopen, shared price controls, light and dark full and compact layouts\n");
+            Files.writeString(output.resolve("PASS.txt"),"PASS: server shop quotes, shared price controls, player shop offer capture and commands, light and dark full and compact layouts\n");
             System.exit(0);
         }
         switch(stage%4){
@@ -3594,6 +3622,34 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             }
         }
         stage++;
+    }
+
+    private void openObservedShopPreview(Minecraft mc,ToolkitConfig config,int layout){
+        config.lightMode=layout%2==1;
+        mc.getWindow().setWindowed(layout>=2?850:1280,layout>=2?650:800);
+        mc.options.guiScale().set(layout>=2?3:2);mc.resizeGui();
+        var inventory=new Inventory(null,null);
+        var chest=ChestMenu.threeRows(1,inventory);
+        var cod=new ItemStack(Items.BROWN_SHULKER_BOX);
+        var contents=java.util.stream.IntStream.range(0,27).mapToObj(i->new ItemStack(Items.COOKED_COD,64)).toList();
+        cod.set(DataComponents.CONTAINER,net.minecraft.world.item.component.ItemContainerContents.fromItems(contents));
+        cod.set(DataComponents.LORE,new ItemLore(java.util.List.of(Component.literal("✦ Buying: 1x for $12,000,000/each"),
+            Component.literal("→ Left Click to give 1x Brown Shulker Box"),
+            Component.literal("to AvatarJacob for $12,000,000"))));
+        chest.getSlot(10).set(cod);
+        var salmon=new ItemStack(Items.SALMON,64);
+        salmon.set(DataComponents.LORE,new ItemLore(java.util.List.of(Component.literal("✦ Selling: 64x for $9,000/each"),
+            Component.literal("→ Right Click to buy 64x Salmon from AvatarJacob for $576,000"))));
+        chest.getSlot(11).set(salmon);
+        chest.getSlot(27).set(salmon.copy());
+        var service=new PwarpObservations(java.net.URI.create("http://127.0.0.1:1/offers"));
+        var warp=new PlayerWarpShopTracker.Warp("THE BEST FISH MARKET","Jitts on da rise","/pw fishmarket");
+        var rows=new java.util.ArrayList<PlayerWarpShopTracker.Observation>();
+        PlayerWarpShopTracker.readListings(chest,warp,"AvatarJacob",rows::add);
+        check(rows.size()==2&&rows.getFirst().priceEach()==12_000_000&&rows.getFirst().fishPerUnit()==1728
+            &&rows.getLast().priceEach()==9000,"Capture uses the shop slots, exact unit prices and known shulker contents");
+        rows.forEach(service::collect);
+        mc.setScreenAndShow(new ObservedPwarpScreen(new ToolkitScreen(null,14,"Fish (/pw)"),service));
     }
 
     private static void checkFishShopListings(ToolkitConfig config) {

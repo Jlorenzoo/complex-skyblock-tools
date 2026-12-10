@@ -14,7 +14,10 @@ import net.minecraft.network.chat.Component;
 
 final class ObservedPwarpScreen extends Screen {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.ROOT).withZone(ZoneId.systemDefault());
+    private static final java.text.DecimalFormat PRICE = new java.text.DecimalFormat("#,##0.##",
+        java.text.DecimalFormatSymbols.getInstance(Locale.US));
     private final Screen parent;
+    private final PwarpObservations observations;
     private List<PwarpObservations.Seen> all = List.of();
     private List<PwarpObservations.Seen> remote = List.of();
     private CompletableFuture<List<PwarpObservations.Seen>> pending;
@@ -24,13 +27,18 @@ final class ObservedPwarpScreen extends Screen {
     private String status = "Loading public shop offers…";
 
     ObservedPwarpScreen(Screen parent) {
+        this(parent, PwarpObservations.get());
+    }
+
+    ObservedPwarpScreen(Screen parent, PwarpObservations observations) {
         super(Component.literal("Observed player shops"));
         this.parent = parent;
+        this.observations = observations;
     }
 
     @Override protected void init() {
-        if (!loaded && pending == null) pending = PwarpObservations.INSTANCE.recent();
-        all = PwarpObservations.combined(remote, PwarpObservations.INSTANCE.localRecent());
+        if (!loaded && pending == null) pending = observations.recent();
+        all = PwarpObservations.combined(remote, observations.localRecent());
         build();
     }
 
@@ -65,14 +73,15 @@ final class ObservedPwarpScreen extends Screen {
         page = Math.clamp(page, 0, pages - 1);
         for (int i = page * perPage; i < Math.min(entries.size(), (page + 1) * perPage); i++) {
             var row = entries.get(i);
-            String name = species(row.species()) + " · " + row.owner();
-            var edit = addRenderableWidget(ToolkitButton.setting(name, () -> offerPrice(row), b -> { selected = row; build(); },
+            String name = species(row.species()) + " · " + (hasIsland(row) ? row.island() : row.owner());
+            var edit = addRenderableWidget(ToolkitButton.setting(name, () -> compactOfferPrice(row), b -> { selected = row; build(); },
                 left, y + 70 + (i % perPage) * 25, inner));
-            edit.setTooltip(Tooltip.create(Component.literal(row.island() + " · " + row.warp() + "\n" + offerPrice(row))));
+            edit.setTooltip(Tooltip.create(Component.literal(row.island() + "\n" + row.warp()
+                + " · " + row.owner() + "\n" + offerPrice(row))));
         }
         int unit = (inner - 12) / 4;
         addRenderableWidget(ToolkitButton.action("Back", b -> onClose(), left, footer, unit, 20));
-        var refresh = addRenderableWidget(ToolkitButton.action("Refresh", b -> { status = "Refreshing…"; pending = PwarpObservations.INSTANCE.recent(); build(); },
+        var refresh = addRenderableWidget(ToolkitButton.action("Refresh", b -> { status = "Refreshing…"; pending = observations.recent(); build(); },
             left + unit + 4, footer, unit, 20));
         refresh.active = pending == null;
         var prev = addRenderableWidget(ToolkitButton.action("Previous", b -> { page--; build(); }, left + 2 * (unit + 4), footer, unit, 20));
@@ -94,15 +103,15 @@ final class ObservedPwarpScreen extends Screen {
         loaded = true;
         if (value != null) {
             remote = value;
-            status = PwarpObservations.INSTANCE.status();
+            status = observations.status();
         } else status = "Shared offers unavailable · showing locally read offers";
-        all = PwarpObservations.combined(remote, PwarpObservations.INSTANCE.localRecent());
+        all = PwarpObservations.combined(remote, observations.localRecent());
         build();
     }
 
     private void closeDetail() {
         selected = null;
-        status = PwarpObservations.INSTANCE.status();
+        status = observations.status();
         build();
     }
 
@@ -115,11 +124,11 @@ final class ObservedPwarpScreen extends Screen {
         ToolkitTheme.drawBoldText(g,font,ToolkitTheme.clipText(font,Component.literal(title),w-20),x+10,y+9,p.text(),.98f,false);
         ToolkitTheme.hint(g,font,status,x+10,y+26,w-20);
         if (selected != null) {
-            boolean unknown = PlayerWarpShopTracker.UNKNOWN_LOCATION.equals(selected.island());
-            line(g, unknown ? "Island / warp: not confirmed" : "Island: " + selected.island(), 47, p);
-            line(g, (unknown ? "Merchant: " : "Warp: ") + selected.warp(), 59, p);
+            line(g, hasIsland(selected) ? "Island: " + selected.island() : "Island: unconfirmed", 47, p);
+            line(g, selected.warp().equals(PlayerWarpShopTracker.shopName(selected.owner()))
+                ? "Merchant: " + selected.owner() : "Warp: " + selected.warp(), 59, p);
             line(g, (selected.side().equals("BUY") ? "They buy · " : "They sell · ") + offerPrice(selected), 71, p);
-            String details = "SHULKER".equals(selected.unit()) ? selected.fishPerUnit()+" fish per shulker"
+            String details = "SHULKER".equals(selected.unit()) ? selected.fishPerUnit() + " fish / box · " + selected.quantity() + " per trade"
                 : selected.quantity()+" fish per trade";
             line(g, details + " · Seen " + DATE.format(Instant.ofEpochMilli(selected.observedAt())), 83, p);
         } else if (loaded && rows().isEmpty()) line(g, "No recent offers for this direction.",81,p);
@@ -131,7 +140,15 @@ final class ObservedPwarpScreen extends Screen {
     }
 
     private static String offerPrice(PwarpObservations.Seen row) {
+        return "$" + PRICE.format(row.priceEach()) + " / " + ("SHULKER".equals(row.unit()) ? "shulker" : "fish");
+    }
+
+    private static String compactOfferPrice(PwarpObservations.Seen row) {
         return CompactMoney.display(row.priceEach()) + " / " + ("SHULKER".equals(row.unit()) ? "shulker" : "fish");
+    }
+
+    private static boolean hasIsland(PwarpObservations.Seen row) {
+        return !PlayerWarpShopTracker.UNKNOWN_LOCATION.equals(row.island());
     }
 
     private static String species(String id) { return switch (id) {

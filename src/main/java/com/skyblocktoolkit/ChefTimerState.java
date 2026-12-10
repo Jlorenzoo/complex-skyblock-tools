@@ -194,6 +194,10 @@ public final class ChefTimerState {
      * returning empty string when not on a named island (e.g. Spawn or Pharaoh's Realm).
      */
     public static String parseSidebarIsland(List<String> lines) {
+        return parseSidebarIsland(lines, true);
+    }
+
+    static String parseSidebarIsland(List<String> lines, boolean allowOwnerFallback) {
         if (lines == null || lines.isEmpty()) return "";
         String ownerFallback = "";
         for (String raw : lines) {
@@ -205,7 +209,7 @@ public final class ChefTimerState {
                 String name = cleanIslandName(lvl.group(1));
                 if (!name.isEmpty()) return name;
             }
-            if (ownerFallback.isEmpty()) {
+            if (allowOwnerFallback && ownerFallback.isEmpty()) {
                 Matcher owner = SIDEBAR_OWNER.matcher(cleaned);
                 if (owner.matches()) {
                     String ownerName = cleanIslandName(owner.group(1));

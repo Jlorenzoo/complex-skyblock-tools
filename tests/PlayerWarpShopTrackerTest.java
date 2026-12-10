@@ -24,7 +24,9 @@ public final class PlayerWarpShopTrackerTest {
         verifiesListings(warp);
         verifiesRankedMerchant(warp);
         verifiesShopAfterRestart();
+        verifiesTransferAndSidebar();
         verifiesPublicOfferPayload(warp);
+        verifiesDurableUpload(warp);
         System.out.println("PASS: confirmed /pw context, real contents, exact merchant action and unit prices");
     }
 
@@ -206,6 +208,66 @@ public final class PlayerWarpShopTrackerTest {
             "report contains only the observed public offer");
         check(PwarpObservations.parse(payload.replace("/pw fishmarket","/sell all")).getFirst().warpCommand().isBlank(),
             "never expose an unrelated command returned by the feed");
+    }
+
+    private static void verifiesTransferAndSidebar() {
+        var session = new PlayerWarpShopTracker.Session();
+        session.command("pw fishmarket", 100_000);
+        session.message(BEGIN, 100_100);
+        session.message(ARRIVE, 100_200);
+        session.worldChanged(true, 100_300);
+        check(session.shopLocation(OWNER, "", 100_400).command().equals("/pw fishmarket"),
+            "a confirmation received before the Complex transfer keeps the island, warp title and typed command");
+        String header = ChefTimerState.parseSidebarIsland(
+            List.of("Jitts on da rise (Lvl. 21) #3", "Owner: [Pharaoh+] AvatarJacob"), false);
+        check(session.shopLocation(OWNER, header, 700_000).title().equals("THE BEST FISH MARKET"),
+            "the matching island sidebar keeps the warp usable after five minutes");
+        session.worldChanged(false, 700_100);
+        var island = session.shopLocation(OWNER, header, 700_200);
+        check(island.island().equals("Jitts on da rise") && island.command().isBlank(),
+            "a reconnect uses the current scoreboard without reusing an old warp command");
+        check(ChefTimerState.parseSidebarIsland(List.of("Owner: AvatarJacob"), false).isEmpty(),
+            "the owner line alone gives no island name");
+        session.command("pwarp another", 701_000);
+        check(session.shopLocation(OWNER, header, 701_100) == null, "travel suppresses the old island sidebar");
+
+        var salmon = new ItemStack(Items.SALMON, 64);
+        lore(salmon, "✦ Buying: 64x for $9,000/each", "✦ Selling: 64x for $10,000/each",
+            "→ Left Click to give 64x Salmon\nto AvatarJacob for $576,000");
+        check(PlayerWarpShopTracker.read(island, OWNER, salmon).size() == 2,
+            "a corroborated split instruction permits reading both quoted sides on the named island");
+    }
+
+    private static void verifiesDurableUpload(PlayerWarpShopTracker.Warp warp) throws Exception {
+        var file = java.nio.file.Files.createTempFile("pwarp-test-", ".json");
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        var uploaded = new java.util.concurrent.CompletableFuture<List<PwarpObservations.Seen>>();
+        server.createContext("/offers", request -> {
+            try (request) {
+                var offers = PwarpObservations.parse(new String(request.getRequestBody().readAllBytes(),
+                    java.nio.charset.StandardCharsets.UTF_8));
+                var response = ("{\"accepted\":" + offers.size() + "}").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                request.sendResponseHeaders(200, response.length);
+                request.getResponseBody().write(response);
+                uploaded.complete(offers);
+            }
+        });
+        server.start();
+        try {
+            var endpoint = java.net.URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/offers");
+            var service = new PwarpObservations(endpoint, file);
+            service.collect(new PlayerWarpShopTracker.Observation(warp.title(), warp.island(), OWNER, warp.command(),
+                "salmon", PlayerWarpShopTracker.Side.BUY, PlayerWarpShopTracker.Unit.FISH, 64, 1, 9000));
+            service.persist();
+            var resumed = new PwarpObservations(endpoint, file);
+            check(resumed.localRecent().size() == 1, "captured offers remain visible after restart");
+            resumed.tick();
+            check(uploaded.get(5, java.util.concurrent.TimeUnit.SECONDS).equals(resumed.localRecent()),
+                "a pending upload is restored and submits the same island, owner and exact offer");
+        } finally {
+            server.stop(0);
+            java.nio.file.Files.deleteIfExists(file);
+        }
     }
 
     private static void lore(ItemStack stack, String... lines) {

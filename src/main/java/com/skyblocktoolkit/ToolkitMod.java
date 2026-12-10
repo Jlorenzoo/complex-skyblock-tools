@@ -185,8 +185,9 @@ public final class ToolkitMod implements ClientModInitializer {
             ShopFishTracker.tick(mc);
             BackgroundFishShop.tick(mc);
             if (sharedPricesEnabled && config.automaticPwarpOffers) {
-                PlayerWarpShopTracker.tick(mc, PwarpObservations.INSTANCE::collect);
-                PwarpObservations.INSTANCE.tick();
+                var offers = PwarpObservations.get();
+                PlayerWarpShopTracker.tick(mc, offers::collect);
+                offers.tick();
             }
             BackgroundTreasureMenu.tick(mc);
             EventsHud.tick(mc);
