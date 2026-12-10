@@ -183,15 +183,13 @@ public final class ToolkitMod implements ClientModInitializer {
             BoneLeggingsTracker.connection(mc.getConnection());
             UpdateManager.tick();
             ShopFishTracker.tick(mc);
-            BackgroundFishShop.tick(mc);
             if (sharedPricesEnabled && config.automaticPwarpOffers) {
                 var offers = PwarpObservations.get();
                 PlayerWarpShopTracker.tick(mc, offers::collect);
                 offers.tick();
             }
             BackgroundTreasureMenu.tick(mc);
-            EventsHud.tick(mc);
-            BackgroundEventsMenu.tick(mc);
+            EventsHud.tick(mc, sharedPricesEnabled);
             if(sharedPricesEnabled)
                 PricingSync.tick(config,mc.gui.screen() instanceof ToolkitScreen menu&&menu.editingSetting());
             if(ToolkitConfig.get().liveFishPrices&&(mc.player!=null||mc.gui.screen() instanceof ToolkitScreen)){

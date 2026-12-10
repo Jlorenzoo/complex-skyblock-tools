@@ -29,24 +29,39 @@ final class EventsHud {
         }
     }
     private record Entry(EventTimers.Timer timer, ItemStack icon) {}
+    private record Reading(Entry entry, long observed, boolean shared) {
+        EventTimers.Timer timer() { return entry.timer(); }
+        boolean active(long now) { return EventTimers.isActive(timer(), observed, now, shared); }
+    }
     private record Row(String name, String value, ItemStack icon, boolean active) {}
     private static final List<Row> PREVIEW = List.of(
             new Row("Citadel", "48:24", ToolkitTheme.iconStack(Items.IRON_CHESTPLATE), false),
             new Row("Envoy", "3:10", ToolkitTheme.iconStack(Items.CHEST), false));
     private static Map<String, Entry> entries = Map.of();
-    private static long checkedAt, settleAt;
+    private static Map<String, Entry> sharedEntries = Map.of();
+    private static long checkedAt, settleAt, sharedCheckedAt, nextSharedCheck;
+    private static java.util.concurrent.CompletableFuture<SharedEventsFeed.Snapshot> sharedRequest;
     private static Object connection, manualScreen;
     private static List<ItemStack> pending = List.of(), lastManual = List.of();
     private static int ticks;
 
     private EventsHud() {}
 
-    static void tick(Minecraft mc) {
+    static void tick(Minecraft mc, boolean enableShared) {
         if (connection != mc.getConnection()) {
             connection = mc.getConnection();
             entries = Map.of();
             checkedAt = 0;
             manualScreen = null;
+            sharedRequest = null;
+            sharedEntries = Map.of();
+            sharedCheckedAt = 0;
+            nextSharedCheck = 0;
+        }
+        if (enableShared && ToolkitConfig.get().eventAutoSync && ShopFishTracker.available(mc)) pollShared();
+        else if (sharedRequest != null) {
+            sharedRequest = null;
+            nextSharedCheck = 0;
         }
         if (++ticks % 5 != 0) return;
         if (!ShopFishTracker.available(mc) || !(mc.gui.screen() instanceof AbstractContainerScreen<?> screen)
@@ -68,6 +83,38 @@ final class EventsHud {
         } else if (now >= settleAt && !sameItems(pending, lastManual)) {
             lastManual = pending;
             accept(pending, now);
+        }
+    }
+
+    private static void pollShared() {
+        long now = System.currentTimeMillis();
+        if (sharedRequest != null) {
+            if (!sharedRequest.isDone()) return;
+            var snapshot = sharedRequest.isCompletedExceptionally() ? null : sharedRequest.getNow(null);
+            sharedRequest = null;
+            if (snapshot != null && snapshot.observedAt() > sharedCheckedAt) {
+                var cfg = ToolkitConfig.get();
+                var next = new HashMap<String, Entry>();
+                boolean changed = false;
+                for (var event : snapshot.events()) {
+                    var timer = event.timer();
+                    var key = savedId(event.itemId());
+                    var icon = key != null && BuiltInRegistries.ITEM.containsKey(key)
+                            ? new ItemStack(BuiltInRegistries.ITEM.getValue(key)) : ItemStack.EMPTY;
+                    next.put(timer.key(), new Entry(timer, icon));
+                    if (cfg.eventCatalog.size() < EventTimers.MAX_EVENTS && !cfg.eventCatalog.containsKey(timer.key())) {
+                        cfg.eventCatalog.put(timer.key(), timer.name());
+                        changed = true;
+                    }
+                }
+                sharedEntries = Map.copyOf(next);
+                sharedCheckedAt = snapshot.observedAt();
+                if (changed) cfg.save();
+            }
+        }
+        if (now >= nextSharedCheck) {
+            nextSharedCheck = now + 120_000L;
+            sharedRequest = java.util.concurrent.CompletableFuture.supplyAsync(SharedEventsFeed::fetch);
         }
     }
 
@@ -125,13 +172,15 @@ final class EventsHud {
             if (!stack.isEmpty() && model != null) stack.set(DataComponents.ITEM_MODEL, model);
             return stack;
         }
+        live = cfg.eventAutoSync ? sharedEntries.get(id) : null;
+        if (live != null && !live.icon().isEmpty()) return live.icon();
         if (EventTileLayout.TREASURE.equals(id)) return ToolkitTheme.iconStack(Items.CHEST);
         return ItemStack.EMPTY;
     }
 
     static boolean hasMissingIcons(ToolkitConfig cfg) {
         return cfg.eventCatalog.keySet().stream().anyMatch(id -> !EventTileLayout.TREASURE.equals(id)
-                && cfg.eventItem(id) == null);
+                && eventIcon(cfg, id).isEmpty());
     }
 
     private static Identifier savedId(String id) { return id == null ? null : Identifier.tryParse(id); }
@@ -151,8 +200,18 @@ final class EventsHud {
     private static List<Row> rows(ToolkitConfig cfg, long now) {
         var zone = ZoneId.systemDefault();
         var rows = new ArrayList<Row>();
-        entries.values().stream().sorted(Comparator
-                .comparing((Entry e) -> !EventTimers.isActive(e.timer(), checkedAt, now))
+        var readings = new HashMap<String, Reading>();
+        if (cfg.eventAutoSync) sharedEntries.forEach((key, entry) -> {
+            if (!SharedEventsFeed.isPersonal(key)) readings.put(key, new Reading(entry, sharedCheckedAt, true));
+        });
+        entries.forEach((key, entry) -> {
+            if (now - checkedAt < EventTimers.STALE_MS || !readings.containsKey(key)
+                    || now - sharedCheckedAt >= EventTimers.SHARED_STALE_MS) {
+                readings.put(key, new Reading(entry, checkedAt, false));
+            }
+        });
+        readings.values().stream().sorted(Comparator
+                .comparing((Reading e) -> !e.active(now))
                 .thenComparingLong(e -> e.timer().deadline() == 0 ? Long.MAX_VALUE : e.timer().deadline())
                 .thenComparing(e -> e.timer().key())).forEach(entry -> {
             var timer = entry.timer();
@@ -160,12 +219,12 @@ final class EventsHud {
             if (EventTileLayout.TREASURE.equals(timer.key())) return;
             var pref = cfg.eventPreference(timer.key());
             var mode = pref.visibleMode();
-            if (EventTimers.visible(mode, timer, checkedAt, now)) {
-                rows.add(new Row(timer.name(), EventTimers.display(timer, mode, checkedAt, now, zone), pref.icon() ? entry.icon() : ItemStack.EMPTY,
-                        EventTimers.isActive(timer, checkedAt, now)));
+            if (EventTimers.visible(mode, timer, entry.observed(), now, entry.shared())) {
+                rows.add(new Row(timer.name(), EventTimers.display(timer, mode, entry.observed(), now, zone, entry.shared()),
+                        pref.icon() ? eventIcon(cfg, timer.key()) : ItemStack.EMPTY, entry.active(now)));
             }
         });
-        if (entries.isEmpty() && !cfg.treasureInEvents()) rows.add(new Row("Events", "Open /events", ItemStack.EMPTY, false));
+        if (readings.isEmpty() && !cfg.treasureInEvents()) rows.add(new Row("Events", "Open /events", ItemStack.EMPTY, false));
         return rows;
     }
 
