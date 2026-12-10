@@ -856,20 +856,25 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             }
         }
 
+        private ChestHaulLayout.Panels haulLayout() {
+            return ChestHaulLayout.at(leftPos, topPos, imageWidth, imageHeight, width, height);
+        }
+
         MouseButtonEvent haulClick() {
-            int below = topPos + imageHeight + 4;
-            int above = topPos - 22;
-            int x = (below + 18 <= height || above >= 0) ? width / 2 : leftPos - 24;
-            int y = below + 18 <= height ? below + 9 : above >= 0 ? above + 9
-                    : Math.max(topPos + 116, topPos + imageHeight / 2);
-            return new MouseButtonEvent(x, y, new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_LEFT, 0));
+            var button = haulLayout().add();
+            check(button != null, "The chest scan action fits in the test viewport");
+            return new MouseButtonEvent(button.centerX(), button.centerY(), new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_LEFT, 0));
         }
 
         MouseButtonEvent haulResetClick() {
-            int panelRight = Math.min(leftPos + imageWidth + 4 + 144, width - 3);
-            return new MouseButtonEvent(panelRight - 10, topPos + 116,
-                    new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_LEFT, 0));
+            var panel = haulLayout();
+            check(panel.top() == topPos && panel.bottom() == topPos + imageHeight,
+                    "The hauled chest and both wings share their full height");
+            var button = panel.reset();
+            check(button != null, "The chest reset action fits in the test viewport");
+            return new MouseButtonEvent(button.centerX(), button.centerY(), new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_LEFT, 0));
         }
+
     }
 
     private void extendedTooltipPreview(Minecraft mc, int step) throws Exception {

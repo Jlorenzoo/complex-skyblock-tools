@@ -20,11 +20,11 @@ import static com.skyblocktoolkit.ChestHaulLayout.*;
 
 public final class ChestHaul {
     public enum Style {
-        CARD("Unified card", "Sleek glass card with icons & accents"),
-        CLEAN("Clean text", "Borderless shadowed telemetry"),
+        CARD("Unified card", "Docked side panels with highlighted value rows"),
+        CLEAN("Clean text", "Docked frame with simplified value rows"),
         STRIPS("Slim strips", "Tinted rows with accent bars"),
         THEMED("Complexify card", "Theme-aware card with best-payout highlight"),
-        CLASSIC("Classic panel", "Original chest haul side panels");
+        CLASSIC("Classic panel", "Simple solid panels with minimal row accents");
         public final String label, description;
         Style(String label, String description) { this.label = label; this.description = description; }
         public static Style fromConfig(String v) {
@@ -35,10 +35,7 @@ public final class ChestHaul {
 
     public interface ContainerAccess { void toolkit$registerHaul(Minecraft client); }
 
-    private static final int MIN_BTN_W = 66;
-    private static final int COLOR_BASE = 0xFFF2C14E, COLOR_BOOSTED = ToolkitTheme.MONEY_TIMER, COLOR_SHOPS = 0xFF56CCF2,
-        COLOR_CRIMSON = 0xFFE5254A, COLOR_LABEL = 0xFFB8C0CE, COLOR_MUTED = 0xFF8B93A3, COLOR_VALUE = 0xFFF5F7FB,
-        BG_CARD = 0xC60C0F15, BG_STRIP = 0xB20C0F15, BORDER_GLASS = 0x28FFFFFF, DIVIDER_GLASS = 0x1EFFFFFF;
+    private static final int COLOR_BASE = 0xFFF2C14E, COLOR_BOOSTED = ToolkitTheme.MONEY_TIMER, COLOR_SHOPS = 0xFF56CCF2;
     private static ItemStack chestIcon() { return ToolkitTheme.iconStack(Items.CHEST); }
     private static ItemStack shulkerIcon() { return ToolkitTheme.iconStack(Items.SHULKER_BOX); }
     private static ItemStack haulIcon() { return ToolkitTheme.iconStack(Items.ENDER_CHEST); }
@@ -64,34 +61,15 @@ public final class ChestHaul {
         String title = screen.getTitle().getString();
         if (storageSlots(screen.getMenu()) == 0 || ShopFishTracker.isServerShop(title) || ShopFishPrices.fromShopTitle(title) != null || AuctionSlotOverlay.isAuctionOrBidWars(title)) return;
 
-        panels = ChestHaulLayout.at(left, top, width, screenWidth, screenHeight);
-        int leftWidth = panels.leftWidth(), rightWidth = panels.rightWidth();
-        int resetY = panels.rightBottom() + GAP;
-        boolean resetFits = rightWidth >= ToolkitTheme.textWidth(client.font, "Reset Haul") + 12
-                && resetY + BUTTON_H <= screenHeight - EDGE;
-        if (resetFits) {
-            int rw = Math.min(104, rightWidth);
-            resetButton = ToolkitButton.action("Reset Haul", ignored -> resetHaul(), panels.rightX() + rightWidth - rw, resetY, rw, BUTTON_H);
+        panels = ChestHaulLayout.at(left, top, width, height, screenWidth, screenHeight);
+        if (panels.reset() != null) {
+            var reset = panels.reset();
+            resetButton = ToolkitButton.action("Reset", ignored -> resetHaul(), reset.x(), reset.y(), reset.width(), BUTTON_H);
             resetButton.setTooltip(Tooltip.create(Component.literal("Clear all saved scans from Current Haul")));
         }
-
-        int bw = 104, x = left + (width - bw) / 2, y = top + height + GAP;
-        if (y + BUTTON_H > screenHeight) {
-            y = top - GAP - BUTTON_H;
-            if (y < 0) {
-                boolean useRight = leftWidth < MIN_BTN_W;
-                bw = Math.min(bw, useRight ? rightWidth : leftWidth);
-                x = useRight ? panels.rightX() : left - bw;
-                int railBottom = useRight ? panels.rightBottom() + (resetFits ? GAP + BUTTON_H : 0) : panels.top() + PANEL_H;
-                y = railBottom + GAP;
-                if (y + BUTTON_H > screenHeight - EDGE) bw = 0;
-            }
-        }
-        if (bw >= MIN_BTN_W) {
-            addButton = ToolkitMod.obsidianButton(Component.literal("Add to Haul"), ignored -> capture(), x, y, bw, BUTTON_H, () -> {
-                var c = ToolkitTheme.palette();
-                return saved ? c.moneyText() : !feedback.isEmpty() ? c.error() : c.brand();
-            });
+        if (panels.add() != null) {
+            var add = panels.add();
+            addButton = ToolkitButton.action("Add to Haul", ignored -> capture(), add.x(), add.y(), add.width(), BUTTON_H);
             addButton.setTooltip(Tooltip.create(Component.literal("Scan chest & shulkers into Current Haul")));
         }
         ScreenKeyboardEvents.allowKeyPress(screen).register((cur, key) -> {
@@ -137,22 +115,33 @@ public final class ChestHaul {
         if (now >= nextPreviewScan || preview == null) { preview = scan(screen.getMenu()); nextPreviewScan = now + 200; }
         var haul = CurrentHaul.get(); var cfg = ToolkitConfig.get();
         boolean shulker = screen.getMenu() instanceof ShulkerBoxMenu;
-        panel(g, client.font, panels.leftX(), panels.top(), panels.leftWidth(), shulker ? "This shulker" : "This chest",
-            shulker ? shulkerIcon() : chestIcon(), preview, preview.fish() + " fish", cfg.haulOverlayStyle, cfg.haulOverlayShowIcons, Dock.RIGHT);
         var total = haul.totals();
-        var sale = panel(g, client.font, panels.rightX(), panels.top(), panels.rightWidth(), "Current Haul",
-            haulIcon(), total, total.fish() + " fish · " + haul.entries().size() + " saved", cfg.haulOverlayStyle, cfg.haulOverlayShowIcons, Dock.LEFT);
-        if (sale != null && panels.rightWidth() >= 24 && panels.profitHeight() > 0) {
-            renderProfit(g, client.font, panels.rightX(), panels.profitY(), panels.rightWidth(), panels.profitHeight(),
-                total, sale, cfg.haulOverlayStyle);
+        var style = cfg.haulOverlayStyle;
+        var colors = ToolkitTheme.palette();
+        boolean icons = cfg.haulOverlayShowIcons;
+        if (panels.left().visible()) {
+            renderRail(g, client.font, panels, panels.left(), false,
+                shulker ? "This shulker" : "This chest", shulker ? shulkerIcon() : chestIcon(),
+                preview.fish() + " fish", stats(preview, cfg).metrics(), style, icons);
+            inset(g, panels.left(), panels.summaryY(), panels.summaryHeight(), colors.surface());
+            caption(g, client.font, panels.left(), panels.summaryY(), panels.summaryHeight(),
+                preview.unknownBoxes() == 0 ? "Chest scan" : "Partial chest scan",
+                preview.unknownBoxes() == 0 ? "Fish and shulkers" : preview.unknownBoxes() + " hidden shulker(s)",
+                colors.muted(), colors.text());
+        }
+        if (panels.right().visible()) {
+            var sale = stats(total, cfg);
+            renderRail(g, client.font, panels, panels.right(), true, "Current Haul", haulIcon(),
+                total.fish() + " fish · " + haul.entries().size() + " saved", sale.metrics(), style, icons);
+            renderProfit(g, client.font, panels, total, sale);
         }
         if (addButton != null) {
-            addButton.setMessage(Component.literal(!feedback.isEmpty() ? feedback : saved ? "Added to Haul" : "Add to Haul"));
+            addButton.setMessage(Component.literal(!feedback.isEmpty() ? feedback : saved ? "Added" : "Add to Haul"));
             addButton.extractRenderState(g, mouseX, mouseY, tick);
         }
         if (resetButton != null) {
             resetButton.active = !haul.entries().isEmpty();
-            resetButton.setMessage(Component.literal(confirmingReset ? "Confirm" : resetFailed ? "Reset failed" : "Reset Haul"));
+            resetButton.setMessage(Component.literal(confirmingReset ? "Confirm" : resetFailed ? "Failed" : "Reset"));
             resetButton.extractRenderState(g, mouseX, mouseY, tick);
         }
     }
@@ -163,122 +152,119 @@ public final class ChestHaul {
             new Metric("/sell · 320%", "78.0M IGM", COLOR_BOOSTED, boostedIcon(), false, true),
             new Metric("Player shops", "30.3M IGM", COLOR_SHOPS, shopIcon(), false, false)
         };
-        ToolkitTheme.previewStage(g, x, y, w, h, 140, PANEL_H, 0.35f, 1.0f,
-            () -> renderPanel(g, mc.font, 0, 0, 140, "This chest", chestIcon(), "3242 fish", sample, style, icons, Dock.NONE));
+        var layout = ChestHaulLayout.at(143, 0, 176, 166, 462, 166);
+        ToolkitTheme.previewStage(g, x, y, w, h, 140, layout.height(), 0.30f, 1.0f,
+            () -> {
+                var rail = new Rail(0, 140);
+                var colors = ToolkitTheme.palette();
+                renderRail(g, mc.font, layout, rail, false, "This chest", chestIcon(), "3242 fish", sample, style, icons);
+                inset(g, rail, layout.summaryY(), layout.summaryHeight(), colors.surface());
+                caption(g, mc.font, rail, layout.summaryY(), layout.summaryHeight(), "Chest scan", "Fish and shulkers", colors.muted(), colors.text());
+                inset(g, rail, layout.footerY(), BUTTON_H, colors.accentSurface());
+                drawFit(g, mc.font, "Add to Haul", PAD + 5, layout.footerY() + 4, rail.width() - 2 * PAD - 10, colors.accent(), 0.77f, false);
+            });
     }
 
-    private enum Dock { NONE, LEFT, RIGHT }
-    private record Sale(CurrentHaul.Value value, CurrentHaul.SellEstimate estimate) {}
+    private record Sale(CurrentHaul.Value value, CurrentHaul.SellEstimate estimate, Metric[] metrics) {}
 
-    private static Sale panel(GuiGraphicsExtractor g, Font f, int x, int top, int w, String title, ItemStack icon, CurrentHaul.Contents c, String count, Style style, boolean icons, Dock dock) {
-        if (w <= 12) return null;
-        var cfg = ToolkitConfig.get();
+    private static Sale stats(CurrentHaul.Contents c, ToolkitConfig cfg) {
         var sell = c.value(cfg);
         var players = c.playerShops(cfg, FishMarketPrices.INSTANCE.state());
         var est = CurrentHaul.estimateSell(sell, players, cfg);
-        Metric[] metrics = {
+        return new Sale(sell, est, new Metric[] {
             new Metric("Base /sell", fmtIgm(sell.igm(), sell.partial()), COLOR_BASE, baseIcon(), sell.partial(), false),
             new Metric("/sell · " + est.percent() + "%", fmtIgm(est.gross(), sell.partial()), COLOR_BOOSTED, boostedIcon(), sell.partial(), est.gross() > 0 && est.gross() >= players.igm()),
             new Metric("Player shops", fmtIgm(players.igm(), players.partial()), COLOR_SHOPS, shopIcon(), players.partial(), players.igm() > 0 && players.igm() > est.gross())
-        };
-        renderPanel(g, f, x, top, w, title, icon, count, metrics, style, icons, dock);
-        return new Sale(sell, est);
+        });
     }
 
-    private static void renderProfit(GuiGraphicsExtractor g, Font f, int x, int y, int w, int h,
-                                     CurrentHaul.Contents total, Sale sale, Style style) {
+    private static void renderRail(GuiGraphicsExtractor g, Font f, Panels p, Rail rail, boolean right,
+                                   String title, ItemStack icon, String count, Metric[] metrics, Style style, boolean icons) {
         var colors = ToolkitTheme.palette();
-        boolean themed = style == Style.THEMED || style == Style.CLASSIC;
+        int x = rail.x(), w = rail.width(), top = p.top(), bottom = p.bottom();
+        // Square along the chest itself, rounded only at the two outward corners.
+        int innerX = right ? x : x + w - 5;
+        int border = style == Style.CARD ? colors.border() : colors.divider();
+        int fill = style == Style.CLASSIC ? colors.surface() : colors.panel();
+        ToolkitTheme.fillRound(g, x, top, w, p.height(), 5, border);
+        g.fill(innerX, top, innerX + 5, bottom, border);
+        int panelX = right ? x : x + 1;
+        ToolkitTheme.fillRound(g, panelX, top + 1, w - 1, p.height() - 2, 4, fill);
+        g.fill(innerX, top + 1, innerX + 5, bottom - 1, fill);
+        int seam = right ? x : x + w - 1;
+        g.fill(seam, top + 6, seam + 1, bottom - 6, colors.divider());
+
+        boolean minimal = style == Style.CLEAN;
+        int headerLeft = x + PAD;
+        if (!minimal) {
+            ToolkitTheme.fillRound(g, headerLeft, top + 5, w - 2 * PAD, 23, 3,
+                style == Style.THEMED ? colors.accentSurface() : colors.surface());
+        }
+        int tx = headerLeft + 4;
+        if (icons && w >= 82) { ToolkitTheme.drawItem(g, icon, tx, top + 9, 12); tx += 16; }
+        drawFit(g, f, title, tx, top + 8, x + w - PAD - 4 - tx, colors.accent(), 0.88f, false);
+        drawFit(g, f, count, tx, top + 18, x + w - PAD - 4 - tx, colors.muted(), 0.69f, false);
+        g.fill(x + PAD, top + 29, x + w - PAD, top + 30, colors.divider());
+
+        for (int i = 0; i < metrics.length; i++) {
+            var m = metrics[i];
+            int y = p.rowY(i), stop = p.rowY(i + 1);
+            int center = y + (stop - y - 18) / 2;
+            if (style == Style.STRIPS || m.best() && style != Style.CLASSIC && !minimal) {
+                ToolkitTheme.fillRound(g, x + PAD, y + 1, w - 2 * PAD, stop - y - 3, 3, colors.surface());
+            }
+            int labelColor = minimal ? colors.text() : colors.muted();
+            int valueColor = m.partial() ? colors.muted() : m.best() ? colors.moneyText() : colors.text();
+            if (style != Style.CLASSIC && !minimal) {
+                int accent = colors.lightMode() ? colors.border() : m.accent();
+                g.fill(x + PAD + 2, center + 1, x + PAD + 3, center + 16, accent);
+            }
+            int ix = x + PAD + 6;
+            if (icons && w >= 94) { ToolkitTheme.drawItem(g, m.icon(), ix, center + 3, 11); ix += 14; }
+            int iw = x + w - PAD - 4 - ix;
+            drawFit(g, f, m.label(), ix, center, iw, labelColor, 0.73f, false);
+            drawFit(g, f, m.value(), ix, center + 9, iw, valueColor, 0.89f, false);
+        }
+    }
+
+    private static void inset(GuiGraphicsExtractor g, Rail rail, int y, int height, int color) {
+        ToolkitTheme.fillRound(g, rail.x() + PAD, y, rail.width() - 2 * PAD, height, 4, color);
+    }
+
+    private static void caption(GuiGraphicsExtractor g, Font f, Rail rail, int y, int h,
+                                String label, String value, int muted, int text) {
+        int x = rail.x() + PAD + 5, w = rail.width() - 2 * PAD - 10;
+        int top = y + (h - 19) / 2;
+        drawFit(g, f, label, x, top, w, muted, 0.75f, false);
+        drawFit(g, f, value, x, top + 10, w, text, 0.81f, false);
+    }
+
+    private static void renderProfit(GuiGraphicsExtractor g, Font f, Panels p, CurrentHaul.Contents total, Sale sale) {
+        var colors = ToolkitTheme.palette();
+        var rail = p.right();
+        int y = p.summaryY(), h = p.summaryHeight();
         boolean empty = total.fish() == 0 && !sale.value().partial();
         boolean unpriced = sale.value().partial() && sale.value().igm() == 0;
         double net = sale.estimate().netBoostedGross();
         int accent = empty || unpriced || net == 0 ? colors.muted() : net < 0 ? colors.error() : colors.moneyText();
-        int bg = themed ? colors.panel() : BG_CARD;
-        int edge = themed ? colors.border() : BORDER_GLASS;
-        ToolkitTheme.fillRound(g, x, y, w, h, 4, bg);
-        ToolkitTheme.outlineRound(g, x, y, w, h, 4, edge);
-        g.fill(x + 5, y + 6, x + 7, y + h - 6, accent);
-        int tx = x + 10, tw = w - 15;
-        drawFit(g, f, "Net /sell profit · " + sale.estimate().boostedPercent() + "%", tx, y + 6, tw,
-            themed ? colors.muted() : COLOR_LABEL, 0.72f, false);
-        drawFit(g, f, empty ? "No haul yet" : unpriced ? "Unpriced" : fmtIgm(net, sale.value().partial()), tx, y + 16,
-            tw, accent, 1.05f, false);
-        drawFit(g, f, "Booster: " + CurrentHaul.SELL_BOOSTER_GC + " GC · " + CompactMoney.display(sale.estimate().boosterCost()) + " IGM",
-            tx, y + h - 11, tw, themed ? colors.muted() : COLOR_MUTED, 0.66f, false);
+        inset(g, rail, y, h, colors.surface());
+        g.fill(rail.x() + PAD + 2, y + 5, rail.x() + PAD + 4, y + h - 5, accent);
+        int tx = rail.x() + PAD + 8, tw = rail.width() - 2 * PAD - 12;
+        String label = rail.width() >= 108 ? "Net /sell profit · " + sale.estimate().boostedPercent() + "%" : "Net /sell profit";
+        int start = y + (h - 29) / 2;
+        drawFit(g, f, label, tx, start, tw, colors.muted(), 0.74f, false);
+        drawFit(g, f, empty ? "No haul yet" : unpriced ? "Unpriced" : fmtIgm(net, sale.value().partial()),
+            tx, start + 10, tw, accent, 1.14f, false);
+        String cost = CurrentHaul.SELL_BOOSTER_GC + " GC · " + CompactMoney.display(sale.estimate().boosterCost()) + " IGM";
+        drawFit(g, f, cost, tx, start + 23, tw, colors.muted(), 0.67f, false);
     }
 
-    private static void squareDockedCorners(GuiGraphicsExtractor g, int x, int y, int w, int h, int border, int fill, Dock dock) {
-        if (dock == Dock.NONE) return;
-        int start = dock == Dock.LEFT ? x : x + w - 4;
-        g.fill(start, y, start + 4, y + 1, border);
-        g.fill(start, y + h - 1, start + 4, y + h, border);
-        int seam = dock == Dock.LEFT ? start : start + 3;
-        g.fill(seam, y + 1, seam + 1, y + 4, fill);
-        g.fill(seam, y + h - 4, seam + 1, y + h - 1, fill);
-    }
-
-    private static String fmtIgm(double igm, boolean partial) { return partial && igm == 0 ? "Unpriced" : (partial ? "~" : "") + CompactMoney.display(igm) + " IGM"; }
-
-    private static void renderPanel(GuiGraphicsExtractor g, Font f, int x, int top, int w, String title, ItemStack headerIcon, String count, Metric[] metrics, Style style, boolean icons, Dock dock) {
-        var colors = ToolkitTheme.palette();
-        if (style == Style.CLASSIC) {
-            ToolkitTheme.rounded(g, x, top, w, PANEL_H, 5, colors.border());
-            ToolkitTheme.rounded(g, x + 1, top + 1, w - 2, PANEL_H - 2, 4, colors.panel());
-            squareDockedCorners(g, x, top, w, PANEL_H, colors.border(), colors.panel(), dock);
-            int tx = x + 6, tw = w - 12;
-            drawFit(g, f, title, tx, top + 7, tw, colors.accent(), ToolkitTheme.MENU_TEXT_SCALE, false);
-            drawFit(g, f, count, tx, top + 19, tw, colors.muted(), ToolkitTheme.MENU_TEXT_SCALE, false);
-            g.fill(tx, top + 29, x + w - 6, top + 30, colors.divider());
-            for (int i = 0; i < metrics.length; i++) {
-                int ry = top + 35 + i * 21;
-                drawFit(g, f, metrics[i].label(), tx, ry, tw, colors.muted(), ToolkitTheme.MENU_TEXT_SCALE, false);
-                drawFit(g, f, metrics[i].value(), tx, ry + 10, tw, metrics[i].partial() ? colors.muted() : colors.text(), ToolkitTheme.MENU_TEXT_SCALE, false);
-            }
-            return;
-        }
-        boolean clean = style == Style.CLEAN, strips = style == Style.STRIPS, themed = style == Style.THEMED;
-        if (style == Style.CARD) {
-            ToolkitTheme.fillRound(g, x, top, w, PANEL_H, 4, BG_CARD);
-            ToolkitTheme.outlineRound(g, x, top, w, PANEL_H, 4, BORDER_GLASS);
-            squareDockedCorners(g, x, top, w, PANEL_H, BORDER_GLASS, BG_CARD, dock);
-            g.fill(x + 4, top + 1, x + w - 4, top + 2, COLOR_CRIMSON);
-            g.fill(x + 6, top + 27, x + w - 6, top + 28, DIVIDER_GLASS);
-        } else if (themed) {
-            ToolkitTheme.rounded(g, x, top, w, PANEL_H, 5, colors.border());
-            ToolkitTheme.rounded(g, x + 1, top + 1, w - 2, PANEL_H - 2, 4, colors.panel());
-            squareDockedCorners(g, x, top, w, PANEL_H, colors.border(), colors.panel(), dock);
-            ToolkitTheme.fillRound(g, x + 3, top + 3, w - 6, 24, 3, colors.accentSurface());
-        } else if (strips) {
-            ToolkitTheme.fillRound(g, x, top, w, 24, 3, BG_STRIP);
-            g.fill(x + 1, top + 3, x + 3, top + 21, COLOR_CRIMSON);
-        } else {
-            g.fill(x + 4, top + 5, x + 6, top + 24, COLOR_CRIMSON);
-        }
-        int hx = x + (themed ? 7 : clean ? 9 : 6), rightPad = themed ? 7 : strips ? 5 : clean ? 4 : 6;
-        if (icons && w >= (clean ? 84 : 88)) { ToolkitTheme.drawItem(g, headerIcon, hx, top + (themed ? 10 : strips ? 7 : 6), 10); hx += 13; }
-        int hw = Math.max(16, x + w - rightPad - hx);
-        drawFit(g, f, title, hx, top + (strips ? 4 : clean ? 5 : 6), hw, themed ? colors.accent() : strips ? COLOR_VALUE : 0xFFFF6B81, clean ? 0.88f : strips ? 0.82f : 0.85f, clean);
-        drawFit(g, f, count, hx, top + (strips ? 14 : 16), hw, themed ? colors.muted() : clean ? COLOR_LABEL : COLOR_MUTED, clean ? 0.74f : strips ? 0.70f : 0.72f, clean);
-
-        int ry = top + (strips ? 27 : style == Style.CARD ? 32 : 31);
-        for (var m : metrics) {
-            if (strips) { ToolkitTheme.fillRound(g, x, ry, w, 23, 3, BG_STRIP); g.fill(x + 1, ry + 3, x + 3, ry + 20, m.accent()); }
-            else if (style == Style.CARD) g.fill(x + 6, ry + 1, x + 8, ry + 18, m.accent());
-            else if (themed && m.best() && !m.partial()) { ToolkitTheme.fillRound(g, x + 3, ry, w - 6, 21, 3, colors.surface()); g.fill(x + 4, ry + 3, x + 6, ry + 18, colors.moneyText()); }
-            int ix = x + (style == Style.CARD ? 11 : themed ? 8 : strips ? 6 : 4);
-            if (icons && w >= (clean ? 88 : 92)) { ToolkitTheme.drawItem(g, m.icon(), ix, ry + (strips ? 6 : themed ? 5 : 4), 10); ix += 13; }
-            int iw = Math.max(16, x + w - rightPad - ix);
-            int lc = themed ? colors.muted() : clean ? m.accent() : COLOR_LABEL;
-            int vc = themed ? (m.partial() ? colors.muted() : m.best() ? colors.moneyText() : colors.text())
-                : m.partial() ? COLOR_MUTED : (!clean && m.best() ? m.accent() : COLOR_VALUE);
-            int ly = ry + (strips ? 3 : themed ? 2 : 1), vy = ry + (strips ? 12 : themed ? 11 : 10);
-            drawFit(g, f, m.label(), ix, ly, iw, lc, clean ? 0.74f : 0.72f, clean);
-            drawFit(g, f, m.value(), ix, vy, iw, vc, clean ? 0.86f : 0.84f, clean);
-            ry += strips ? 26 : 23;
-        }
+    private static String fmtIgm(double igm, boolean partial) {
+        return partial && igm == 0 ? "Unpriced" : (partial ? "~" : "") + CompactMoney.display(igm) + " IGM";
     }
 
     private static void drawFit(GuiGraphicsExtractor g, Font f, String text, int x, int y, int maxW, int color, float baseScale, boolean shadow) {
+        if (maxW < 6) return;
         ToolkitTheme.drawText(g, f, text, x, y, color, Math.min(baseScale, (float) maxW / Math.max(1, f.width(text))), shadow);
     }
 
