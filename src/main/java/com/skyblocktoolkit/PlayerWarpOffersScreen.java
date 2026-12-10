@@ -2,7 +2,6 @@ package com.skyblocktoolkit;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Locale;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -16,7 +15,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
-/** Calculates sale estimates and displays offers from the shared Fish Market. */
+/** Lists ranked offers from the shared Fish Market. */
 final class PlayerWarpOffersScreen extends Screen {
     private static final String[] FIELD_LABELS = { "Warp name (/pw)", "Buyer (/bal)", "Per stack (IGM)", "Per shulker (IGM)" };
     private static final String[] PLACEHOLDERS = { "FishMarket", "Player name", "e.g. 460k", "e.g. 12.42m" };
@@ -26,8 +25,6 @@ final class PlayerWarpOffersScreen extends Screen {
     private final Screen parent;
     private final PlayerWarpOffers service;
     private final PwarpObservations observations;
-    private final String[] quantities = {"", "", "", ""};
-    private final List<InventoryCell> visibleInventory = new ArrayList<>();
     private List<PwarpObservations.Seen> remoteObserved = List.of();
     private CompletableFuture<List<PwarpObservations.Seen>> pendingObserved;
     private List<List<Listing>> listings = List.of();
@@ -37,28 +34,28 @@ final class PlayerWarpOffersScreen extends Screen {
     private int firstRow, expanded = -1;
     private int marketRows;
 
-    private record InventoryCell(int fish, EditBox quantity, int valueRight, int y) {}
+    private record MarketRow(int fish, Listing offer, String rank) {}
 
-    private record MarketRow(int fish, Listing offer) {}
-
-    private record Listing(int manualIndex, PlayerWarpOffers.Offer manual, PwarpObservations.Seen observed) {
+    private record Listing(int manualIndex, PlayerWarpOffers.Offer manual, MarketOfferBook.Quote quote) {
+        PwarpObservations.Seen observed() { return quote == null ? null : quote.location(); }
         double equivalent() {
-            if (observed != null) return observed.priceEach() * SHULKER / observed.fishPerUnit();
+            if (quote != null) return quote.equivalent();
             return Math.max(PlayerWarpOffers.igm(manual.box()), PlayerWarpOffers.igm(manual.stack()) * (SHULKER / STACK));
         }
 
-        boolean selling() { return observed != null && observed.side().equals("SELL"); }
+        boolean selling() { return quote != null && observed().side().equals("SELL"); }
 
         boolean canEstimate() {
-            return !selling() && (observed == null || ObservedPwarpScreen.hasIsland(observed) || !observed.warpCommand().isBlank());
+            return !selling() && (quote == null || ObservedPwarpScreen.hasIsland(observed()) || !warpCommand().isBlank());
         }
 
         String warpCommand() {
-            return observed != null ? observed.warpCommand() : manual.warp().isBlank() ? "" : "/pw " + manual.warp();
+            if (quote != null && !observed().warpCommand().isBlank()) return observed().warpCommand();
+            return manual == null || manual.warp().isBlank() ? "" : "/pw " + manual.warp();
         }
 
         String balanceCommand() {
-            String owner = observed == null ? manual.buyer() : observed.owner();
+            String owner = quote == null ? manual.buyer() : observed().owner();
             return owner.isBlank() ? "" : "/bal " + owner;
         }
     }
@@ -79,7 +76,7 @@ final class PlayerWarpOffersScreen extends Screen {
     }
 
     PlayerWarpOffersScreen(Screen parent, int fish, PlayerWarpOffers service, PwarpObservations observations) {
-        super(Component.literal("Fish Market calculator"));
+        super(Component.literal("Fish Market offers"));
         this.parent = parent;
         this.fish = Math.clamp(fish, 0, PlayerWarpOffers.FISH.size() - 1);
         this.service = service;
@@ -96,7 +93,6 @@ final class PlayerWarpOffersScreen extends Screen {
         clearWidgets();
         setFocused(null);
         Arrays.fill(fields, null);
-        visibleInventory.clear();
         saveButton = null;
         pw = Math.min(492, Math.max(165, width - 18));
         ph = Math.min(270, Math.max(155, height - 14));
@@ -137,23 +133,24 @@ final class PlayerWarpOffersScreen extends Screen {
         listings = marketListings();
         var rows = new ArrayList<MarketRow>();
         for (int i = 0; i < PlayerWarpOffers.FISH.size(); i++) {
-            rows.add(new MarketRow(i, null));
+            rows.add(new MarketRow(i, null, ""));
             if (expanded == i) {
-                for (var offer : listings.get(i)) rows.add(new MarketRow(i, offer));
+                int buyers = 0, sellers = 0;
+                for (var offer : listings.get(i)) {
+                    String rank = offer.selling() ? "Sell #" + (++sellers)
+                        : ++buyers == 1 && offer.canEstimate() ? "Best" : "#" + buyers;
+                    rows.add(new MarketRow(i, offer, rank));
+                }
             }
         }
         marketRows = rows.size();
         int left = px + 10, controls = py + 41, footer = py + ph - 28, navWidth = Math.min(61, (inner - 12) / 3);
-        int controlWidth = (inner - 10) / 3;
+        int controlWidth = Math.min(95, (inner - 10) / 2);
         var refresh = addRenderableWidget(ToolkitButton.action("Refresh", b -> fetch(), left, controls, controlWidth, 18));
         refresh.active = pending == null && pendingObserved == null;
         refresh.setTooltip(Tooltip.create(Component.literal(statusText())));
-        addRenderableWidget(ToolkitButton.action("Clear inventory", b -> {
-            Arrays.fill(quantities, "");
-            for (var cell : visibleInventory) cell.quantity().setValue("");
-        }, left + controlWidth + 5, controls, controlWidth, 18));
         var add = addRenderableWidget(ToolkitButton.primaryAction("Add offer", b -> begin(-1),
-            left + (controlWidth + 5) * 2, controls, inner - (controlWidth + 5) * 2, 18));
+            left + inner - controlWidth, controls, controlWidth, 18));
         add.active = snapshot != null && pending == null;
         add.setTooltip(Tooltip.create(Component.literal("Add a " + PlayerWarpOffers.FISH.get(fish) + " offer")));
 
@@ -161,9 +158,9 @@ final class PlayerWarpOffersScreen extends Screen {
         int limit = Math.min(rows.size(), firstRow + visibleRows());
         for (int i = firstRow; i < limit; i++) {
             var row = rows.get(i);
-            int y = py + 78 + (i - firstRow) * ROW_HEIGHT;
-            if (row.offer() == null) addInventoryRow(row.fish(), left, y, inner);
-            else addOfferRow(row.fish(), row.offer(), left, y, inner);
+            int y = py + 64 + (i - firstRow) * ROW_HEIGHT;
+            if (row.offer() == null) addFishRow(row.fish(), left, y, inner);
+            else addOfferRow(row.fish(), row.offer(), row.rank(), left, y, inner);
         }
 
         addRenderableWidget(ToolkitButton.action("Back", b -> onClose(), left, footer, navWidth, 20));
@@ -175,14 +172,12 @@ final class PlayerWarpOffersScreen extends Screen {
         next.active = firstRow < lastFirstRow();
     }
 
-    private void addInventoryRow(int index, int x, int y, int width) {
+    private void addFishRow(int index, int x, int y, int width) {
         String name = PlayerWarpOffers.FISH.get(index);
         var best = best(index);
-        int valueWidth = valueWidth(), quantityWidth = quantityWidth();
-        int nameWidth = width - quantityWidth - valueWidth - 10;
         var row = addRenderableWidget(ToolkitButton.dropdown(name,
-            () -> best == null ? "—" : CompactMoney.display(best.equivalent()),
-            b -> toggleFish(index), x, y, nameWidth).expanded(() -> expanded == index));
+            () -> best == null ? "—" : CompactMoney.price(best.equivalent()) + " / shulker",
+            b -> toggleFish(index), x, y, width).expanded(() -> expanded == index));
         row.sprite(new ItemStack(switch (index) {
             case 0 -> Items.COD; case 1 -> Items.SALMON; case 2 -> Items.PUFFERFISH; default -> Items.TROPICAL_FISH;
         }));
@@ -193,36 +188,26 @@ final class PlayerWarpOffersScreen extends Screen {
                 + (expanded == index ? "Collapse " : "Show ") + name + " offers")));
         } else row.setTooltip(Tooltip.create(Component.literal("Show " + name + " offers")));
 
-        var quantity = addRenderableWidget(new EditBox(font, x + nameWidth + 10, y + 6, quantityWidth - 10, 12,
-            Component.literal(name + " shulkers")));
-        quantity.setBordered(false);
-        quantity.setTextShadow(false);
-        quantity.setMaxLength(12);
-        quantity.setFilter(value -> value.matches("[0-9]{0,8}(?:[.,][0-9]{0,3})?"));
-        quantity.setValue(quantities[index]);
-        quantity.setHint(Component.literal("0"));
-        quantity.setTextColor(ToolkitTheme.palette().text());
-        quantity.setResponder(value -> quantities[index] = value);
-        visibleInventory.add(new InventoryCell(index, quantity, x + width, y));
     }
 
-    private void addOfferRow(int index, Listing offer, int x, int y, int width) {
+    private void addOfferRow(int index, Listing offer, String rank, int x, int y, int width) {
         var observation = offer.observed();
         String name = observation == null
             ? (offer.warpCommand().isBlank() ? "Unnamed warp" : offer.warpCommand())
             : (ObservedPwarpScreen.hasIsland(observation) ? observation.island() : observation.owner())
                 + " · " + ObservedPwarpScreen.species(observation.species());
-        String value = observation == null ? price(offer.manual())
-            : (offer.selling() ? "Sells " : "Buys ") + ObservedPwarpScreen.offerPrice(observation);
+        String value = observation == null ? price(offer.manual()) : quotePrice(offer.quote());
+        boolean editManual = observation != null && offer.manualIndex() >= 0;
         int commandWidth = 31, gap = 4;
         int available = width - 9;
         if (!offer.balanceCommand().isBlank()) available -= commandWidth + gap;
         if (!offer.warpCommand().isBlank()) available -= commandWidth + gap;
-        var row = addRenderableWidget(ToolkitButton.setting(name, () -> value, b -> {
+        if (editManual) available -= commandWidth + gap;
+        var row = addRenderableWidget(ToolkitButton.setting(rank + " · " + name, () -> value, b -> {
             if (observation == null) {
                 fish = index;
                 begin(offer.manualIndex());
-            } else Minecraft.getInstance().setScreenAndShow(new ObservedPwarpScreen(this, observations, observation));
+            } else Minecraft.getInstance().setScreenAndShow(new ObservedPwarpScreen(this, observations, observation, offer.quote()));
         }, x + 9, y, available));
         String owner = observation == null ? offer.manual().buyer() : observation.owner();
         row.setTooltip(Tooltip.create(Component.literal(name + "\n" + owner + " · " + value)));
@@ -231,7 +216,14 @@ final class PlayerWarpOffersScreen extends Screen {
             addCopy("/pw", offer.warpCommand(), next, y, commandWidth);
             next += commandWidth + gap;
         }
-        if (!offer.balanceCommand().isBlank()) addCopy("/bal", offer.balanceCommand(), next, y, commandWidth);
+        if (!offer.balanceCommand().isBlank()) {
+            addCopy("/bal", offer.balanceCommand(), next, y, commandWidth);
+            next += commandWidth + gap;
+        }
+        if (editManual) addRenderableWidget(ToolkitButton.action("Edit", b -> {
+            fish = index;
+            begin(offer.manualIndex());
+        }, next, y, commandWidth, 20));
     }
 
     private void addCopy(String label, String command, int x, int y, int width) {
@@ -249,22 +241,35 @@ final class PlayerWarpOffersScreen extends Screen {
 
     private List<List<Listing>> marketListings() {
         var rows = new ArrayList<List<Listing>>();
-        for (int i = 0; i < PlayerWarpOffers.FISH.size(); i++) {
-            var list = new ArrayList<Listing>();
-            if (snapshot != null) {
-                var manual = snapshot.fish().get(i).offers();
-                for (int index = 0; index < manual.size(); index++) list.add(new Listing(index, manual.get(index), null));
-            }
-            rows.add(list);
-        }
-        for (var observation : PwarpObservations.combined(remoteObserved, observations.localRecent())) {
-            int index = switch (observation.species()) {
+        for (int i = 0; i < PlayerWarpOffers.FISH.size(); i++) rows.add(new ArrayList<>());
+        var quotes = MarketOfferBook.latest(PwarpObservations.combined(remoteObserved, observations.localRecent()));
+        for (var quote : quotes) {
+            int index = switch (quote.location().species()) {
                 case "cod", "cooked_cod" -> 0;
                 case "salmon", "cooked_salmon" -> 1;
                 case "pufferfish" -> 2;
                 default -> 3;
             };
-            rows.get(index).add(new Listing(-1, null, observation));
+            var manual = snapshot == null ? List.<PlayerWarpOffers.Offer>of() : snapshot.fish().get(index).offers();
+            int match = -1;
+            for (int i = 0; i < manual.size(); i++) {
+                if (quote.matches(manual.get(i))) {
+                    match = i;
+                    break;
+                }
+            }
+            rows.get(index).add(new Listing(match, match < 0 ? null : manual.get(match), quote));
+        }
+        if (snapshot != null) {
+            for (int index = 0; index < rows.size(); index++) {
+                var manual = snapshot.fish().get(index).offers();
+                var row = rows.get(index);
+                for (int i = 0; i < manual.size(); i++) {
+                    int candidate = i;
+                    if (row.stream().noneMatch(entry -> entry.manualIndex() == candidate))
+                        row.add(new Listing(candidate, manual.get(candidate), null));
+                }
+            }
         }
         for (var row : rows) row.sort(Comparator.comparing(Listing::selling)
             .thenComparing(Comparator.comparing(Listing::canEstimate).reversed())
@@ -279,19 +284,9 @@ final class PlayerWarpOffersScreen extends Screen {
         return null;
     }
 
-    private double value(int index) {
-        var best = best(index);
-        String quantity = quantities[index].replace(',', '.');
-        return best == null || quantity.isEmpty() || quantity.equals(".") ? 0
-            : Double.parseDouble(quantity) * best.equivalent();
-    }
-
-    private String total() {
-        double amount = 0;
-        for (int i = 0; i < quantities.length; i++) amount += value(i);
-        String gc = snapshot == null || snapshot.igmPerGc() <= 0 ? ""
-            : String.format(Locale.ROOT, " · %.3f GC", amount / snapshot.igmPerGc());
-        return "Total " + CompactMoney.price(amount) + " IGM" + gc;
+    private static String quotePrice(MarketOfferBook.Quote quote) {
+        if (quote.fish() == null || quote.shulker() == null) return ObservedPwarpScreen.offerPrice(quote.strongest());
+        return ObservedPwarpScreen.offerPrice(quote.fish()) + " · " + ObservedPwarpScreen.offerPrice(quote.shulker());
     }
 
     private String statusText() {
@@ -299,9 +294,7 @@ final class PlayerWarpOffersScreen extends Screen {
         return status;
     }
 
-    private int quantityWidth() { return pw < 310 ? 44 : 58; }
-    private int valueWidth() { return pw < 310 ? 36 : 58; }
-    private int visibleRows() { return Math.max(1, (ph - 102) / ROW_HEIGHT); }
+    private int visibleRows() { return Math.max(1, (ph - 88) / ROW_HEIGHT); }
     private int lastFirstRow() { return Math.max(0, marketRows - visibleRows()); }
     private List<PlayerWarpOffers.Offer> offers() { return snapshot == null ? List.of() : snapshot.fish().get(fish).offers(); }
 
@@ -321,7 +314,7 @@ final class PlayerWarpOffersScreen extends Screen {
     }
 
     @Override public boolean mouseScrolled(double x, double y, double h, double v) {
-        if (!editing && v != 0 && x >= px && x < px + pw && y >= py + 78 && y < py + ph - 28)
+        if (!editing && v != 0 && x >= px && x < px + pw && y >= py + 64 && y < py + ph - 28)
             return scrollRows(v < 0 ? 1 : -1);
         return super.mouseScrolled(x, y, h, v);
     }
@@ -339,7 +332,7 @@ final class PlayerWarpOffersScreen extends Screen {
         editIndex = index;
         original = index < 0 ? null : offers().get(index);
         draft = original == null ? new String[] {"", "", "", ""} : new String[] {original.warp(), original.buyer(),
-            PlayerWarpOffers.showIgm(original.stack()), PlayerWarpOffers.showIgm(original.box())};
+            PlayerWarpOffers.offerPriceInput(original.stack()), PlayerWarpOffers.offerPriceInput(original.box())};
         editing = true;
         refreshRequired = error = false;
         status = "Save changes to the site and mod.";
@@ -399,8 +392,7 @@ final class PlayerWarpOffersScreen extends Screen {
             if (!editing) build();
         }
         if (pending == null) {
-            if (!editing && snapshot != null && pendingObserved == null && System.nanoTime() >= nextRead
-                    && !(getFocused() instanceof EditBox)) requestPrices();
+            if (!editing && snapshot != null && pendingObserved == null && System.nanoTime() >= nextRead) requestPrices();
             return;
         }
         if (!pending.isDone()) return;
@@ -440,10 +432,10 @@ final class PlayerWarpOffersScreen extends Screen {
         ToolkitTheme.shadow(g, px, py, pw, ph, 7);
         ToolkitTheme.card(g, px, py, pw, ph, 7, p.panel(), p.border());
         String title = editing ? (original == null ? "Add " : "Edit ") + PlayerWarpOffers.FISH.get(fish) + " offer"
-            : "Fish Market calculator";
+            : "Fish Market offers";
         ToolkitTheme.drawBoldText(g, font, ToolkitTheme.clipText(font, Component.literal(title), pw - 20),
             px + 10, py + 9, p.text(), .98f, false);
-        String caption = editing || error ? status : System.nanoTime() < noticeUntil ? notice : total();
+        String caption = editing || error ? status : System.nanoTime() < noticeUntil ? notice : statusText();
         ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(caption), pw - 20),
             px + 10, py + 25, error ? p.error() : p.muted());
         if (editing) {
@@ -456,18 +448,6 @@ final class PlayerWarpOffersScreen extends Screen {
                 ToolkitTheme.card(g, x - 5, y - 4, w + 10, 20, 4, p.recessed(), field.isFocused() ? p.accent() : p.border());
                 if (field.getValue().isEmpty() && !field.isFocused())
                     ToolkitTheme.hint(g, font, PLACEHOLDERS[i], x, y + 2, w);
-            }
-        } else {
-            int right = px + pw - 10;
-            ToolkitTheme.text(g, font, "Fish / best per shulker", px + 10, py + 64, p.muted());
-            ToolkitTheme.text(g, font, "Shulkers", right - valueWidth() - quantityWidth() - 3, py + 64, p.muted());
-            ToolkitTheme.text(g, font, "Value", right - ToolkitTheme.textWidth(font, "Value"), py + 64, p.muted());
-            for (var cell : visibleInventory) {
-                var input = cell.quantity();
-                ToolkitTheme.card(g, input.getX() - 5, cell.y(), quantityWidth(), 20, 4,
-                    p.recessed(), input.isFocused() ? p.accent() : p.border());
-                String amount = ToolkitTheme.clipText(font, Component.literal(CompactMoney.display(value(cell.fish()))), valueWidth());
-                ToolkitTheme.text(g, font, amount, cell.valueRight() - ToolkitTheme.textWidth(font, amount), cell.y() + 6, p.text());
             }
         }
         super.extractRenderState(g, mx, my, tick);

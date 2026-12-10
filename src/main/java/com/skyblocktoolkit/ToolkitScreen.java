@@ -1298,7 +1298,7 @@ public final class ToolkitScreen extends Screen {
             label(() -> "Weighted value / fish: " + BoosterStatsManager.formatMoney(ToolkitMod.FISHING.settings().averageFishPrice()), 40, ToolkitTheme.palette().muted(), 1);
             label("Cod and salmon rates cover raw and cooked fish.", 54);
             toggle("Use Fish Market prices", 68, () -> cfg.liveFishPrices, () -> { cfg.liveFishPrices = !cfg.liveFishPrices; if (cfg.liveFishPrices) FishMarketPrices.INSTANCE.refresh(true); clearBody(); buildBody(); });
-            button("Fish Market calculator", cfg.liveFishPrices ? 108 : 94, () -> openPlayerWarpOffers(0));
+            button("Fish Market offers", cfg.liveFishPrices ? 108 : 94, () -> openPlayerWarpOffers(0));
             int observed = cfg.liveFishPrices ? 134 : 120;
             button("Observed player shops", observed, () -> Minecraft.getInstance().setScreenAndShow(new ObservedPwarpScreen(this)));
             toggle("Track opened fish shops", "Shares public offers from shops you open. Never trades automatically.", observed + 25,
@@ -1929,7 +1929,7 @@ public final class ToolkitScreen extends Screen {
             return sv > 0 ? CompactMoney.batchPrice(sv, PriceSettings.ItemUnit.SHULKER.count) + " IGM / shulker" : "No price";
         }, b -> openPlayerWarpOffers(switch (item) { case SALMON -> 1; case PUFFERFISH -> 2; case TROPICAL_FISH -> 3; default -> 0; }),
             layout.bodyX(), layout.bodyY(), layout.bodyWidth()));
-        row.setTooltip(Tooltip.create(Component.literal("Open offers in the Fish Market calculator")));
+        row.setTooltip(Tooltip.create(Component.literal("Open ranked Fish Market offers")));
         controls.add(new Control(row, rt, 20));
         labels.add(new Label(() -> { var m = FishMarketPrices.INSTANCE.state(); var q = m.hasSnapshot() ? m.quotes().get(item) : null; return q == null ? "" : "/pw " + q.warp(); }, rt + 17, ToolkitTheme.palette().muted(), .85f, 6));
         contentHeight = Math.max(contentHeight, rt + 26);

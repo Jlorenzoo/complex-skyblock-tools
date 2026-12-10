@@ -26,6 +26,7 @@ public final class PlayerWarpShopTrackerTest {
         verifiesShopAfterRestart();
         verifiesTransferAndSidebar();
         verifiesPublicOfferPayload(warp);
+        verifiesLatestMarketQuote();
         verifiesDurableUpload(warp);
         System.out.println("PASS: confirmed /pw context, real contents, exact merchant action and unit prices");
     }
@@ -237,6 +238,23 @@ public final class PlayerWarpShopTrackerTest {
             "→ Left Click to give 64x Salmon\nto AvatarJacob for $576,000");
         check(PlayerWarpShopTracker.read(island, OWNER, salmon).size() == 2,
             "a corroborated split instruction permits reading both quoted sides on the named island");
+    }
+
+    private static void verifiesLatestMarketQuote() {
+        var old = new PwarpObservations.Seen("GoldRush", "Island", "FermentedTime", "/pw GoldRush",
+            "cooked_cod", "BUY", "FISH", 32, 1, 15000, 50);
+        var box = new PwarpObservations.Seen("GoldRush", "Island", "FermentedTime", "/pw GoldRush",
+            "cooked_cod", "BUY", "SHULKER", 1, 1728, 12_000_000, 75);
+        var fish = new PwarpObservations.Seen("FermentedTime's Shop", "Island", "FermentedTime", "",
+            "cooked_cod", "BUY", "FISH", 64, 1, 8000, 100);
+        var duplicate = new PwarpObservations.Seen("FermentedTime's Shop", PlayerWarpShopTracker.UNKNOWN_LOCATION, "FermentedTime", "",
+            "cooked_cod", "BUY", "FISH", 64, 1, 8000, 110);
+        var rows = MarketOfferBook.latest(List.of(old, box, fish, duplicate));
+        check(rows.size()==1 && rows.getFirst().fish().equals(fish) && rows.getFirst().shulker().equals(box),
+            "the named warp and its island-only capture share a row with one latest quote per unit");
+        check(rows.getFirst().strongest().equals(fish) && rows.getFirst().equivalent()==13_824_000
+            && rows.getFirst().matches(PlayerWarpOffers.input("GoldRush", "FermentedTime", "460k", "")),
+            "rank on the better current unit rate and match the previously entered warp");
     }
 
     private static void verifiesDurableUpload(PlayerWarpShopTracker.Warp warp) throws Exception {

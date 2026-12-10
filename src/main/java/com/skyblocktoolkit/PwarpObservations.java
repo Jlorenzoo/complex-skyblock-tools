@@ -80,7 +80,8 @@ final class PwarpObservations {
             report = row.pendingReport();
         }
         if (prior != null && now - prior.observedAt() < DUPLICATE_MS && now >= prior.observedAt()
-                && prior.priceEach() == row.priceEach() && prior.warpCommand().equals(row.warpCommand())) return;
+                && prior.priceEach() == row.priceEach() && prior.quantity() == row.quantity()
+                && prior.fishPerUnit() == row.fishPerUnit() && prior.warpCommand().equals(row.warpCommand())) return;
         local.remove(key);
         local.put(key, row);
         if (local.size() > MAX_PENDING) local.pollFirstEntry();
@@ -137,10 +138,11 @@ final class PwarpObservations {
             var stored = JsonParser.parseString(new String(data, StandardCharsets.UTF_8)).getAsJsonObject();
             long now = System.currentTimeMillis();
             for (var row : parse(stored.getAsJsonObject("local").toString())) {
-                if (now - row.observedAt() <= RETENTION_MS) local.put(new RowKey(row), row);
+                if (now - row.observedAt() <= RETENTION_MS) local.merge(new RowKey(row), row, PwarpObservations::newer);
             }
             for (var row : parse(stored.getAsJsonObject("pending").toString())) {
-                if (now - row.observedAt() <= QUEUE_MS) queue.put(new RowKey(row), row.pendingReport());
+                if (now - row.observedAt() <= QUEUE_MS) queue.merge(new RowKey(row), row.pendingReport(),
+                    (a, b) -> b.at() > a.at() ? b : a);
             }
             if (!queue.isEmpty()) transferStatus = "Saved shop offers waiting to sync.";
         } catch (IOException | RuntimeException unavailable) {
@@ -182,21 +184,23 @@ final class PwarpObservations {
         return transferStatus.isEmpty() ? PlayerWarpShopTracker.lastShopStatus() : transferStatus;
     }
 
-    private record RowKey(String warp, String island, String owner, String species,
-                          String side, String unit, int quantity, int fishPerUnit) {
+    private record RowKey(String warp, String island, String owner, String species, String side, String unit) {
         RowKey(Seen row) {
             this(row.warp().toLowerCase(java.util.Locale.ROOT), row.island().toLowerCase(java.util.Locale.ROOT),
-                row.owner().toLowerCase(java.util.Locale.ROOT), row.species(), row.side(), row.unit(),
-                row.quantity(), row.fishPerUnit());
+                row.owner().toLowerCase(java.util.Locale.ROOT), row.species(), row.side(), row.unit());
         }
     }
 
     static List<Seen> combined(List<Seen> remote, List<Seen> local) {
         var rows = new LinkedHashMap<RowKey, Seen>();
-        for (Seen row : remote) rows.put(new RowKey(row), row);
-        for (Seen row : local) rows.merge(new RowKey(row), row, (a, b) ->
-                b.observedAt() > a.observedAt() ? b : a);
+        for (Seen row : remote) rows.merge(new RowKey(row), row, PwarpObservations::newer);
+        for (Seen row : local) rows.merge(new RowKey(row), row, PwarpObservations::newer);
         return rows.values().stream().sorted(java.util.Comparator.comparingLong(Seen::observedAt).reversed()).toList();
+    }
+
+    private static Seen newer(Seen a, Seen b) {
+        return b.observedAt() > a.observedAt() || b.observedAt() == a.observedAt()
+            && a.warpCommand().isBlank() && !b.warpCommand().isBlank() ? b : a;
     }
 
     static String payload(List<Report> reports) {

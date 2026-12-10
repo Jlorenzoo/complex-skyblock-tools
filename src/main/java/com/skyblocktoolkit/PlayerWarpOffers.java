@@ -38,7 +38,7 @@ final class PlayerWarpOffers {
     }
 
     record Fish(List<Offer> offers, long revision) {}
-    record Snapshot(List<Fish> fish, Map<PriceSettings.Item, FishMarketPrices.Quote> best, double igmPerGc) {}
+    record Snapshot(List<Fish> fish, Map<PriceSettings.Item, FishMarketPrices.Quote> best) {}
     record Result(Snapshot snapshot, boolean conflict, String error) {
         boolean ok() { return snapshot != null && !conflict && error.isEmpty(); }
     }
@@ -112,7 +112,7 @@ final class PlayerWarpOffers {
             }
             out.add(new Fish(List.copyOf(offers), rev));
         }
-        return new Snapshot(List.copyOf(out), FishMarketPrices.parse(raw), igm(wireText(market, "rate")));
+        return new Snapshot(List.copyOf(out), FishMarketPrices.parse(raw));
     }
 
     private static String wireText(JsonObject row, String name) {
@@ -165,6 +165,10 @@ final class PlayerWarpOffers {
     static String offerPrice(String wire) {
         var amount = showIgm(wire);
         return amount.isEmpty() ? "—" : CompactMoney.display(Double.parseDouble(amount));
+    }
+
+    static String offerPriceInput(String wire) {
+        return showIgm(wire).isEmpty() ? "" : CompactMoney.price(igm(wire));
     }
 
     static double igm(String wire) {

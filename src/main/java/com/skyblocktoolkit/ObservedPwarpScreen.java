@@ -14,11 +14,10 @@ import net.minecraft.network.chat.Component;
 
 final class ObservedPwarpScreen extends Screen {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.ROOT).withZone(ZoneId.systemDefault());
-    private static final java.text.DecimalFormat PRICE = new java.text.DecimalFormat("#,##0.##",
-        java.text.DecimalFormatSymbols.getInstance(Locale.US));
     private final Screen parent;
     private final PwarpObservations observations;
     private final boolean detailOnly;
+    private final MarketOfferBook.Quote quote;
     private List<PwarpObservations.Seen> all = List.of();
     private List<PwarpObservations.Seen> remote = List.of();
     private CompletableFuture<List<PwarpObservations.Seen>> pending;
@@ -32,14 +31,15 @@ final class ObservedPwarpScreen extends Screen {
     }
 
     ObservedPwarpScreen(Screen parent, PwarpObservations observations) {
-        this(parent, observations, null);
+        this(parent, observations, null, null);
     }
 
-    ObservedPwarpScreen(Screen parent, PwarpObservations observations, PwarpObservations.Seen selected) {
+    ObservedPwarpScreen(Screen parent, PwarpObservations observations, PwarpObservations.Seen selected, MarketOfferBook.Quote quote) {
         super(Component.literal("Observed player shops"));
         this.parent = parent;
         this.observations = observations;
         this.selected = selected;
+        this.quote = quote;
         this.detailOnly = selected != null;
         if (detailOnly) status = "";
     }
@@ -141,10 +141,17 @@ final class ObservedPwarpScreen extends Screen {
             line(g, hasIsland(selected) ? "Island: " + selected.island() : "Island: unconfirmed", 47, p);
             line(g, selected.warp().equals(PlayerWarpShopTracker.shopName(selected.owner()))
                 ? "Merchant: " + selected.owner() : "Warp: " + selected.warp(), 59, p);
-            line(g, (selected.side().equals("BUY") ? "They buy · " : "They sell · ") + offerPrice(selected), 71, p);
-            String details = "SHULKER".equals(selected.unit()) ? selected.fishPerUnit() + " fish / box · " + selected.quantity() + " per trade"
-                : selected.quantity()+" fish per trade";
-            line(g, details + " · Seen " + DATE.format(Instant.ofEpochMilli(selected.observedAt())), 83, p);
+            if (quote != null && quote.fish() != null && quote.shulker() != null) {
+                line(g, offerPrice(quote.fish()) + " · " + quote.fish().quantity() + " per trade", 71, p);
+                line(g, offerPrice(quote.shulker()) + " · " + quote.shulker().fishPerUnit() + " fish per box", 83, p);
+                line(g, "Best rate " + offerPrice(quote.strongest()), 95, p);
+            } else {
+                var rate = quote == null ? selected : quote.strongest();
+                line(g, (rate.side().equals("BUY") ? "They buy · " : "They sell · ") + offerPrice(rate), 71, p);
+                String details = "SHULKER".equals(rate.unit()) ? rate.fishPerUnit() + " fish / box · " + rate.quantity() + " per trade"
+                    : rate.quantity()+" fish per trade";
+                line(g, details + " · Seen " + DATE.format(Instant.ofEpochMilli(rate.observedAt())), 83, p);
+            }
         } else if (loaded && rows().isEmpty()) line(g, "No recent offers for this direction.",81,p);
         super.extractRenderState(g,mx,my,tick);
     }
@@ -154,7 +161,7 @@ final class ObservedPwarpScreen extends Screen {
     }
 
     static String offerPrice(PwarpObservations.Seen row) {
-        return "$" + PRICE.format(row.priceEach()) + " / " + ("SHULKER".equals(row.unit()) ? "shulker" : "fish");
+        return "$" + CompactMoney.price(row.priceEach()) + " / " + ("SHULKER".equals(row.unit()) ? "shulker" : "fish");
     }
 
     private static String compactOfferPrice(PwarpObservations.Seen row) {

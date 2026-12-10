@@ -1,7 +1,7 @@
 package com.skyblocktoolkit;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -29,7 +29,6 @@ final class PlayerWarpShopTracker {
 
     static final String UNKNOWN_LOCATION = "Warp not confirmed";
     private static final long PENDING_MS = 15_000, WARP_MS = 5 * 60_000, POLL_MS = 250;
-    private static final int MAX_OBSERVATIONS = 256;
     private static final Pattern START = Pattern.compile("^[✔✓] Teleporting to ([^\"]{1,80})'s Warp \"([^\"]{1,100})\"(?:\\.{3}|…)$");
     private static final Pattern SUCCESS = Pattern.compile("^[✔✓] Teleported to \"([^\"]{1,100})\" on ([^\"]{1,80})\\.$");
     private static final Pattern PW_COMMAND = Pattern.compile("^/?(?:pw|pwarp) ([A-Za-z0-9_][A-Za-z0-9_ -]{0,48})$", Pattern.CASE_INSENSITIVE);
@@ -48,7 +47,7 @@ final class PlayerWarpShopTracker {
     private static final Pattern MOVING = Pattern.compile("^(?:[✔✓✖✘❌] )?(?:Teleport(?:ing|ed)|You were teleported|Teleportation)\\b.*");
     private static final Pattern FAILED = Pattern.compile("^(?:[✖✘❌] )?(?:Failed to teleport|Could not teleport|Cannot teleport|You cannot teleport|Warp not found)\\b.*");
     private static final Session SESSION = new Session();
-    private static final LinkedHashMap<Observation, Boolean> PUBLISHED = new LinkedHashMap<>();
+    private static LinkedHashSet<Observation> previousListings = new LinkedHashSet<>();
     private static Object network, connection, level, menu;
     private static long nextPoll;
     private static String lastShopStatus = "No player fish shop read in this session.";
@@ -64,7 +63,7 @@ final class PlayerWarpShopTracker {
         SESSION.message(text, now);
         Warp arrived = SESSION.warp(now);
         if (arrived != null && arrived != previous) {
-            PUBLISHED.clear();
+            previousListings.clear();
             menu = null;
         }
     }
@@ -84,7 +83,7 @@ final class PlayerWarpShopTracker {
             network = currentNetwork;
             connection = current;
             level = mc.level;
-            PUBLISHED.clear();
+            previousListings.clear();
             menu = null;
             nextPoll = 0;
             lastShopStatus = "No player fish shop read in this session.";
@@ -105,7 +104,7 @@ final class PlayerWarpShopTracker {
         if (owner == null) return;
         if (menu != chest) {
             menu = chest;
-            PUBLISHED.clear();
+            previousListings.clear();
             // Read already populated slots on the first tick; retry if the contents arrive later.
             nextPoll = now;
             lastShopStatus = "Opened " + owner + "'s shop; no verified fish offer yet.";
@@ -114,12 +113,15 @@ final class PlayerWarpShopTracker {
         nextPoll = now + POLL_MS;
         String island = ChefTimerState.parseSidebarIsland(ChefTimerTracker.sidebarLines(mc), false);
         Warp warp = SESSION.shopLocation(owner, island, now);
-        readListings(chest, warp, owner, observation -> {
+        var current = new LinkedHashSet<Observation>();
+        readListings(chest, warp, owner, current::add);
+        if (!current.isEmpty()) {
             lastShopStatus = "Read fish offers from " + owner + "'s shop.";
-            if (PUBLISHED.putIfAbsent(observation, Boolean.TRUE) != null) return;
-            if (PUBLISHED.size() > MAX_OBSERVATIONS) PUBLISHED.pollFirstEntry();
-            sink.accept(observation);
-        });
+            for (var observation : current) {
+                if (!previousListings.contains(observation)) sink.accept(observation);
+            }
+        }
+        previousListings = current;
     }
 
     static void readListings(ChestMenu chest, Warp warp, String owner, Consumer<Observation> sink) {

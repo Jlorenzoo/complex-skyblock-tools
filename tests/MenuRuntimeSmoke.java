@@ -3565,22 +3565,21 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     if(mc.gui.screen().children().stream().noneMatch(w->w instanceof Button b&&b.active
                             &&b.getMessage().getString().equals("Refresh")))return;
                     check(mc.gui.screen().children().stream().anyMatch(w->w instanceof Button b
-                        &&b.getMessage().getString().startsWith("/pw FishMarket")), "Manual and captured cod share the same expanded list");
+                        &&b.getMessage().getString().startsWith("#2 · /pw FishMarket")), "Manual and captured cod share the same ranked list");
+                    check(mc.gui.screen().children().stream().anyMatch(w->w instanceof Button b
+                            &&b.getMessage().getString().startsWith("Best · Fermented'sShop")
+                            &&b.getMessage().getString().contains("$8K / fish · $12M / shulker")),
+                        "A single ranked warp shows its latest unit prices with K/M abbreviations");
+                    check(mc.gui.screen().children().stream().noneMatch(w->w instanceof EditBox),"The offers screen has no inventory fields");
                     assertControls(mc);
-                    priceInput(mc,"Cod shulkers").setValue("2");
-                    var total=PlayerWarpOffersScreen.class.getDeclaredMethod("total");
-                    total.setAccessible(true);
-                    check(total.invoke(mc.gui.screen()).equals("Total 27.648M IGM · 0.369 GC"),
-                        "A shulker estimate normalizes $8,000 per fish and uses the shared exchange rate: "+total.invoke(mc.gui.screen()));
                 }
                 case 2 -> {
                     capture(mc,"pwarp-calculator-"+layout);
-                    press(mc,"Fermented'sShop");
+                    press(mc,"Best · Fermented'sShop");
                     press(mc,"Copy /bal");
                     check(mc.keyboardHandler.getClipboard().equals("/bal FermentedTime"),"The same list opens the captured offer and copies the real owner");
                     press(mc,"Back to offers");
-                    press(mc,"Clear inventory");
-                    check(priceInput(mc,"Cod shulkers").getValue().isBlank(),"Inventory clears from the calculator");
+                    check(mc.gui.screen() instanceof PlayerWarpOffersScreen,"Offer detail returns to the same ranked list");
                 }
             }
             stage++;return;
@@ -3594,7 +3593,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         ||!Files.exists(output.resolve("screenshots/pwarp-calculator-"+i+".png")))return;
             }
             if(!Files.exists(output.resolve("screenshots/sell-one-tooltip.png")))return;
-            Files.writeString(output.resolve("PASS.txt"),"PASS: shared calculator ranks and prices remote captures alongside manual offers, computes totals, copies commands, and fits light and dark full and compact layouts\n");
+            Files.writeString(output.resolve("PASS.txt"),"PASS: shared offer list ranks the latest quotes by warp, includes manual prices, copies commands, and fits light and dark full and compact layouts\n");
             fishMarketFixture.stop(0);
             System.exit(0);
         }
@@ -3677,8 +3676,14 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 try(request){
                     var row=new PlayerWarpShopTracker.Observation("FermentedTime's Shop","Fermented'sShop","FermentedTime","",
                         "cooked_cod",PlayerWarpShopTracker.Side.BUY,PlayerWarpShopTracker.Unit.FISH,64,1,8000);
-                    var report=new PwarpObservations.Report(row,System.currentTimeMillis(),0);
-                    var body=PwarpObservations.payload(java.util.List.of(report)).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    var box=new PlayerWarpShopTracker.Observation("FermentedTime's Shop","Fermented'sShop","FermentedTime","",
+                        "cooked_cod",PlayerWarpShopTracker.Side.BUY,PlayerWarpShopTracker.Unit.SHULKER,1,1728,12_000_000);
+                    var oldBox=new PlayerWarpShopTracker.Observation("FermentedTime's Shop","Fermented'sShop","FermentedTime","",
+                        "cooked_cod",PlayerWarpShopTracker.Side.BUY,PlayerWarpShopTracker.Unit.SHULKER,2,1728,20_000_000);
+                    long now=System.currentTimeMillis();
+                    var reports=java.util.List.of(new PwarpObservations.Report(row,now,0),
+                        new PwarpObservations.Report(box,now,0),new PwarpObservations.Report(oldBox,now-1000,0));
+                    var body=PwarpObservations.payload(reports).getBytes(java.nio.charset.StandardCharsets.UTF_8);
                     request.sendResponseHeaders(200,body.length);
                     request.getResponseBody().write(body);
                 }
