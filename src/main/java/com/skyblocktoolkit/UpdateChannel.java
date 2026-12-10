@@ -2,7 +2,20 @@ package com.skyblocktoolkit;
 
 /** Release asset names keep clients on their Minecraft compatibility line. */
 public final class UpdateChannel {
+    public static final String RELEASE_FEED_REPO = "Jlorenzoo/complex-skyblock-tools";
+    private static final String RENAMED_REPO = "Jlorenzoo/complexify";
+    private static final String RELEASE_ORIGIN = "https://github.com/";
+
     private UpdateChannel() {}
+
+    public static boolean isTrustedDownloadUrl(String url) {
+        return url != null && (url.startsWith(releaseDownloadPrefix(RELEASE_FEED_REPO))
+                || url.startsWith(releaseDownloadPrefix(RENAMED_REPO)));
+    }
+
+    private static String releaseDownloadPrefix(String repository) {
+        return RELEASE_ORIGIN + repository + "/releases/download/";
+    }
 
     public static String releaseVersion(String tag) {
         String version = tag.replaceFirst("^[vV]", "").replaceFirst("-mc[0-9.]+$", "");
