@@ -2409,7 +2409,15 @@ public final class ToolkitScreen extends Screen {
             if (hov == RUNE_HUD_ID) { RuneCooldownHud.changeSize(v > 0 ? 1 : -1); persist(); return true; }
             if (hov == 2) { EarningsHud.changeSize(v > 0 ? 1 : -1); persist(); return true; }
         }
-        if (bindingTarget == 0 && page != 5 && mx >= layout.bodyX() && mx <= layout.bodyX() + layout.bodyWidth() && my >= layout.bodyY() && my < layout.footerY()) { scroll += (int) (-v * 26); updateControls(); return true; }
+        boolean pinnedFishSelector = page == PRICES_PAGE && subPage == null && query.isBlank()
+            && fishPane(activeTopic()) != null && fishContentInset == 0;
+        int scrollTop = layout.bodyY() - (pinnedFishSelector ? FISH_SELECTOR_SPACE : 0);
+        if (bindingTarget == 0 && page != 5 && mx >= layout.bodyX() && mx <= layout.bodyX() + layout.bodyWidth()
+                && my >= scrollTop && my < layout.footerY()) {
+            scroll += (int) (-v * 26);
+            updateControls();
+            return true;
+        }
         return super.mouseScrolled(mx, my, h, v);
     }
 
