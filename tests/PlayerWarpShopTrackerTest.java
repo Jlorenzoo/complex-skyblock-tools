@@ -22,6 +22,7 @@ public final class PlayerWarpShopTrackerTest {
         bindFixtureComponents();
         var warp = verifiesArrival();
         verifiesListings(warp);
+        verifiesRankedMerchant(warp);
         verifiesPublicOfferPayload(warp);
         System.out.println("PASS: confirmed /pw context, real contents, exact merchant action and unit prices");
     }
@@ -133,6 +134,32 @@ public final class PlayerWarpShopTrackerTest {
             "◆ Buying: 32x for $8,000/each"), OWNER, 64).isEmpty(), "contradictory offer lines rejected");
         check(PlayerWarpShopTracker.offers(List.of("◆ Buying: 9999x for $9,000/each",
             "◆ Selling: 1x for $12M/each"), OWNER, 64).isEmpty(), "implausible batch and abbreviated currencies rejected");
+    }
+
+    private static void verifiesRankedMerchant(PlayerWarpShopTracker.Warp warp) {
+        String owner = PlayerWarpShopTracker.owner("§7[§6Pharaoh+§7] §fFermentedTime's Shop");
+        check("FermentedTime".equals(owner)
+            && "FermentedTime".equals(PlayerWarpShopTracker.owner("[Pharaoh+]FermentedTime's Shop"))
+            && PlayerWarpShopTracker.owner("[Pharaoh+] Fish Shop") == null
+            && PlayerWarpShopTracker.owner("Random [Pharaoh+] FermentedTime's Shop") == null,
+            "rank tags are not part of the owner; unrelated menus still do not masquerade as shops");
+        var cod = new ItemStack(Items.COOKED_COD, 64);
+        lore(cod, "✦ Buying: 64x for $8,000/each", "✦ Market: $6.84K/ea avg (7d, 12086 sales)",
+            "➜ Left Click to give 64x Cooked Cod to [Pharaoh+] FermentedTime for $512,000",
+            "➜ Shift Click to view price history.");
+        var rows = PlayerWarpShopTracker.read(warp, owner, cod);
+        check(rows.size()==1 && rows.getFirst().owner().equals("FermentedTime")
+            && rows.getFirst().species().equals("cooked_cod") && rows.getFirst().quantity()==64
+            && rows.getFirst().priceEach()==8_000 && rows.getFirst().side()==PlayerWarpShopTracker.Side.BUY,
+            "the ranked-shop screenshot records 8k per cooked cod, not the 512k batch or market average");
+        check(PlayerWarpShopTracker.offers(List.of("✦ Buying: 64x for $8,000/each",
+            "➜ Left Click to give 64x Cooked Cod to [Pharaoh+] SomeoneElse for $512,000"), owner, 64).isEmpty(),
+            "a rank tag must not bypass owner corroboration");
+        check(PlayerWarpShopTracker.offers(List.of("✦ Buying: 64x for $8,000/each",
+            "➜ Left Click to give 64x Cooked Cod to [Pharaoh+] FermentedTime for $520,000"), owner, 64).isEmpty(),
+            "a ranked action still needs the correct total");
+        check(PlayerWarpShopTracker.offers(List.of("✦ Buying: 64x for $8,000/each",
+            "✧ Buying: 64x for $8K/each"), owner, 64).isEmpty(), "styled malformed duplicates don't pollute prices");
     }
 
     private static void verifiesPublicOfferPayload(PlayerWarpShopTracker.Warp warp) {
