@@ -59,10 +59,14 @@ public final class ToolkitMod implements ClientModInitializer {
         if(sharedPricesEnabled)PricingSync.start(config);
         var appearanceFile=net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve(ToolkitAppearance.FILE_NAME);
         ToolkitAppearance.reload(appearanceFile);
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(mc->ItemStatsTracker.shutdown());
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(mc->{
+            ItemStatsTracker.shutdown();
+            UpdateManager.finishOnExit();
+        });
         StartupConnection.init();
         ClearHarvest.init();
         UpdateManager.cleanOldBackups();
+        UpdateManager.setAutoStage(config.autoStageUpdates);
         UpdateManager.checkForUpdatesAsync();
         new com.moneybooster.MoneyBoosterMod().onInitializeClient();FISHING.onInitializeClient();
         CATEGORY=KeyMapping.Category.register(net.minecraft.resources.Identifier.fromNamespaceAndPath("skyblocktoolkit","main"));
@@ -225,7 +229,7 @@ public final class ToolkitMod implements ClientModInitializer {
             for(String rootName:new String[]{"complexify","toolkit"}){
                 var command=ClientCommands.literal(rootName).executes(ctx->{requestedPage=0;requestedTopic=null;requested=true;return 1;});
                 command.then(ClientCommands.literal("update").executes(ctx->{UpdateManager.triggerUpdateFromCommand();return 1;}));
-                command.then(ClientCommands.literal("checkupdate").executes(ctx->{UpdateManager.triggerUpdateFromCommand();return 1;}));
+                command.then(ClientCommands.literal("checkupdate").executes(ctx->{UpdateManager.checkForUpdatesAsync();return 1;}));
                 record CommandRoute(String name,int page,String topic){}
                 CommandRoute[] routes={
                     new CommandRoute("overview",ToolkitScreen.OVERVIEW_PAGE,null),

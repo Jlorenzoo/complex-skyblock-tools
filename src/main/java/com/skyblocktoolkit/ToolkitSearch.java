@@ -222,6 +222,7 @@ public final class ToolkitSearch {
         new Entry(6,"Chat & Sounds","Sound Library & alerts","Alert sound","change audio sound effect alternative classic sample auction"),
         new Entry(6,"Updates","Auto-join","automatically connect server at launch complex hub skyblock off startup"),
         new Entry(6,"Updates","Auto-download resource pack","automatically accept download server textures complex skyblock hub startup"),
+        new Entry(6,"Updates","Automatically queue mod updates","auto update newest patch background download restart"),
         new Entry(6,"Updates","Check for updates","mod version update manager download check releases startup")
     );
 
