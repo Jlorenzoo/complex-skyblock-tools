@@ -3525,11 +3525,11 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             visibleWidget(mc, "Fish estimate source");
             scrollBottom(mc);
             clickWidget(mc, "History");
-            visibleWidget(mc, "Daily fish price refresh");
+            visibleWidget(mc, "Open Fish Shop");
             assertControls(mc);
             clickWidget(mc, "Shared");
             clickWidget(mc, "Fish");
-            visibleWidget(mc, "Daily fish price refresh");
+            visibleWidget(mc, "Open Fish Shop");
             search(mc, "observed player shops");
             clickWidget(mc, "Prices / Fish / Player shops");
             visibleWidget(mc, "Fish estimate source");
@@ -3537,9 +3537,9 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             mc.setScreenAndShow(new ToolkitScreen(null, ToolkitScreen.OVERVIEW_PAGE));
             clickWidget(mc, "Fish price history");
             visibleWidget(mc, "History");
-            visibleWidget(mc, "Daily fish price refresh");
+            visibleWidget(mc, "Open Fish Shop");
             mc.setScreenAndShow(new ToolkitScreen(null, ToolkitScreen.PRICES_PAGE, ToolkitScreen.FISH_HISTORY));
-            visibleWidget(mc, "Daily fish price refresh");
+            visibleWidget(mc, "Open Fish Shop");
 
             config.lastMenuView = com.google.gson.JsonParser.parseString(
                     "{\"page\":14,\"topics\":{\"14\":\"Player Warp fish (/pw)\"}}").getAsJsonObject();
@@ -3679,11 +3679,6 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 if(sample==0){
                     checkFishShopListings(config);
                     checkBackgroundFishShop(mc,config);
-                    press(mc,"Daily fish price refresh");
-                    check(config.dailyFishShopRefresh,"The daily refresh is opt-in");
-                    var ctor=ToolkitConfig.class.getDeclaredConstructor();ctor.setAccessible(true);
-                    check(ctor.newInstance().dailyFishShopRefresh,"The daily refresh preference persists");
-                    press(mc,"Daily fish price refresh");
                 }
                 check(config.shopFishPrice(PriceSettings.Item.COD)==1666,"Bulk reading keeps the manual estimate");
                 cod.setValue("");

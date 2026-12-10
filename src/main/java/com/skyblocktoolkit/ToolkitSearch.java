@@ -125,7 +125,6 @@ public final class ToolkitSearch {
         new Entry(ToolkitScreen.PRICES_PAGE,"Fish (/sell)","Cooked salmon /sell","server shop fish cooked salmon payout haul"),
         new Entry(ToolkitScreen.PRICES_PAGE,"Fish (/sell)","Use current shop prices","dynamic live base server shop fish /sell"),
         new Entry(ToolkitScreen.PRICES_PAGE,"Fish (/sell)","Open Fish Shop","refresh fish prices /shop 5"),
-        new Entry(ToolkitScreen.PRICES_PAGE,"Fish (/sell)","Daily fish price refresh","automatic background idle shop 5"),
         new Entry(ToolkitScreen.PRICES_PAGE,ToolkitScreen.FISH_HISTORY,"Open fish price history","daily average trend graph high low cooked cod cooked salmon pufferfish tropical fish sell prices"),
         new Entry(ToolkitScreen.PRICES_PAGE,"Shared","Refresh shared prices","sync global prices automatic community shared feed shared prices"),
 
@@ -134,7 +133,7 @@ public final class ToolkitSearch {
         new Entry(4,"HUD & Overlays","Earnings HUD","money average visibility farm farming crop earnings hud overlay all hud elements"),
         new Entry(4,"HUD & Overlays","Rune cooldowns","seasonal ability timer rune hud display toggle visibility hide disable enable cooldowns"),
         new Entry(4,"HUD & Overlays","Events HUD","events schedule countdown timer overlay individual live only"),
-        new Entry(4,"HUD & Overlays","Events","Auto-sync /events","events automatic background refresh sync schedule"),
+        new Entry(4,"HUD & Overlays","Events","Sync shared events","events automatic background refresh sync schedule"),
         new Entry(4,"HUD & Overlays","Events","Show event icons","event icons item sprites"),
         new Entry(4,"HUD & Overlays","Events","Events HUD style","event overlay appearance compact text card"),
         new Entry(4,"HUD & Overlays","Events","Events HUD scale","event overlay size"),

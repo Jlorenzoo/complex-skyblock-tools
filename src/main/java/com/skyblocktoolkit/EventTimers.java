@@ -14,6 +14,7 @@ import java.util.regex.Pattern;
 /** Only server menu lore sets the clock. Zero is not evidence that an event has started. */
 final class EventTimers {
     static final int MAX_EVENTS = 54;
+    static final long SHARED_STALE_MS = 26 * 60 * 60_000L;
     private static final long MAX_SECONDS = 366L * 86400;
     static final long SOON_MS = 60_000L, STALE_MS = 6 * 60_000L, ACTIVE_FRESH_MS = 3 * 60_000L;
     private static final Pattern STYLE = Pattern.compile("§.|[\\p{Cf}\\p{Co}]");
@@ -133,22 +134,34 @@ final class EventTimers {
     }
 
     static boolean visible(Mode mode, Timer timer, long checked, long now) {
+        return visible(mode, timer, checked, now, false);
+    }
+
+    static boolean visible(Mode mode, Timer timer, long checked, long now, boolean shared) {
         if (mode == Mode.HIDDEN) return false;
         if (mode == Mode.ALWAYS || mode == Mode.CLOCK) return true;
-        if (isActive(timer, checked, now)) return true;
-        return mode == Mode.SOON && timer.phase() == Phase.UPCOMING && now - checked < STALE_MS
+        if (isActive(timer, checked, now, shared)) return true;
+        return mode == Mode.SOON && timer.phase() == Phase.UPCOMING && now - checked < (shared ? SHARED_STALE_MS : STALE_MS)
                 && timer.remaining(now) > 0 && timer.remaining(now) <= SOON_MS;
     }
 
     static boolean isActive(Timer timer, long checked, long now) {
-        return timer.phase() == Phase.ACTIVE && now - checked < ACTIVE_FRESH_MS
+        return isActive(timer, checked, now, false);
+    }
+
+    static boolean isActive(Timer timer, long checked, long now, boolean shared) {
+        return timer.phase() == Phase.ACTIVE && now - checked < (shared && timer.deadline() > 0 ? SHARED_STALE_MS : ACTIVE_FRESH_MS)
                 && (timer.deadline() == 0 || timer.remaining(now) > 0);
     }
 
     static String display(Timer timer, Mode mode, long checked, long now, ZoneId zone) {
-        if (now - checked >= STALE_MS) return "Needs sync";
+        return display(timer, mode, checked, now, zone, false);
+    }
+
+    static String display(Timer timer, Mode mode, long checked, long now, ZoneId zone, boolean shared) {
+        if (now - checked >= (shared ? SHARED_STALE_MS : STALE_MS)) return "Needs sync";
         if (timer.phase() == Phase.UNKNOWN) return "No timer";
-        if (isActive(timer, checked, now)) {
+        if (isActive(timer, checked, now, shared)) {
             return timer.deadline() == 0 ? "Live" : "Live · " + duration(timer.remaining(now));
         }
         if (timer.remaining(now) == 0 || timer.phase() == Phase.ACTIVE) return "Awaiting update";

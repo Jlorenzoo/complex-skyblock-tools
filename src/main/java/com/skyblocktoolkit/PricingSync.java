@@ -43,6 +43,8 @@ final class PricingSync {
         nextEditCheck = now + EDIT_CHECK_MS;
         JsonObject local = snapshot(config);
         JsonObject changes = edits(local, config.sharedPriceBaseline);
+        // The hosted collector owns published shop observations. Manual menu reads stay local.
+        changes.keySet().removeIf(key -> key.startsWith("quote_"));
         if (changes.isEmpty() && now < nextCheck) return;
         var work = CompletableFuture.supplyAsync(() -> {
             try {
@@ -89,6 +91,14 @@ final class PricingSync {
             JsonElement value = result.get(key);
             if (value == null) continue;
             baseline.add(key, value);
+            if (key.startsWith("quote_")) {
+                var remote = value instanceof JsonObject saved ? ShopFishPrices.Quote.fromJson(saved) : null;
+                var cached = current.get(key) instanceof JsonObject saved ? ShopFishPrices.Quote.fromJson(saved) : null;
+                if (remote != null && (cached == null || remote.observedAt() >= cached.observedAt()) && !current.get(key).equals(value)) {
+                    incoming.add(key, value);
+                }
+                continue;
+            }
             if (current.get(key).equals(completed.local().get(key)) && !current.get(key).equals(value)) incoming.add(key, value);
         }
         if (!incoming.isEmpty()) {

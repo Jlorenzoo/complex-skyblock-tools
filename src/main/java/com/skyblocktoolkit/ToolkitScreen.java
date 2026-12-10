@@ -1380,7 +1380,7 @@ public final class ToolkitScreen extends Screen {
         }
         if (topic("Fish (/sell)")) {
             toggle("Use current shop prices", 16, () -> cfg.useLiveShopPrices, () -> { cfg.useLiveShopPrices = !cfg.useLiveShopPrices; clearBody(); buildBody(); });
-            toggle("Daily fish price refresh", "Updates while idle with the shop hidden.", 42, () -> cfg.dailyFishShopRefresh, () -> cfg.dailyFishShopRefresh = !cfg.dailyFishShopRefresh);
+            label("Shared fish prices update hourly.", 42);
             int st = settingTop("Open Fish Shop", 74, 20);
             if (st >= 0) {
                 var shop = addAction(() -> "Open Fish Shop", st, 0, layout.bodyWidth() / 2, () -> ShopFishTracker.openList(Minecraft.getInstance()));
@@ -1396,8 +1396,7 @@ public final class ToolkitScreen extends Screen {
                 button("Open fish price history", 4, () -> openTarget(PRICES_PAGE, FISH_HISTORY, null));
                 return;
             }
-            toggle("Daily fish price refresh", "Checks while connected to Complex and idle.", 16,
-                () -> cfg.dailyFishShopRefresh, () -> cfg.dailyFishShopRefresh = !cfg.dailyFishShopRefresh);
+            label("Shared fish prices update hourly.", 16);
             var shop = addAction(() -> "Open Fish Shop", relativeTop(40), 0, layout.bodyWidth() / 2,
                 () -> ShopFishTracker.openList(Minecraft.getInstance()));
             shop.active = ShopFishTracker.available(Minecraft.getInstance());
@@ -1607,7 +1606,7 @@ public final class ToolkitScreen extends Screen {
 
     private void eventAppearanceSettings(ToolkitConfig cfg, int top) {
         openServerEventsButton(top);
-        toggleCell("Auto-sync /events", top + 24, 0, () -> cfg.eventAutoSync, () -> cfg.eventAutoSync = !cfg.eventAutoSync);
+        toggleCell("Sync shared events", top + 24, 0, () -> cfg.eventAutoSync, () -> cfg.eventAutoSync = !cfg.eventAutoSync);
         toggleCell("Show event icons", top + 24, 1, () -> cfg.eventIcons, () -> cfg.eventIcons = !cfg.eventIcons);
         intSlider("Events HUD scale", top + 48, cfg.eventHudScale, 60, 150, "%d%%", scale -> cfg.eventHudScale = scale);
         int bottom = styleSetting("Events HUD style", top + 72, EventsHud.Style.values(), () -> cfg.eventHudStyle,
