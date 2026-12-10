@@ -857,7 +857,8 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         }
 
         private ChestHaulLayout.Panels haulLayout() {
-            return ChestHaulLayout.at(leftPos, topPos, imageWidth, imageHeight, width, height);
+            return ChestHaulLayout.at(leftPos, topPos, imageWidth, imageHeight, width, height,
+                ToolkitConfig.get().haulOverlayStyle == ChestHaul.Style.CARD);
         }
 
         MouseButtonEvent haulClick() {

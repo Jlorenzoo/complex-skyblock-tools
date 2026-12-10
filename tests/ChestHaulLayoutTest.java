@@ -29,6 +29,34 @@ public final class ChestHaulLayoutTest {
         var clipped = ChestHaulLayout.at(50, -20, 176, 166, 276, 132);
         check(!clipped.left().visible() && !clipped.right().visible(), "too-short viewports do not overlap rows");
         check(clipped.add() == null, "no scan button over a clipped chest");
+        check(ChestHaul.Style.fromConfig("CARD") == ChestHaul.Style.CARD, "existing default migrates to the integrated frame");
+        check(ChestHaul.Style.fromConfig("VANILLA") == ChestHaul.Style.VANILLA, "native texture style remains selectable");
+        for (int h : new int[] {150, 166, 222}) {
+            for (int w : new int[] {326, 333, 560, 854}) {
+                int left = (w - 176) / 2;
+                var frame = ChestHaulLayout.at(left, 12, 176, h, w, 320, true);
+                check(frame.left().visible() && frame.right().visible(), "compact chest still has readable rails");
+                check(frame.left().width() == Math.min(left - ChestHaulLayout.EDGE, ChestHaulLayout.INTEGRATED_MAX_W),
+                    "integrated wings are capped at the approved width");
+                check(frame.add().x() == frame.left().x() + 1
+                    && frame.add().x() + frame.add().width() == left - 2
+                    && frame.reset().x() == left + 176 + 2
+                    && frame.reset().x() + frame.reset().width() == frame.right().x() + frame.right().width() - 1,
+                    "the footer reaches both frame edges without covering the chest seam");
+                check(frame.footerY() == frame.summaryY() + frame.summaryHeight()
+                    && frame.footerY() + ChestHaulLayout.INTEGRATED_FOOTER_H == frame.bottom() - 3,
+                    "profit and refresh sit just above the frame-flush buttons");
+                int step = Math.min(22, (frame.summaryY() - frame.metricsY() - 4) / 3);
+                check(step >= 16 && frame.metricsY() + 3 * step < frame.summaryY(),
+                    "readable valuation rows clear the footer on both chest heights");
+            }
+        }
+        var narrowFrame = ChestHaulLayout.at(61, 20, 176, 166, 298, 240, true);
+        check(!narrowFrame.left().visible() && !narrowFrame.right().visible() && narrowFrame.add().y() >= narrowFrame.bottom(),
+            "a narrow viewport still gets a scan button without unreadable wings");
+        var clippedFrame = ChestHaulLayout.at(112, -5, 176, 166, 400, 240, true);
+        check(!clippedFrame.left().visible() && !clippedFrame.right().visible(),
+            "do not draw a frame over the content of a vertically clipped chest");
         var config = ToolkitConfig.get();
         for (var bonus : CurrentHaul.SellBonus.values()) config.setHaulSellBonus(bonus, false);
         config.setHaulSellBonus(CurrentHaul.SellBonus.MISSION, true);

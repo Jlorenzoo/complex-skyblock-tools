@@ -20,7 +20,8 @@ import static com.skyblocktoolkit.ChestHaulLayout.*;
 
 public final class ChestHaul {
     public enum Style {
-        CARD("Match chest", "Uses the same container texture and font as your chest"),
+        CARD("Integrated", "Compact translucent panels with a continuous chest frame"),
+        VANILLA("Match chest", "Uses the same container texture and font as your chest"),
         CLEAN("Clean text", "Docked frame with simplified value rows"),
         STRIPS("Slim strips", "Tinted rows with accent bars"),
         THEMED("Complexify card", "Theme-aware card with best-payout highlight"),
@@ -29,7 +30,7 @@ public final class ChestHaul {
         Style(String label, String description) { this.label = label; this.description = description; }
         public static Style fromConfig(String v) {
             if (v == null) return CARD;
-            return switch (v) { case "CLEAN" -> CLEAN; case "STRIPS" -> STRIPS; case "THEMED" -> THEMED; case "CLASSIC" -> CLASSIC; default -> CARD; };
+            return switch (v) { case "VANILLA" -> VANILLA; case "CLEAN" -> CLEAN; case "STRIPS" -> STRIPS; case "THEMED" -> THEMED; case "CLASSIC" -> CLASSIC; default -> CARD; };
         }
     }
 
@@ -48,6 +49,7 @@ public final class ChestHaul {
     private final AbstractContainerScreen<?> screen;
     private Button addButton, resetButton;
     private ChestHaulLayout.Panels panels;
+    private Style registeredStyle;
     private long nextPreviewScan;
     private CurrentHaul.Contents preview;
     private boolean held, capturedClick, saved, confirmingReset, resetFailed;
@@ -61,15 +63,16 @@ public final class ChestHaul {
         String title = screen.getTitle().getString();
         if (storageSlots(screen.getMenu()) == 0 || ShopFishTracker.isServerShop(title) || ShopFishPrices.fromShopTitle(title) != null || AuctionSlotOverlay.isAuctionOrBidWars(title)) return;
 
-        panels = ChestHaulLayout.at(left, top, width, height, screenWidth, screenHeight);
+        registeredStyle = ToolkitConfig.get().haulOverlayStyle;
+        panels = ChestHaulLayout.at(left, top, width, height, screenWidth, screenHeight, registeredStyle == Style.CARD);
         if (panels.reset() != null) {
             var reset = panels.reset();
-            resetButton = action("Reset", this::resetHaul, reset);
+            resetButton = action("Reset", this::resetHaul, reset, false);
             resetButton.setTooltip(Tooltip.create(Component.literal("Clear all saved scans from Current Haul")));
         }
         if (panels.add() != null) {
             var add = panels.add();
-            addButton = action("Add to Haul", this::capture, add);
+            addButton = action("Add to Haul", this::capture, add, true);
             addButton.setTooltip(Tooltip.create(Component.literal("Scan chest & shulkers into Current Haul")));
         }
         ScreenKeyboardEvents.allowKeyPress(screen).register((cur, key) -> {
@@ -101,8 +104,11 @@ public final class ChestHaul {
         ScreenEvents.remove(screen).register(cur -> held = confirmingReset = false);
     }
 
-    private static Button action(String title, Runnable click, ActionBounds bounds) {
-        if (ToolkitConfig.get().haulOverlayStyle == Style.CARD) {
+    private Button action(String title, Runnable click, ActionBounds bounds, boolean add) {
+        if (registeredStyle == Style.CARD) {
+            return ChestHaulIntegrated.action(title, click, bounds, add, add ? panels.left().visible() : panels.right().visible());
+        }
+        if (registeredStyle == Style.VANILLA) {
             return Button.builder(Component.literal(title), ignore -> click.run())
                 .bounds(bounds.x(), bounds.y(), bounds.width(), BUTTON_H).build();
         }
@@ -126,12 +132,13 @@ public final class ChestHaul {
             preview = scan(screen.getMenu());
             nextPreviewScan = now + 200;
             long wallTime = System.currentTimeMillis();
-            sellChecked = "/sell  " + FishPriceFreshness.checked(cfg.lastFishShopCheck(), wallTime);
-            marketChecked = "/pw  " + (cfg.liveFishPrices ? FishPriceFreshness.checked(market.checkedAt(), wallTime) : "manual");
+            sellChecked = FishPriceFreshness.checked(cfg.lastFishShopCheck(), wallTime);
+            marketChecked = (cfg.liveFishPrices ? FishPriceFreshness.checked(market.checkedAt(), wallTime) : "manual");
         }
         boolean shulker = screen.getMenu() instanceof ShulkerBoxMenu;
         var total = haul.totals();
-        var style = cfg.haulOverlayStyle;
+        var style = registeredStyle;
+        if (style == Style.CARD) ChestHaulIntegrated.frame(g, panels);
         var colors = ToolkitTheme.palette();
         boolean icons = cfg.haulOverlayShowIcons;
         if (panels.left().visible()) {
@@ -140,15 +147,15 @@ public final class ChestHaul {
                 preview.fish() + " fish" + (preview.unknownBoxes() == 0 ? "" : " · " + preview.unknownBoxes() + " hidden"),
                 stats(preview, cfg, market).metrics(), style, icons, shulker);
             renderPriceChecks(g, client.font, panels.left(), panels.summaryY(), panels.summaryHeight(),
-                sellChecked, marketChecked, colors, style == Style.CARD);
+                sellChecked, marketChecked, colors, style);
         }
         if (panels.right().visible()) {
             var sale = stats(total, cfg, market);
             renderRail(g, client.font, panels, panels.right(), true, "Current Haul", haulIcon(),
                 total.fish() + " fish · " + haul.entries().size() + " saved", sale.metrics(), style, icons, shulker);
-            renderProfit(g, client.font, panels, total, sale, style == Style.CARD);
+            renderProfit(g, client.font, panels, total, sale, style);
         }
-        renderGcRate(g, client.font, screen.width, cfg.prices.cashPerGc(), colors, style == Style.CARD, shulker);
+        renderGcRate(g, client.font, screen.width, cfg.prices.cashPerGc(), colors, style == Style.VANILLA, shulker);
         if (addButton != null) {
             addButton.setMessage(Component.literal(!feedback.isEmpty() ? feedback : saved ? "Added" : "Add to Haul"));
             addButton.extractRenderState(g, mouseX, mouseY, tick);
@@ -166,15 +173,21 @@ public final class ChestHaul {
             new Metric("/sell · 320%", "78.0M IGM", COLOR_BOOSTED, boostedIcon(), false, true),
             new Metric("Player shops", "30.3M IGM", COLOR_SHOPS, shopIcon(), false, false)
         };
-        var layout = ChestHaulLayout.at(143, 0, 176, 166, 462, 166);
-        ToolkitTheme.previewStage(g, x, y, w, h, 140, layout.height(), 0.30f, 1.0f,
+        boolean integrated = style == Style.CARD;
+        int previewWidth = integrated ? INTEGRATED_MAX_W : 140;
+        var layout = ChestHaulLayout.at(143, 0, 176, 166, 462, 166, integrated);
+        ToolkitTheme.previewStage(g, x, y, w, h, previewWidth, layout.height(), 0.30f, 1.0f,
             () -> {
-                var rail = new Rail(0, 140);
+                var rail = new Rail(0, previewWidth);
+                if (integrated) ChestHaulIntegrated.previewFrame(g, rail, layout.height());
                 var colors = ToolkitTheme.palette();
                 renderRail(g, mc.font, layout, rail, false, "This chest", chestIcon(), "3242 fish", sample, style, icons, false);
                 renderPriceChecks(g, mc.font, rail, layout.summaryY(), layout.summaryHeight(),
-                    "/sell  14:32", "/pw  14:28", colors, style == Style.CARD);
-                if (style == Style.CARD) {
+                    "14:32", "14:28", colors, style);
+                if (integrated) {
+                    ChestHaulIntegrated.footer(g, mc.font, 1, layout.footerY(), rail.width() - 2, INTEGRATED_FOOTER_H,
+                        "Add to Haul", true, true, false);
+                } else if (style == Style.VANILLA) {
                     ChestHaulSkin.inset(g, PAD, layout.footerY(), rail.width() - 2 * PAD, BUTTON_H);
                     ChestHaulSkin.text(g, mc.font, "Add to Haul", PAD + 5, layout.footerY() + 4,
                         rail.width() - 2 * PAD - 10, ChestHaulSkin.TEXT, 0.85f);
@@ -201,6 +214,17 @@ public final class ChestHaul {
     private static void renderRail(GuiGraphicsExtractor g, Font f, Panels p, Rail rail, boolean right,
                                    String title, ItemStack icon, String count, Metric[] metrics, Style style, boolean icons, boolean shulker) {
         if (style == Style.CARD) {
+            ChestHaulIntegrated.header(g, f, rail, p.top(), title, icon, count, icons);
+            for (int i = 0; i < metrics.length; i++) {
+                var metric = metrics[i];
+                String boost = i == 1 ? metric.label().substring("/sell · ".length()) : "";
+                String value = metric.value();
+                if (value.endsWith(" IGM")) value = value.substring(0, value.length() - 4);
+                ChestHaulIntegrated.row(g, f, p, rail, i, metric.icon(), icons, value, boost, metric.partial());
+            }
+            return;
+        }
+        if (style == Style.VANILLA) {
             renderVanillaRail(g, f, p, rail, right, title, icon, count, metrics, icons, shulker);
             return;
         }
@@ -279,11 +303,17 @@ public final class ChestHaul {
     }
 
     private static void renderPriceChecks(GuiGraphicsExtractor g, Font f, Rail rail, int y, int h,
-                                          String sell, String market, ToolkitPalette colors, boolean vanilla) {
+                                          String sell, String market, ToolkitPalette colors, Style style) {
+        if (style == Style.CARD) {
+            ChestHaulIntegrated.refresh(g, f, rail, y, sell, market);
+            return;
+        }
+        sell = "/sell  " + sell;
+        market = "/pw  " + market;
         // Keep this quieter than the valuation rows and net profit card.
         int x = rail.x() + PAD + 5, w = rail.width() - 2 * PAD - 10;
         int top = y + (h - 25) / 2;
-        if (vanilla) {
+        if (style == Style.VANILLA) {
             ChestHaulSkin.text(g, f, "Price checks", x, top, w, ChestHaulSkin.MUTED, 0.71f);
             ChestHaulSkin.text(g, f, sell, x, top + 8, w, ChestHaulSkin.MUTED, 0.71f);
             ChestHaulSkin.text(g, f, market, x, top + 17, w, ChestHaulSkin.MUTED, 0.71f);
@@ -310,14 +340,20 @@ public final class ChestHaul {
         drawFit(g, f, label, x, 9, textWidth, colors.muted(), 0.73f, false);
     }
 
-    private static void renderProfit(GuiGraphicsExtractor g, Font f, Panels p, CurrentHaul.Contents total, Sale sale, boolean vanilla) {
+    private static void renderProfit(GuiGraphicsExtractor g, Font f, Panels p, CurrentHaul.Contents total, Sale sale, Style style) {
         var colors = ToolkitTheme.palette();
         var rail = p.right();
         int y = p.summaryY(), h = p.summaryHeight();
         boolean empty = total.fish() == 0 && !sale.value().partial();
         boolean unpriced = sale.value().partial() && sale.value().igm() == 0;
         double net = sale.estimate().netBoostedGross();
-        if (vanilla) {
+        if (style == Style.CARD) {
+            String amount = empty ? "No haul yet" : unpriced ? "Unpriced" : fmtIgm(net, sale.value().partial());
+            String cost = CurrentHaul.SELL_BOOSTER_GC + " GC / " + CompactMoney.display(sale.estimate().boosterCost()) + " IGM booster";
+            ChestHaulIntegrated.profit(g, f, rail, y, amount, cost, empty || unpriced || net == 0 ? 0 : net < 0 ? -1 : 1);
+            return;
+        }
+        if (style == Style.VANILLA) {
             int x = rail.x() + PAD, width = rail.width() - 2 * PAD;
             int start = y + (h - 30) / 2;
             int tone = empty || unpriced || net == 0 ? ChestHaulSkin.MUTED : net < 0 ? ChestHaulSkin.LOSS : ChestHaulSkin.PROFIT;
