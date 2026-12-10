@@ -27,8 +27,8 @@ public final class UpdateManager {
         ERROR
     }
 
-    private static final String DEFAULT_REPO = "Jlorenzoo/complex-skyblock-tools";
-    private static final String GITHUB_API_URL = "https://api.github.com/repos/" + DEFAULT_REPO + "/releases?per_page=30";
+    private static final String GITHUB_API_URL = "https://api.github.com/repos/"
+            + UpdateChannel.RELEASE_FEED_REPO + "/releases?per_page=30";
 
     private static volatile State state = State.IDLE;
     private static volatile String latestVersion = "";
@@ -115,8 +115,7 @@ public final class UpdateManager {
                         }
                     }
 
-                    if (!assetUrl.isEmpty() && !assetUrl.startsWith("https://github.com/" + DEFAULT_REPO + "/releases/download/")
-                            && !assetUrl.startsWith("https://github.com/Jlorenzoo/complex-skyblock-tools/releases/download/")) {
+                    if (!assetUrl.isEmpty() && !UpdateChannel.isTrustedDownloadUrl(assetUrl)) {
                         throw new SecurityException("Untrusted download URL domain: " + assetUrl);
                     }
 

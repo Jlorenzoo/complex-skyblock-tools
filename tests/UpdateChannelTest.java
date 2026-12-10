@@ -34,7 +34,16 @@ public final class UpdateChannelTest {
         check(UpdateChannel.matches("complexify-2.0.258+mc1.21.11.jar", "2.0.258", "1.21.11"));
         check(UpdateChannel.matches("skyblock-toolkit-2.0.258+mc1.21.11.jar", "2.0.258", "1.21.11"));
         check(UpdateChannel.matches("skyblock-toolkit-2.0.258+mc26.2.jar", "2.0.258", "26.2"));
-        System.out.println("PASS: releases and update assets stay on the correct Minecraft version");
+        for (String repo : new String[] {"complex-skyblock-tools", "complexify"}) {
+            String prefix = "https://github.com/Jlorenzoo/" + repo + "/releases/download/";
+            check(UpdateChannel.isTrustedDownloadUrl(prefix + "v2.0.258/skyblock-toolkit-2.0.258%2Bmc1.21.11.jar"));
+            check(UpdateChannel.isTrustedDownloadUrl(prefix + "v2.0.258/skyblock-toolkit-2.0.258+mc26.2.jar"));
+        }
+        check(!UpdateChannel.isTrustedDownloadUrl("https://github.com/SomeoneElse/complexify/releases/download/v2.0.258/test.jar"));
+        check(!UpdateChannel.isTrustedDownloadUrl("https://github.com/Jlorenzoo/complexify/releases/tag/v2.0.258"));
+        check(!UpdateChannel.isTrustedDownloadUrl("https://example.com/Jlorenzoo/complexify/releases/download/v2.0.258/test.jar"));
+        check(!UpdateChannel.isTrustedDownloadUrl(""));
+        System.out.println("PASS: update assets stay on the right Minecraft version and support both repository names");
     }
     private static void check(boolean ok) { if (!ok) throw new AssertionError(); }
 }
