@@ -78,9 +78,52 @@ public final class ShopFishTracker {
         return quotes;
     }
 
+    private static final List<ShopFishPrices> HISTORY_BASKET = List.of(
+        ShopFishPrices.COOKED_COD, ShopFishPrices.COOKED_SALMON, ShopFishPrices.PUFFERFISH, ShopFishPrices.TROPICAL_FISH);
+
     static boolean saveQuotes(ToolkitConfig config, Map<ShopFishPrices, ShopFishPrices.Quote> quotes) {
+        return saveQuotes(config, quotes, false);
+    }
+
+    static boolean saveQuotes(ToolkitConfig config, Map<ShopFishPrices, ShopFishPrices.Quote> quotes, boolean forceBatch) {
+        boolean batch = false;
+        long checkedAt = 0;
+        if (FishPriceHistory.completeBasket(quotes)) {
+            checkedAt = quotes.get(HISTORY_BASKET.getFirst()).observedAt();
+            for (var fish : HISTORY_BASKET) {
+                if (checkedAt <= 0 || quotes.get(fish).observedAt() != checkedAt) { checkedAt = 0; break; }
+            }
+        }
+        if (checkedAt > 0) {
+            var day = SharedFishHistory.dayOf(checkedAt);
+            long previousStamp = -1;
+            batch = forceBatch;
+            for (var fish : HISTORY_BASKET) {
+                var old = config.shopQuote(fish);
+                var price = quotes.get(fish);
+                if (old == null || !SharedFishHistory.dayOf(old.observedAt()).equals(day)
+                        || old.current() != price.current() || (price.base() > 0 && old.base() != price.base())
+                        || (previousStamp != -1 && old.observedAt() != previousStamp)) batch = true;
+                if (old != null) {
+                    previousStamp = old.observedAt();
+                    // Never downgrade the stored quotes or their provenance on clock rollback.
+                    if (old.observedAt() >= checkedAt) { batch = false; break; }
+                }
+            }
+        }
         boolean changed = false;
-        for (var entry : quotes.entrySet()) changed |= config.observeShopFish(entry.getKey(), entry.getValue());
+        for (var entry : quotes.entrySet()) {
+            var fish = entry.getKey();
+            var price = entry.getValue();
+            if (batch && HISTORY_BASKET.contains(fish)) {
+                var old = config.shopQuote(fish);
+                double base = price.base() > 0 || old == null ? price.base() : old.base();
+                config.applyShopQuote(fish, new ShopFishPrices.Quote(base, price.current(), checkedAt));
+                changed = true;
+            } else if (config.shopQuote(fish) == null || price.observedAt() >= config.shopQuote(fish).observedAt()) {
+                changed |= config.observeShopFish(fish, price);
+            }
+        }
         return changed;
     }
 

@@ -79,13 +79,124 @@ public final class FishPriceHistoryTest {
         check(FishPriceHistory.strongestWeekday(java.util.Collections.nCopies(7, new FishPriceHistory.Weekday(4, 2))) == -1,
                 "do not nominate a day when every day is similar");
 
+        testSharedFeed(path.getParent());
+        testQuoteBatch();
+
         Files.writeString(path, "broken");
         var corrupt = new FishPriceHistory(path, zone);
         check(!corrupt.error().isEmpty() && !corrupt.observe(basket(900), time("2026-12-11T09:00:00Z")), "corrupt file is not overwritten");
         check(Files.readString(path).equals("broken"), "original data kept for recovery");
         Files.delete(path);
         Files.delete(path.getParent());
-        System.out.println("PASS: complete fish basket, local calendar, no fabricated data, trend, save & reload");
+        System.out.println("PASS: complete fish basket, calendar, trend, shared HTTP lease, cache, public quote batch, offline fallback");
+    }
+
+    private static void testSharedFeed(java.nio.file.Path folder) throws Exception {
+        long now = time("2026-12-10T23:15:00Z");
+        String valid = """
+            {"day":"2026-12-11","samples":[{"date":"2026-12-11","checkedAt":%d,"cookedCod":2010,
+            "cookedSalmon":2020,"pufferfish":2030,"tropicalFish":2040}]}
+            """.formatted(now);
+        var expected = SharedFishHistory.parseSnapshot(valid);
+        var today = expected.day();
+        for (String invalid : java.util.List.of(valid.replace("2026-12-11","2026-12-10"),
+                valid.replace("2010","\"2010\""), valid.replace("2040","0"),
+                valid.replace("}]}","}," + valid.substring(valid.indexOf('[', 0) + 1).split("]")[0] + "]}"))) {
+            try {
+                SharedFishHistory.parseSnapshot(invalid);
+                throw new AssertionError("Invalid shared series accepted");
+            } catch (IllegalArgumentException accepted) {}
+        }
+
+        var localPath = folder.resolve("local.json");
+        var local = new FishPriceHistory(localPath, ZoneId.of("Pacific/Auckland"));
+        check(local.observe(basket(1_000), now - 18 * 60 * 60_000), "local old day");
+        check(local.observe(basket(1_500), now + 60_000), "local same Amsterdam day as shared");
+        var shared = local.forDisplay(expected.samples());
+        check(shared.latest(today).average() == 2025 && shared.latest(today.minusDays(1)) == null,
+            "shared chart matches the site and does not add local observations");
+        var fallback = local.forDisplay(java.util.List.of());
+        check(fallback.latest(today).average() == 1500 && fallback.latest(today.minusDays(1)).average() == 1000,
+            "local-only fallback uses comparable Amsterdam dates");
+        check(local.latest(today).average() == 1_500, "local store remains untouched");
+
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        var posts = new java.util.concurrent.atomic.AtomicInteger();
+        var requireEmpty = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var outage = new java.util.concurrent.atomic.AtomicBoolean();
+        server.createContext("/history", request -> {
+            try (request) {
+                String payload = valid;
+                if ("POST".equals(request.getRequestMethod())) {
+                    if (request.getRequestBody().read() != -1) requireEmpty.set(false);
+                    payload = "{\"day\":\"2026-12-11\",\"collect\":" + (posts.getAndIncrement() == 0) + "}";
+                }
+                byte[] data = payload.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                request.sendResponseHeaders(outage.get() ? 503 : 200, data.length);
+                request.getResponseBody().write(data);
+            }
+        });
+        var cache = folder.resolve("shared.json");
+        server.start();
+        try {
+            var uri = java.net.URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/history");
+            var feed = new SharedFishHistory(uri, cache);
+            await(() -> feed.hasDay(today), () -> feed.tick(0));
+            check(feed.status().equals("Shared history") && feed.view(local).latest(today).average() == 2025, "GET loads and caches public samples");
+            var granted = feed.claim().get(5, java.util.concurrent.TimeUnit.SECONDS);
+            var denied = feed.claim().get(5, java.util.concurrent.TimeUnit.SECONDS);
+            check(requireEmpty.get() && BackgroundFishShop.mayCollect(granted, 100, now, false), "authenticated identity not needed; no-body grant allows idle scan");
+            check(!BackgroundFishShop.mayCollect(denied, 100, now, true), "another client has the lease");
+            check(!BackgroundFishShop.mayCollect(granted, 31_000, now, true)
+                && !BackgroundFishShop.mayCollect(granted, 100, now + 86_400_000, true), "late and rollover grants are discarded");
+            outage.set(true);
+            var unavailable = feed.claim().get(5, java.util.concurrent.TimeUnit.SECONDS);
+            check(unavailable == null && BackgroundFishShop.mayCollect(unavailable, 100, now, true)
+                && !BackgroundFishShop.mayCollect(unavailable, 100, now, false), "outage uses only the legacy due condition");
+            var restarted = new SharedFishHistory(uri, cache);
+            await(() -> restarted.hasDay(today), () -> restarted.tick(0));
+            check(restarted.status().equals("Saved shared history") && restarted.view(local).latest(today).average() == 2025,
+                "restart during outage keeps last good shared values");
+        } finally {
+            server.stop(0);
+            Files.deleteIfExists(localPath);
+            Files.deleteIfExists(cache);
+        }
+    }
+
+    private static void await(java.util.function.BooleanSupplier ready, Runnable tick) throws Exception {
+        for (int attempts = 0; attempts < 500; attempts++) {
+            tick.run();
+            if (ready.getAsBoolean()) return;
+            Thread.sleep(10);
+        }
+        throw new AssertionError("Timed out waiting for shared feed");
+    }
+
+    private static void testQuoteBatch() {
+        var config = ToolkitConfig.get();
+        var fish = java.util.List.of(ShopFishPrices.COOKED_COD, ShopFishPrices.COOKED_SALMON,
+            ShopFishPrices.PUFFERFISH, ShopFishPrices.TROPICAL_FISH);
+        var original = new EnumMap<ShopFishPrices, ShopFishPrices.Quote>(ShopFishPrices.class);
+        long earlier = time("2026-12-10T15:00:00Z"), later = time("2026-12-10T23:15:00Z");
+        var quotes = new EnumMap<ShopFishPrices, ShopFishPrices.Quote>(ShopFishPrices.class);
+        try {
+            for (var item : fish) {
+                original.put(item, config.shopQuote(item));
+                config.applyShopQuote(item, new ShopFishPrices.Quote(500, 700, earlier));
+                quotes.put(item, new ShopFishPrices.Quote(500, 700, later));
+            }
+            var baseline = PricingSync.snapshot(config);
+            check(ShopFishTracker.saveQuotes(config, quotes), "new Amsterdam day persists unchanged price batch");
+            var changes = PricingSync.edits(PricingSync.snapshot(config), baseline);
+            check(changes.size() == 4 && fish.stream().allMatch(item -> changes.getAsJsonObject("quote_" + item.name())
+                    .get("observedAt").getAsLong() == later), "existing patch sends exactly the four matching public observations");
+            quotes.replaceAll((item, quote) -> new ShopFishPrices.Quote(500, 700, later + 100));
+            check(!ShopFishTracker.saveQuotes(config, quotes), "repeated same-day prices do not spam updates");
+            check(ShopFishTracker.saveQuotes(config, quotes, true), "explicit leased scan restamps all four if needed");
+        } finally {
+            original.forEach(config::applyShopQuote);
+        }
     }
 
     private static EnumMap<ShopFishPrices, ShopFishPrices.Quote> basket(double avg) {

@@ -2,6 +2,7 @@ package com.skyblocktoolkit;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.game.ClientboundOpenScreenPacket;
@@ -20,6 +21,8 @@ public final class BackgroundFishShop {
     private static ClientPacketListener connection;
     private static Scan scan;
     private static long retryAt;
+    private static long requestedAt, claimAt;
+    private static CompletableFuture<SharedFishHistory.Lease> lease;
     private static int closingId;
     private static long closingUntil;
     private static long idleSince;
@@ -38,12 +41,14 @@ public final class BackgroundFishShop {
         if (connection != listener) {
             connection = listener;
             scan = null;
+            lease = null;
             closingId = 0;
             position = null;
         }
         var config = ToolkitConfig.get();
         if ((!config.dailyFishShopRefresh && scan == null) || !ShopFishTracker.available(mc)) {
             position = null;
+            lease = null;
             return;
         }
 
@@ -59,13 +64,40 @@ public final class BackgroundFishShop {
             return;
         }
 
-        if (BackgroundTreasureMenu.isScanning()) return;
-        if (idle && now - idleSince >= IDLE_MS && (retryAt == 0 || now >= retryAt)
-                && due(System.currentTimeMillis(), config.lastDailyFishShopRefresh, FishPriceHistory.get())) {
-            retryAt = now + RETRY_MS;
-            scan = new Scan(now);
-            listener.sendCommand(ShopFishTracker.LIST_COMMAND);
+        if (BackgroundTreasureMenu.isScanning() || !idle || now - idleSince < IDLE_MS) return;
+        long wall = System.currentTimeMillis();
+        boolean localDue = due(wall, config.lastDailyFishShopRefresh, FishPriceHistory.get());
+        if (!SharedFishHistory.enabled()) {
+            if (localDue && (retryAt == 0 || now >= retryAt)) startScan(listener, now);
+            return;
         }
+
+        var history = SharedFishHistory.get();
+        history.tick(now);
+        if (lease != null && lease.isDone()) {
+            var result = lease.getNow(null);
+            lease = null;
+            // Do not run stale grants after a pause or date rollover.
+            if (mayCollect(result, now - requestedAt, wall, localDue)) {
+                startScan(listener, now);
+            }
+            return;
+        }
+        if (lease != null || (claimAt != 0 && now < claimAt) || (retryAt != 0 && now < retryAt)
+                || history.canSkipClaim(SharedFishHistory.dayOf(wall))) return;
+        requestedAt = now;
+        claimAt = now + 120_000; // Let a short lease held by another client expire before retrying.
+        lease = history.claim();
+    }
+
+    static boolean mayCollect(SharedFishHistory.Lease lease, long elapsed, long wall, boolean localDue) {
+        return elapsed >= 0 && elapsed <= 30_000 && (lease == null ? localDue : lease.valid(wall));
+    }
+
+    private static void startScan(ClientPacketListener listener, long now) {
+        retryAt = now + RETRY_MS;
+        scan = new Scan(now);
+        listener.sendCommand(ShopFishTracker.LIST_COMMAND);
     }
 
     static boolean due(long now, long lastRefresh) {
@@ -152,7 +184,7 @@ public final class BackgroundFishShop {
         var config = ToolkitConfig.get();
         var quotes = ShopFishTracker.listingQuotes(completed.items(), now);
         if (FishPriceHistory.completeBasket(quotes)) FishPriceHistory.get().observe(quotes, now);
-        boolean changed = ShopFishTracker.saveQuotes(config, quotes);
+        boolean changed = ShopFishTracker.saveQuotes(config, quotes, true);
         if (!quotes.isEmpty()) changed |= config.recordFishShopCheck(now);
         if (quotes.size() == ShopFishPrices.values().length
                 && quotes.values().stream().allMatch(quote -> quote.current() > 0)) {
