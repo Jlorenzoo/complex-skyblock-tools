@@ -16,6 +16,8 @@ import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import org.lwjgl.glfw.GLFW;
 
+import static com.skyblocktoolkit.ChestHaulLayout.*;
+
 public final class ChestHaul {
     public enum Style {
         CARD("Unified card", "Sleek glass card with icons & accents"),
@@ -33,7 +35,7 @@ public final class ChestHaul {
 
     public interface ContainerAccess { void toolkit$registerHaul(Minecraft client); }
 
-    private static final int BUTTON_H = 18, GAP = 4, PANEL_H = 103, PANEL_MAX_W = 144, MIN_BTN_W = 66, EDGE = 3;
+    private static final int MIN_BTN_W = 66;
     private static final int COLOR_BASE = 0xFFF2C14E, COLOR_BOOSTED = ToolkitTheme.MONEY_TIMER, COLOR_SHOPS = 0xFF56CCF2,
         COLOR_CRIMSON = 0xFFE5254A, COLOR_LABEL = 0xFFB8C0CE, COLOR_MUTED = 0xFF8B93A3, COLOR_VALUE = 0xFFF5F7FB,
         BG_CARD = 0xC60C0F15, BG_STRIP = 0xB20C0F15, BORDER_GLASS = 0x28FFFFFF, DIVIDER_GLASS = 0x1EFFFFFF;
@@ -48,7 +50,7 @@ public final class ChestHaul {
 
     private final AbstractContainerScreen<?> screen;
     private Button addButton, resetButton;
-    private int chestLeft, chestRight, panelTop, leftWidth, rightWidth;
+    private ChestHaulLayout.Panels panels;
     private long nextPreviewScan;
     private CurrentHaul.Contents preview;
     private boolean held, capturedClick, saved, confirmingReset, resetFailed;
@@ -62,15 +64,14 @@ public final class ChestHaul {
         String title = screen.getTitle().getString();
         if (storageSlots(screen.getMenu()) == 0 || ShopFishTracker.isServerShop(title) || ShopFishPrices.fromShopTitle(title) != null || AuctionSlotOverlay.isAuctionOrBidWars(title)) return;
 
-        chestLeft = left; chestRight = left + width;
-        leftWidth = Math.min(PANEL_MAX_W, left - GAP - EDGE);
-        rightWidth = Math.min(PANEL_MAX_W, screenWidth - chestRight - GAP - EDGE);
-
-        int resetH = rightWidth >= ToolkitTheme.textWidth(client.font, "Reset Haul") + 12 && screenHeight >= PANEL_H + GAP + BUTTON_H + 2 * EDGE ? GAP + BUTTON_H : 0;
-        panelTop = Math.clamp(top, EDGE, Math.max(EDGE, screenHeight - PANEL_H - resetH - EDGE));
-        if (resetH > 0) {
+        panels = ChestHaulLayout.at(left, top, width, screenWidth, screenHeight);
+        int leftWidth = panels.leftWidth(), rightWidth = panels.rightWidth();
+        int resetY = panels.rightBottom() + GAP;
+        boolean resetFits = rightWidth >= ToolkitTheme.textWidth(client.font, "Reset Haul") + 12
+                && resetY + BUTTON_H <= screenHeight - EDGE;
+        if (resetFits) {
             int rw = Math.min(104, rightWidth);
-            resetButton = ToolkitButton.action("Reset Haul", ignored -> resetHaul(), chestRight + GAP + rightWidth - rw, panelTop + PANEL_H + GAP, rw, BUTTON_H);
+            resetButton = ToolkitButton.action("Reset Haul", ignored -> resetHaul(), panels.rightX() + rightWidth - rw, resetY, rw, BUTTON_H);
             resetButton.setTooltip(Tooltip.create(Component.literal("Clear all saved scans from Current Haul")));
         }
 
@@ -80,8 +81,10 @@ public final class ChestHaul {
             if (y < 0) {
                 boolean useRight = leftWidth < MIN_BTN_W;
                 bw = Math.min(bw, useRight ? rightWidth : leftWidth);
-                x = useRight ? chestRight + GAP : left - GAP - bw;
-                y = Math.min(screenHeight - BUTTON_H - EDGE, Math.max(panelTop + PANEL_H + (useRight ? resetH : 0) + GAP, top + (height - BUTTON_H) / 2));
+                x = useRight ? panels.rightX() : left - bw;
+                int railBottom = useRight ? panels.rightBottom() + (resetFits ? GAP + BUTTON_H : 0) : panels.top() + PANEL_H;
+                y = railBottom + GAP;
+                if (y + BUTTON_H > screenHeight - EDGE) bw = 0;
             }
         }
         if (bw >= MIN_BTN_W) {
@@ -134,11 +137,15 @@ public final class ChestHaul {
         if (now >= nextPreviewScan || preview == null) { preview = scan(screen.getMenu()); nextPreviewScan = now + 200; }
         var haul = CurrentHaul.get(); var cfg = ToolkitConfig.get();
         boolean shulker = screen.getMenu() instanceof ShulkerBoxMenu;
-        panel(g, client.font, chestLeft - GAP - leftWidth, panelTop, leftWidth, shulker ? "This shulker" : "This chest",
-            shulker ? shulkerIcon() : chestIcon(), preview, preview.fish() + " fish", cfg.haulOverlayStyle, cfg.haulOverlayShowIcons);
+        panel(g, client.font, panels.leftX(), panels.top(), panels.leftWidth(), shulker ? "This shulker" : "This chest",
+            shulker ? shulkerIcon() : chestIcon(), preview, preview.fish() + " fish", cfg.haulOverlayStyle, cfg.haulOverlayShowIcons, Dock.RIGHT);
         var total = haul.totals();
-        panel(g, client.font, chestRight + GAP, panelTop, rightWidth, "Current Haul",
-            haulIcon(), total, total.fish() + " fish · " + haul.entries().size() + " saved", cfg.haulOverlayStyle, cfg.haulOverlayShowIcons);
+        var sale = panel(g, client.font, panels.rightX(), panels.top(), panels.rightWidth(), "Current Haul",
+            haulIcon(), total, total.fish() + " fish · " + haul.entries().size() + " saved", cfg.haulOverlayStyle, cfg.haulOverlayShowIcons, Dock.LEFT);
+        if (sale != null && panels.rightWidth() >= 24 && panels.profitHeight() > 0) {
+            renderProfit(g, client.font, panels.rightX(), panels.profitY(), panels.rightWidth(), panels.profitHeight(),
+                total, sale, cfg.haulOverlayStyle);
+        }
         if (addButton != null) {
             addButton.setMessage(Component.literal(!feedback.isEmpty() ? feedback : saved ? "Added to Haul" : "Add to Haul"));
             addButton.extractRenderState(g, mouseX, mouseY, tick);
@@ -157,11 +164,14 @@ public final class ChestHaul {
             new Metric("Player shops", "30.3M IGM", COLOR_SHOPS, shopIcon(), false, false)
         };
         ToolkitTheme.previewStage(g, x, y, w, h, 140, PANEL_H, 0.35f, 1.0f,
-            () -> renderPanel(g, mc.font, 0, 0, 140, "This chest", chestIcon(), "3242 fish", sample, style, icons));
+            () -> renderPanel(g, mc.font, 0, 0, 140, "This chest", chestIcon(), "3242 fish", sample, style, icons, Dock.NONE));
     }
 
-    private static void panel(GuiGraphicsExtractor g, Font f, int x, int top, int w, String title, ItemStack icon, CurrentHaul.Contents c, String count, Style style, boolean icons) {
-        if (w <= 12) return;
+    private enum Dock { NONE, LEFT, RIGHT }
+    private record Sale(CurrentHaul.Value value, CurrentHaul.SellEstimate estimate) {}
+
+    private static Sale panel(GuiGraphicsExtractor g, Font f, int x, int top, int w, String title, ItemStack icon, CurrentHaul.Contents c, String count, Style style, boolean icons, Dock dock) {
+        if (w <= 12) return null;
         var cfg = ToolkitConfig.get();
         var sell = c.value(cfg);
         var players = c.playerShops(cfg, FishMarketPrices.INSTANCE.state());
@@ -171,16 +181,50 @@ public final class ChestHaul {
             new Metric("/sell · " + est.percent() + "%", fmtIgm(est.gross(), sell.partial()), COLOR_BOOSTED, boostedIcon(), sell.partial(), est.gross() > 0 && est.gross() >= players.igm()),
             new Metric("Player shops", fmtIgm(players.igm(), players.partial()), COLOR_SHOPS, shopIcon(), players.partial(), players.igm() > 0 && players.igm() > est.gross())
         };
-        renderPanel(g, f, x, top, w, title, icon, count, metrics, style, icons);
+        renderPanel(g, f, x, top, w, title, icon, count, metrics, style, icons, dock);
+        return new Sale(sell, est);
+    }
+
+    private static void renderProfit(GuiGraphicsExtractor g, Font f, int x, int y, int w, int h,
+                                     CurrentHaul.Contents total, Sale sale, Style style) {
+        var colors = ToolkitTheme.palette();
+        boolean themed = style == Style.THEMED || style == Style.CLASSIC;
+        boolean empty = total.fish() == 0 && !sale.value().partial();
+        boolean unpriced = sale.value().partial() && sale.value().igm() == 0;
+        double net = sale.estimate().netBoostedGross();
+        int accent = empty || unpriced || net == 0 ? colors.muted() : net < 0 ? colors.error() : colors.moneyText();
+        int bg = themed ? colors.panel() : BG_CARD;
+        int edge = themed ? colors.border() : BORDER_GLASS;
+        ToolkitTheme.fillRound(g, x, y, w, h, 4, bg);
+        ToolkitTheme.outlineRound(g, x, y, w, h, 4, edge);
+        g.fill(x + 5, y + 6, x + 7, y + h - 6, accent);
+        int tx = x + 10, tw = w - 15;
+        drawFit(g, f, "Net /sell profit · " + sale.estimate().boostedPercent() + "%", tx, y + 6, tw,
+            themed ? colors.muted() : COLOR_LABEL, 0.72f, false);
+        drawFit(g, f, empty ? "No haul yet" : unpriced ? "Unpriced" : fmtIgm(net, sale.value().partial()), tx, y + 16,
+            tw, accent, 1.05f, false);
+        drawFit(g, f, "Booster: " + CurrentHaul.SELL_BOOSTER_GC + " GC · " + CompactMoney.display(sale.estimate().boosterCost()) + " IGM",
+            tx, y + h - 11, tw, themed ? colors.muted() : COLOR_MUTED, 0.66f, false);
+    }
+
+    private static void squareDockedCorners(GuiGraphicsExtractor g, int x, int y, int w, int h, int border, int fill, Dock dock) {
+        if (dock == Dock.NONE) return;
+        int start = dock == Dock.LEFT ? x : x + w - 4;
+        g.fill(start, y, start + 4, y + 1, border);
+        g.fill(start, y + h - 1, start + 4, y + h, border);
+        int seam = dock == Dock.LEFT ? start : start + 3;
+        g.fill(seam, y + 1, seam + 1, y + 4, fill);
+        g.fill(seam, y + h - 4, seam + 1, y + h - 1, fill);
     }
 
     private static String fmtIgm(double igm, boolean partial) { return partial && igm == 0 ? "Unpriced" : (partial ? "~" : "") + CompactMoney.display(igm) + " IGM"; }
 
-    private static void renderPanel(GuiGraphicsExtractor g, Font f, int x, int top, int w, String title, ItemStack headerIcon, String count, Metric[] metrics, Style style, boolean icons) {
+    private static void renderPanel(GuiGraphicsExtractor g, Font f, int x, int top, int w, String title, ItemStack headerIcon, String count, Metric[] metrics, Style style, boolean icons, Dock dock) {
         var colors = ToolkitTheme.palette();
         if (style == Style.CLASSIC) {
             ToolkitTheme.rounded(g, x, top, w, PANEL_H, 5, colors.border());
             ToolkitTheme.rounded(g, x + 1, top + 1, w - 2, PANEL_H - 2, 4, colors.panel());
+            squareDockedCorners(g, x, top, w, PANEL_H, colors.border(), colors.panel(), dock);
             int tx = x + 6, tw = w - 12;
             drawFit(g, f, title, tx, top + 7, tw, colors.accent(), ToolkitTheme.MENU_TEXT_SCALE, false);
             drawFit(g, f, count, tx, top + 19, tw, colors.muted(), ToolkitTheme.MENU_TEXT_SCALE, false);
@@ -196,11 +240,13 @@ public final class ChestHaul {
         if (style == Style.CARD) {
             ToolkitTheme.fillRound(g, x, top, w, PANEL_H, 4, BG_CARD);
             ToolkitTheme.outlineRound(g, x, top, w, PANEL_H, 4, BORDER_GLASS);
+            squareDockedCorners(g, x, top, w, PANEL_H, BORDER_GLASS, BG_CARD, dock);
             g.fill(x + 4, top + 1, x + w - 4, top + 2, COLOR_CRIMSON);
             g.fill(x + 6, top + 27, x + w - 6, top + 28, DIVIDER_GLASS);
         } else if (themed) {
             ToolkitTheme.rounded(g, x, top, w, PANEL_H, 5, colors.border());
             ToolkitTheme.rounded(g, x + 1, top + 1, w - 2, PANEL_H - 2, 4, colors.panel());
+            squareDockedCorners(g, x, top, w, PANEL_H, colors.border(), colors.panel(), dock);
             ToolkitTheme.fillRound(g, x + 3, top + 3, w - 6, 24, 3, colors.accentSurface());
         } else if (strips) {
             ToolkitTheme.fillRound(g, x, top, w, 24, 3, BG_STRIP);
