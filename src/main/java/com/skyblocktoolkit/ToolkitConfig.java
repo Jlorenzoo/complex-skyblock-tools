@@ -78,7 +78,7 @@ public final class ToolkitConfig {
     public int eventHudX=12,eventHudY=150,eventHudScale=100;
     EventsHud.Style eventHudStyle=EventsHud.Style.CARD;
     HudSnapGrid.Mode hudGridMode=HudSnapGrid.Mode.SNAP;
-    final Map<String,String> eventCatalog=new LinkedHashMap<>();
+    final Map<String,String> eventCatalog=new LinkedHashMap<>(Map.of(EventTileLayout.TREASURE,"Treasure Chests"));
     private final Map<String,EventHudPreference> eventPreferences=new LinkedHashMap<>();
     private final Map<String,String> eventItems=new LinkedHashMap<>(),eventModels=new LinkedHashMap<>();
     public boolean treasureShowIcons=true;
@@ -409,6 +409,7 @@ public final class ToolkitConfig {
     }
     public void clearHudAnchor(String id){if(id!=null)hudAnchors.remove(id);}
     public void clearHudAnchors(){hudAnchors.clear();}
+    boolean treasureInEvents(){return EventTileLayout.embeddedTreasure(eventHud,eventPreference(EventTileLayout.TREASURE).enabled());}
     EventHudPreference eventPreference(String id){return eventPreferences.getOrDefault(id,EventHudPreference.DEFAULT);}
     void setEventPreference(String id,EventHudPreference preference){
         if(!eventCatalog.containsKey(id))return;

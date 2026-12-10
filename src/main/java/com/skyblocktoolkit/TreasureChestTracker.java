@@ -204,30 +204,41 @@ public final class TreasureChestTracker {
         return list;
     }
 
-    private static List<HudRow> fittedRows(Minecraft mc, boolean preview) {
-        var rows = rows(preview);
+    record RenderBlock(List<HudRow> rows, int baseWidth, int width, int height, float scale) {}
+    private static final RenderBlock EMPTY_BLOCK = new RenderBlock(List.of(), 0, 0, 0, 1f);
+
+    static RenderBlock block(Minecraft mc, boolean preview, int maxHeight) {
         var config = ToolkitConfig.get();
-        int available = (int) ((mc.getWindow().getGuiScaledHeight() - 4) / config.treasureScale);
-        int excess = baseHeight(rows, config.treasureHudStyle) - available;
-        if (excess <= 0 || rows.isEmpty() || !rows.getLast().reward()) return rows;
-
-        int firstReward = firstRewardIndex(rows);
-        int omitted = Math.min(rows.size() - firstReward, Math.ceilDiv(excess, rewardRowHeight(config.treasureHudStyle)));
-        var fitted = new ArrayList<>(rows.subList(0, firstReward));
-        fitted.addAll(rows.subList(firstReward + omitted, rows.size()));
-        return fitted;
+        var rows = rows(preview);
+        if (rows.isEmpty() || maxHeight < 1) return EMPTY_BLOCK;
+        float scale = (float) config.treasureScale;
+        int available = (int) (maxHeight / scale);
+        var style = config.treasureHudStyle;
+        if (baseHeight(rows, style) > available) {
+            var fitted = new ArrayList<>(rows);
+            int i;
+            // Keep the timer and the newest rewards on shorter screens.
+            while (!fitted.isEmpty() && baseHeight(fitted, style) > available) {
+                i = firstRewardIndex(fitted);
+                fitted.remove(i >= 0 ? i : fitted.size() - 1);
+            }
+            rows = fitted;
+        }
+        if (rows.isEmpty()) return EMPTY_BLOCK;
+        int w = Math.min((int) Math.min(300, (mc.getWindow().getGuiScaledWidth() - 4) / scale),
+                baseWidth(mc.font, rows, style, config.treasureShowIcons));
+        if (w < 1) return EMPTY_BLOCK;
+        return new RenderBlock(rows, w, (int) Math.ceil(w * scale), (int) Math.ceil(baseHeight(rows, style) * scale), scale);
     }
 
-    public static int width(Minecraft mc, boolean preview) {
-        var rows = fittedRows(mc, preview); if (rows.isEmpty()) return 0;
-        var c = ToolkitConfig.get(); float s = (float) c.treasureScale;
-        return (int) Math.ceil(Math.min((int) Math.min(300, (mc.getWindow().getGuiScaledWidth() - 4) / s), baseWidth(mc.font, rows, c.treasureHudStyle, c.treasureShowIcons)) * s);
+    private static RenderBlock screenBlock(Minecraft mc, boolean preview) {
+        return block(mc, preview, mc.getWindow().getGuiScaledHeight() - 4);
     }
-    public static int height(boolean preview) {
-        var rows = fittedRows(Minecraft.getInstance(), preview); if (rows.isEmpty()) return 0;
-        var c = ToolkitConfig.get();
-        return (int) Math.ceil(baseHeight(rows, c.treasureHudStyle) * c.treasureScale);
-    }
+
+    public static int width(Minecraft mc, boolean preview) { return screenBlock(mc, preview).width(); }
+
+    public static int height(boolean preview) { return screenBlock(Minecraft.getInstance(), preview).height(); }
+
     public static int x(Minecraft mc, boolean preview) {
         var c = ToolkitConfig.get();
         int sw = mc.getWindow().getGuiScaledWidth();
@@ -244,11 +255,17 @@ public final class TreasureChestTracker {
     }
 
     public static void render(GuiGraphicsExtractor g, Minecraft mc, boolean preview) {
-        var rows = fittedRows(mc, preview); if (rows.isEmpty()) return;
-        var c = ToolkitConfig.get(); float s = (float) c.treasureScale;
-        int w = Math.min((int) Math.min(300, (mc.getWindow().getGuiScaledWidth() - 4) / s), baseWidth(mc.font, rows, c.treasureHudStyle, c.treasureShowIcons));
-        g.pose().pushMatrix(); g.pose().translate(x(mc, preview), y(mc, preview)); g.pose().scale(s, s);
-        renderStyled(g, mc.font, rows, w, c.treasureHudStyle, c.treasureShowIcons, c.treasureBackground);
+        var block = screenBlock(mc, preview);
+        if (block.height() > 0) drawBlock(g, mc, block, x(mc, preview), y(mc, preview));
+    }
+
+    static void drawBlock(GuiGraphicsExtractor g, Minecraft mc, RenderBlock block, int x, int y) {
+        if (block.height() == 0) return;
+        var cfg = ToolkitConfig.get();
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
+        g.pose().scale(block.scale(), block.scale());
+        renderStyled(g, mc.font, block.rows(), block.baseWidth(), cfg.treasureHudStyle, cfg.treasureShowIcons, cfg.treasureBackground);
         g.pose().popMatrix();
     }
 

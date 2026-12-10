@@ -25,6 +25,11 @@ public final class EventTileLayoutTest {
             check(last.x() + last.w() == w, "Remainder pixels don't drift beyond the panel");
         }
 
+        check(EventTileLayout.HEIGHT == 24 && Math.round(EventTileLayout.ROW_STEP * 1.25f) > EventTileLayout.HEIGHT,
+                "The horizontal one-line row stays compact without overlapping the next row");
+        check(EventTileLayout.embeddedTreasure(true, true) && !EventTileLayout.embeddedTreasure(true, false)
+                && !EventTileLayout.embeddedTreasure(false, true),
+                "Treasure joins the Events HUD only when both the master and the tile are enabled");
         var saved = EventHudPreference.DEFAULT.display(EventTimers.Mode.CLOCK).icon(false).enabled(false);
         check(saved.visibleMode() == EventTimers.Mode.HIDDEN && saved.display() == EventTimers.Mode.CLOCK,
                 "Off is a visibility switch, not a destructive change to the timer mode");

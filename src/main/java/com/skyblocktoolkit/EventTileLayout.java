@@ -3,8 +3,10 @@ package com.skyblocktoolkit;
 /** Pack up to four event tiles per row without losing their switches on narrow screens. */
 final class EventTileLayout {
     static final int GAP = 5, MIN_WIDTH = 76, MAX_COLUMNS = 4;
-    static final int HEIGHT = 38, ROW_STEP = 35; // step before the settings view's 1.25x spacing
+    static final int HEIGHT = 24, ROW_STEP = 23; // step before the settings view's 1.25x spacing
+    static final String TREASURE = "treasure chests";
     record Cell(int x, int w, int row) {}
+    static boolean embeddedTreasure(boolean eventHud, boolean tileEnabled) { return eventHud && tileEnabled; }
     private EventTileLayout() {}
 
     static int columns(int width) {

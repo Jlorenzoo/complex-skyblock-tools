@@ -1028,28 +1028,11 @@ public final class ToolkitScreen extends Screen {
             eventDetails(cfg, eventId);
             return;
         }
-        if (inSub("Events settings")) {
-            eventAppearanceSettings(cfg);
-            return;
-        }
-        if (inSub("Events")) {
+        if (inSub("Events") || inSub("Events settings")) {
             eventHudSettings(cfg);
             return;
         }
-        if (inSub("Treasure chests")) {
-            toggle("Auto-sync timer (/treasurechest)", 16, () -> cfg.treasureAutoSync, () -> cfg.treasureAutoSync = !cfg.treasureAutoSync);
-            toggleCell("Only show last 30s", 40, 0, () -> cfg.treasureLastThirtySeconds, () -> cfg.treasureLastThirtySeconds = !cfg.treasureLastThirtySeconds);
-            toggleCell("Discovered chests", 40, 1, () -> cfg.treasureShowChests, () -> cfg.treasureShowChests = !cfg.treasureShowChests);
-            toggleCell("Reward estimates", 64, 0, () -> cfg.treasureInferOpens, () -> cfg.treasureInferOpens = !cfg.treasureInferOpens);
-            toggleCell("Show treasure icons", 64, 1, () -> cfg.treasureShowIcons, () -> cfg.treasureShowIcons = !cfg.treasureShowIcons);
-            toggle("Treasure background", 88, () -> cfg.treasureBackground, () -> cfg.treasureBackground = !cfg.treasureBackground);
-            setting("Chest details duration", 112, () -> cfg.treasureDetailsSeconds + "s", () -> cfg.treasureDetailsSeconds = cfg.treasureDetailsSeconds >= 300 ? 30 : cfg.treasureDetailsSeconds + 30);
-            setting("Treasure HUD scale", 136, () -> Math.round(cfg.treasureScale * 100) + "%", () -> cfg.treasureScale = cfg.treasureScale >= 1.5 ? .6 : Math.min(1.5, Math.round((cfg.treasureScale + .1) * 10) / 10.0));
-            sectionHeading("Appearance", 164);
-            styleSetting("Treasure HUD style", 178, TreasureChestTracker.Style.values(), () -> cfg.treasureHudStyle, style -> cfg.treasureHudStyle = style,
-                style -> style.label, style -> style.description,
-                (style, g, mc, x, y, w, h) -> TreasureChestTracker.renderStylePreview(g, mc, style, x, y, w, h, cfg.treasureShowIcons));
-        }
+        if (inSub("Treasure chests")) treasureHudSettings(cfg, 16);
         if (inSub("Bone Leggings")) {
             toggleCell("Always visible", 16, 0, () -> cfg.boneLeggingsAlwaysVisible, () -> cfg.boneLeggingsAlwaysVisible = !cfg.boneLeggingsAlwaysVisible);
             toggleCell("Subtle background", 16, 1, () -> cfg.boneLeggingsBackground, () -> cfg.boneLeggingsBackground = !cfg.boneLeggingsBackground);
@@ -1511,20 +1494,36 @@ public final class ToolkitScreen extends Screen {
                 ? subPage.substring(EVENT_DETAIL_PREFIX.length()) : null;
     }
 
+    private void treasureHudSettings(ToolkitConfig cfg, int top) {
+        toggle("Auto-sync timer (/treasurechest)", top, () -> cfg.treasureAutoSync, () -> cfg.treasureAutoSync = !cfg.treasureAutoSync);
+        toggleCell("Only show last 30s", top + 24, 0, () -> cfg.treasureLastThirtySeconds, () -> cfg.treasureLastThirtySeconds = !cfg.treasureLastThirtySeconds);
+        toggleCell("Discovered chests", top + 24, 1, () -> cfg.treasureShowChests, () -> cfg.treasureShowChests = !cfg.treasureShowChests);
+        toggleCell("Reward estimates", top + 48, 0, () -> cfg.treasureInferOpens, () -> cfg.treasureInferOpens = !cfg.treasureInferOpens);
+        toggleCell("Show treasure icons", top + 48, 1, () -> cfg.treasureShowIcons, () -> cfg.treasureShowIcons = !cfg.treasureShowIcons);
+        toggle("Treasure background", top + 72, () -> cfg.treasureBackground, () -> cfg.treasureBackground = !cfg.treasureBackground);
+        setting("Chest details duration", top + 96, () -> cfg.treasureDetailsSeconds + "s", () -> cfg.treasureDetailsSeconds = cfg.treasureDetailsSeconds >= 300 ? 30 : cfg.treasureDetailsSeconds + 30);
+        setting("Treasure HUD scale", top + 120, () -> Math.round(cfg.treasureScale * 100) + "%", () -> cfg.treasureScale = cfg.treasureScale >= 1.5 ? .6 : Math.min(1.5, Math.round((cfg.treasureScale + .1) * 10) / 10.0));
+        sectionHeading("Appearance", top + 148);
+        styleSetting("Treasure HUD style", top + 162, TreasureChestTracker.Style.values(), () -> cfg.treasureHudStyle, style -> cfg.treasureHudStyle = style,
+            style -> style.label, style -> style.description,
+            (style, g, mc, x, y, w, h) -> TreasureChestTracker.renderStylePreview(g, mc, style, x, y, w, h, cfg.treasureShowIcons));
+    }
+
     private void eventHudSettings(ToolkitConfig cfg) {
-        toggleWithDetail("Events HUD", null, 16, () -> cfg.eventHud, () -> cfg.eventHud = !cfg.eventHud,
-                "Settings", 4, null, "Events settings", ToolkitTheme.iconStack(Items.CLOCK));
-        if (searchTopic != null) return;
-        if (cfg.eventCatalog.isEmpty()) {
-            hint("Open /events on Complex to load your event tiles.", 48);
-            openServerEventsButton(64);
-            return;
+        toggle("Events HUD", 16, () -> cfg.eventHud, () -> cfg.eventHud = !cfg.eventHud, ToolkitTheme.iconStack(Items.CLOCK));
+        int top = 43;
+        if (searchTopic == null) {
+            var ids = cfg.eventCatalog.keySet().stream().sorted(String.CASE_INSENSITIVE_ORDER).toList();
+            int cols = EventTileLayout.columns(layout.bodyWidth());
+            for (int i = 0; i < ids.size(); i++) {
+                var cell = EventTileLayout.cell(i, layout.bodyWidth());
+                addEventTile(cfg, ids.get(i), top + cell.row() * EventTileLayout.ROW_STEP, cell);
+            }
+            top += Math.ceilDiv(ids.size(), cols) * EventTileLayout.ROW_STEP + 8;
+            sectionHeading("General settings", top);
+            top += 16;
         }
-        var ids = cfg.eventCatalog.keySet().stream().sorted(String.CASE_INSENSITIVE_ORDER).toList();
-        for (int i = 0; i < ids.size(); i++) {
-            var cell = EventTileLayout.cell(i, layout.bodyWidth());
-            addEventTile(cfg, ids.get(i), 43 + cell.row() * EventTileLayout.ROW_STEP, cell);
-        }
+        eventAppearanceSettings(cfg, top);
     }
 
     private void openServerEventsButton(int top) {
@@ -1538,17 +1537,17 @@ public final class ToolkitScreen extends Screen {
         });
     }
 
-    private void eventAppearanceSettings(ToolkitConfig cfg) {
-        toggleCell("Auto-sync /events", 16, 0, () -> cfg.eventAutoSync, () -> cfg.eventAutoSync = !cfg.eventAutoSync);
-        toggleCell("Show event icons", 16, 1, () -> cfg.eventIcons, () -> cfg.eventIcons = !cfg.eventIcons);
-        intSlider("Events HUD scale", 40, cfg.eventHudScale, 60, 150, "%d%%", scale -> cfg.eventHudScale = scale);
-        int top = styleSetting("Events HUD style", 64, EventsHud.Style.values(), () -> cfg.eventHudStyle,
+    private void eventAppearanceSettings(ToolkitConfig cfg, int top) {
+        openServerEventsButton(top);
+        toggleCell("Auto-sync /events", top + 24, 0, () -> cfg.eventAutoSync, () -> cfg.eventAutoSync = !cfg.eventAutoSync);
+        toggleCell("Show event icons", top + 24, 1, () -> cfg.eventIcons, () -> cfg.eventIcons = !cfg.eventIcons);
+        intSlider("Events HUD scale", top + 48, cfg.eventHudScale, 60, 150, "%d%%", scale -> cfg.eventHudScale = scale);
+        int bottom = styleSetting("Events HUD style", top + 72, EventsHud.Style.values(), () -> cfg.eventHudStyle,
                 style -> cfg.eventHudStyle = style, style -> style.label, style -> style.description,
                 (style, g, mc, x, y, w, h) -> EventsHud.preview(g, mc, style, x, y, w, h, cfg.eventIcons));
-        openServerEventsButton(top);
-        if (!cfg.eventCatalog.isEmpty() && searchTopic == null) {
+        if (cfg.eventCatalog.size() > 1 && searchTopic == null) {
             pair(() -> "Show all", () -> setAllEvents(cfg, true),
-                 () -> "Hide all", () -> setAllEvents(cfg, false), top + 24);
+                 () -> "Hide all", () -> setAllEvents(cfg, false), bottom);
         }
     }
 
@@ -1582,6 +1581,10 @@ public final class ToolkitScreen extends Screen {
         toggle("Show " + name, 16, () -> cfg.eventPreference(id).enabled(),
                 () -> cfg.setEventPreference(id, cfg.eventPreference(id).enabled(!cfg.eventPreference(id).enabled())),
                 EventsHud.eventIcon(cfg, id));
+        if (EventTileLayout.TREASURE.equals(id)) {
+            treasureHudSettings(cfg, 43);
+            return;
+        }
         dropdown("Display mode", 40, () -> cfg.eventPreference(id).display().label,
                 b -> openDropdown(b, EVENT_DISPLAY_MODES, cfg.eventPreference(id).display(), mode -> mode.label,
                         mode -> cfg.setEventPreference(id, cfg.eventPreference(id).display(mode))));
@@ -2197,6 +2200,7 @@ public final class ToolkitScreen extends Screen {
             new HudPart(CATCH_HUD_ID, "Catch popup", CatchPopupHud.x(mc), CatchPopupHud.y(mc), c.catchPopupHud),
             new HudPart(EVENTS_HUD_ID, "Events", EventsHud.x(mc), EventsHud.y(mc), c.eventHud),
             new HudPart(CHEF_HUD_ID, "Chef timer", ChefTimerTracker.x(mc, true), ChefTimerTracker.y(mc), c.chefTimerEnabled && c.chefTimerHud)));
+        if (c.treasureInEvents()) parts.removeIf(part -> part.id() == 7);
         var bankGroups = BankTracker.groups();
         for (int i = 0; i < bankGroups.size(); i++) {
             var g = bankGroups.get(i);
@@ -2598,27 +2602,21 @@ public final class ToolkitScreen extends Screen {
         }
         @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float tick) {
             var p = ToolkitTheme.palette();
-            int x = getX(), y = getY(), max = getWidth() - 8;
+            int x = getX(), y = getY();
             if (isHoveredOrFocused()) ToolkitTheme.fillRound(g, x + 1, y + 1, getWidth() - 1, getHeight() - 2, 4, p.hover());
             if (isFocused()) ToolkitTheme.outlineRound(g, x, y, getWidth(), getHeight(), 4, p.accent());
             final float scale = .78f;
-            if (max < 9) return;
-            ToolkitTheme.drawItem(g, EventsHud.eventIcon(cfg, id), x + 7, y + 5, 12);
+            ItemStack icon = EventsHud.eventIcon(cfg, id);
+            int tx = x + 5;
+            if (!icon.isEmpty()) {
+                ToolkitTheme.drawItem(g, icon, tx, y + (getHeight() - 13) / 2, 13);
+                tx += 17;
+            }
+            int max = x + getWidth() - tx - 3;
+            if (max < 7) return;
             int color = cfg.eventPreference(id).enabled() ? p.text() : p.muted();
-            if (ToolkitTheme.uiWidth(font, name, scale) <= max) {
-                ToolkitTheme.drawText(g, font, name, x + 5, y + 23, color, scale, false);
-                return;
-            }
-            int split = name.lastIndexOf(' ');
-            while (split > 0 && ToolkitTheme.uiWidth(font, name.substring(0, split), scale) > max) {
-                split = name.lastIndexOf(' ', split - 1);
-            }
-            if (split <= 0) {
-                ToolkitTheme.drawText(g, font, tileClip(name, max, scale), x + 5, y + 23, color, scale, false);
-            } else {
-                ToolkitTheme.drawText(g, font, name.substring(0, split), x + 5, y + 20, color, scale, false);
-                ToolkitTheme.drawText(g, font, tileClip(name.substring(split + 1), max, scale), x + 5, y + 28, color, scale, false);
-            }
+            ToolkitTheme.drawText(g, font, tileClip(name, max, scale), tx, y + (getHeight() - 8) / 2,
+                    color, scale, false);
         }
     }
 
@@ -2650,7 +2648,7 @@ public final class ToolkitScreen extends Screen {
             if (!getMessage().getString().startsWith(on ? "Hide " : "Show ")) updateLabel();
             int w = Math.min(18, getWidth() - 3);
             if (w < 7) return;
-            int x = getX() + (getWidth() - w) / 2 - 1, y = getY() + 8;
+            int x = getX() + (getWidth() - w) / 2 - 1, y = getY() + (getHeight() - 10) / 2;
             if (isHoveredOrFocused()) ToolkitTheme.fillRound(g, x - 2, y - 2, w + 4, 14, 5, p.hover());
             if (isFocused()) ToolkitTheme.outlineRound(g, x - 2, y - 2, w + 4, 14, 5, p.accent());
             ToolkitTheme.fillRound(g, x, y, w, 10, 4, on ? p.accentTrack() : p.track());

@@ -31,8 +31,8 @@ final class EventsHud {
     private record Entry(EventTimers.Timer timer, ItemStack icon) {}
     private record Row(String name, String value, ItemStack icon, boolean active) {}
     private static final List<Row> PREVIEW = List.of(
-            new Row("Treasure Chests", "48:24", ToolkitTheme.iconStack(Items.CHEST), false),
-            new Row("Example event", "Live · 3:10", ToolkitTheme.iconStack(Items.GOLDEN_SWORD), true));
+            new Row("Citadel", "48:24", ToolkitTheme.iconStack(Items.IRON_CHESTPLATE), false),
+            new Row("Envoy", "3:10", ToolkitTheme.iconStack(Items.CHEST), false));
     private static Map<String, Entry> entries = Map.of();
     private static long checkedAt, settleAt;
     private static Object connection, manualScreen;
@@ -120,13 +120,18 @@ final class EventsHud {
         if (live != null) return live.icon();
         var key = savedId(cfg.eventItem(id));
         if (key != null && BuiltInRegistries.ITEM.containsKey(key)) {
-            var stack = ToolkitTheme.iconStack(BuiltInRegistries.ITEM.getValue(key));
+            var stack = new ItemStack(BuiltInRegistries.ITEM.getValue(key));
             var model = savedId(cfg.eventModel(id));
             if (!stack.isEmpty() && model != null) stack.set(DataComponents.ITEM_MODEL, model);
             return stack;
         }
-        if ("treasure chests".equals(id)) return ToolkitTheme.iconStack(Items.CHEST);
-        return ToolkitTheme.iconStack(Items.CLOCK);
+        if (EventTileLayout.TREASURE.equals(id)) return ToolkitTheme.iconStack(Items.CHEST);
+        return ItemStack.EMPTY;
+    }
+
+    static boolean hasMissingIcons(ToolkitConfig cfg) {
+        return cfg.eventCatalog.keySet().stream().anyMatch(id -> !EventTileLayout.TREASURE.equals(id)
+                && cfg.eventItem(id) == null);
     }
 
     private static Identifier savedId(String id) { return id == null ? null : Identifier.tryParse(id); }
@@ -151,6 +156,8 @@ final class EventsHud {
                 .thenComparingLong(e -> e.timer().deadline() == 0 ? Long.MAX_VALUE : e.timer().deadline())
                 .thenComparing(e -> e.timer().key())).forEach(entry -> {
             var timer = entry.timer();
+            // The Treasure tile uses the original detailed widget below, not a second countdown row.
+            if (EventTileLayout.TREASURE.equals(timer.key())) return;
             var pref = cfg.eventPreference(timer.key());
             var mode = pref.visibleMode();
             if (EventTimers.visible(mode, timer, checkedAt, now)) {
@@ -158,7 +165,7 @@ final class EventsHud {
                         EventTimers.isActive(timer, checkedAt, now)));
             }
         });
-        if (entries.isEmpty()) rows.add(new Row("Events", "Open /events", ToolkitTheme.iconStack(Items.CLOCK), false));
+        if (entries.isEmpty() && !cfg.treasureInEvents()) rows.add(new Row("Events", "Open /events", ItemStack.EMPTY, false));
         return rows;
     }
 
@@ -169,54 +176,69 @@ final class EventsHud {
         return Math.min(max, 260);
     }
 
-    static int width(Minecraft mc) {
-        var cfg = ToolkitConfig.get();
-        return Math.min(mc.getWindow().getGuiScaledWidth() - 4,
-                Math.round(widest(mc.font, PREVIEW, cfg.eventIcons) * cfg.eventHudScale / 100f));
+    private record Layout(List<Row> rows, int baseWidth, int eventWidth, int eventHeight, int omitted, float scale,
+                          TreasureChestTracker.RenderBlock treasure) {
+        int width() { return Math.max(eventWidth, treasure == null ? 0 : treasure.width()); }
+        int gap() { return eventHeight > 0 && treasure != null && treasure.height() > 0 ? 5 : 0; }
+        int height() { return eventHeight + gap() + (treasure == null ? 0 : treasure.height()); }
     }
 
-    static int height(Minecraft mc) {
-        var cfg = ToolkitConfig.get();
-        return Math.min(mc.getWindow().getGuiScaledHeight() - 4,
-                Math.round(contentHeight(cfg.eventHudStyle, PREVIEW.size()) * cfg.eventHudScale / 100f));
+    private static Layout layout(Minecraft mc, ToolkitConfig cfg, boolean preview) {
+        var style = cfg.eventHudStyle;
+        var list = preview ? PREVIEW : rows(cfg, System.currentTimeMillis());
+        float scale = cfg.eventHudScale / 100f;
+        int height = mc.getWindow().getGuiScaledHeight() - 4;
+        var treasure = cfg.treasureInEvents() ? TreasureChestTracker.block(mc, preview, height) : null;
+        int reserve = treasure != null && treasure.height() > 0 ? treasure.height() + 5 : 0;
+        int available = (int) ((height - reserve) / scale);
+        if (list.isEmpty() || available < contentHeight(style, 1))
+            return new Layout(List.of(), 0, 0, 0, 0, scale, treasure);
+        int omitted = 0;
+        if (contentHeight(style, list.size()) > available) {
+            int fit = Math.max(1, (available - contentHeight(style, 1)) / step(style));
+            omitted = contentHeight(style, fit + 1) <= available ? list.size() - fit : 0;
+            list = list.subList(0, fit);
+        }
+        int w = Math.min((int) ((mc.getWindow().getGuiScaledWidth() - 4) / scale), widest(mc.font, list, cfg.eventIcons));
+        if (w < 70) return new Layout(List.of(), 0, 0, 0, 0, scale, treasure);
+        return new Layout(list, w, (int) Math.ceil(w * scale),
+                (int) Math.ceil(contentHeight(style, list.size() + (omitted > 0 ? 1 : 0)) * scale), omitted, scale, treasure);
     }
 
-    static int x(Minecraft mc) { return left(mc, width(mc)); }
-    static int y(Minecraft mc) { return top(mc, height(mc)); }
-    private static int left(Minecraft mc, int w) {
+    static int width(Minecraft mc) { return layout(mc, ToolkitConfig.get(), true).width(); }
+    static int height(Minecraft mc) { return layout(mc, ToolkitConfig.get(), true).height(); }
+
+    static int x(Minecraft mc) { int w = width(mc); return left(mc, w, w); }
+    static int y(Minecraft mc) { int h = height(mc); return top(mc, h, h); }
+    private static int left(Minecraft mc, int w, int previewW) {
         var c = ToolkitConfig.get();
         int viewport = mc.getWindow().getGuiScaledWidth();
         return HudAnchor.resolveX(c.hudAnchor("events"), c.eventHudX, c.eventHudY, c.eventHudX,
-                w, width(mc), viewport, 2, 12);
+                w, previewW, viewport, 2, 12);
     }
-    private static int top(Minecraft mc, int h) {
+    private static int top(Minecraft mc, int h, int previewH) {
         var c = ToolkitConfig.get();
         return HudAnchor.resolveY(c.hudAnchor("events"), c.eventHudX, c.eventHudY, c.eventHudY,
-                h, height(mc), mc.getWindow().getGuiScaledHeight(), 2, 150);
+                h, previewH, mc.getWindow().getGuiScaledHeight(), 2, 150);
     }
 
     static void render(GuiGraphicsExtractor g, Minecraft mc, boolean preview) {
         if (!preview && !ShopFishTracker.available(mc)) return;
         var cfg = ToolkitConfig.get();
-        var style = cfg.eventHudStyle;
-        var rows = preview ? PREVIEW : rows(cfg, System.currentTimeMillis());
-        if (rows.isEmpty()) return;
-        float scale = cfg.eventHudScale / 100f;
-        int available = (int) ((mc.getWindow().getGuiScaledHeight() - 4) / scale);
-        int omitted = 0;
-        if (contentHeight(style, rows.size()) > available) {
-            int fit = Math.max(1, (available - contentHeight(style, 1)) / step(style));
-            omitted = rows.size() - fit;
-            rows = rows.subList(0, fit);
+        var plan = layout(mc, cfg, preview);
+        if (plan.height() == 0) return;
+        var edit = preview ? plan : layout(mc, cfg, true);
+        int x = left(mc, plan.width(), edit.width()), y = top(mc, plan.height(), edit.height());
+        if (plan.eventHeight() > 0) {
+            g.pose().pushMatrix();
+            g.pose().translate(x, y);
+            g.pose().scale(plan.scale(), plan.scale());
+            draw(g, mc.font, plan.rows(), cfg.eventHudStyle, plan.baseWidth(), cfg.eventIcons, plan.omitted());
+            g.pose().popMatrix();
         }
-        int w = Math.min((int)((mc.getWindow().getGuiScaledWidth() - 4) / scale), widest(mc.font, rows, cfg.eventIcons));
-        int h = contentHeight(style, rows.size() + (omitted > 0 ? 1 : 0));
-        if (w < 70 || h > available) return;
-        g.pose().pushMatrix();
-        g.pose().translate(left(mc, (int) Math.ceil(w * scale)), top(mc, (int) Math.ceil(h * scale)));
-        g.pose().scale(scale, scale);
-        draw(g, mc.font, rows, style, w, cfg.eventIcons, omitted);
-        g.pose().popMatrix();
+        if (plan.treasure() != null) {
+            TreasureChestTracker.drawBlock(g, mc, plan.treasure(), x, y + plan.eventHeight() + plan.gap());
+        }
     }
 
     static void preview(GuiGraphicsExtractor g, Minecraft mc, Style style, int x, int y, int w, int h, boolean icons) {
