@@ -49,27 +49,35 @@ public final class FishPriceHistoryTest {
         check(recovered.window(day, 5).size() == 4 && recovered.latest(day).average() == 900, "reload preserves daily totals");
         check(recovered.latest(day.plusDays(1)).day().equals(day.plusDays(1)), "reload preserves local day");
         check(recovered.signal(recovered.latest(day.plusDays(1))).level() == FishPriceHistory.Level.TYPICAL, "small difference is typical");
-        check(FishPriceHistoryPage.pointY(1_000, 900, 1_100, 20, 100) == 60, "linear y-axis");
-        check(FishPriceHistoryPage.pointY(1, 900, 1_100, 20, 100) == 100, "chart safely clamps y-axis");
-
-        // The extracted rendering model uses the stored prices directly, even with one point.
-        var latest = recovered.latest(day.plusDays(1));
+        var chart = recovered.comparisons(day.plusDays(1), 30);
+        check(chart.size() == 2 && chart.getFirst().day().equals(day), "skip days without at least three earlier checks");
+        check(Math.abs(chart.getFirst().average() + 10) < 1e-8, "compare each day to earlier prices and never its own");
         var series = FishPriceHistoryPage.Series.values();
         check(series.length == 5 && series[4] == FishPriceHistoryPage.Series.AVERAGE, "four named fish with the average drawn on top");
-        check(Math.abs(series[0].price(latest) - 714) < 1e-8 && series[1].price(latest) == 1_326
-                && series[2].price(latest) == 1_020 && series[3].price(latest) == 1_020
-                && series[4].price(latest) == 1_020, "series use separate per-fish values from the same observation");
-        for (var palette : java.util.List.of(ToolkitPalette.DARK, ToolkitPalette.LIGHT)) {
-            var inks = java.util.Arrays.stream(series).map(s -> s.ink(palette)).distinct().toList();
-            check(inks.size() == 5 && (inks.getLast() >>> 24) > (inks.getFirst() >>> 24), "individual series are distinct and less prominent in both themes");
-        }
-        var range = FishPriceHistoryPage.range(java.util.List.of(latest), 1_500);
-        check(range.min() < 714 && range.max() > 1_500, "shared price scale includes all individual series and the baseline");
+        var distinct = new FishPriceHistory.Comparison(day, -8, 3, 5, 40);
+        check(series[0].value(distinct) == -8 && series[1].value(distinct) == 3 && series[2].value(distinct) == 5
+                && series[3].value(distinct) == 40 && series[4].value(distinct) == 10, "equal-weight fish percent changes");
+        check(FishPriceHistoryPage.scaleEdge(java.util.List.of(distinct)) >= 40, "symmetric axis includes all four trends");
         var firstDay = day.minusDays(29);
         check(FishPriceHistoryPage.pointX(firstDay, firstDay, 20, 200) == 20
-                && FishPriceHistoryPage.pointX(day, firstDay, 20, 200) == 200, "a lone point stays at its real date; never stretched into a line");
-        check(!FishPriceHistoryPage.connects(null, day) && !FishPriceHistoryPage.connects(day.minusDays(2), day)
-                && FishPriceHistoryPage.connects(day.minusDays(1), day), "no series bridges unobserved days");
+                && FishPriceHistoryPage.pointX(day, firstDay, 20, 200) == 200, "keep real dates and missing intervals");
+        check(FishPriceHistoryPage.missedDays(day.minusDays(2), day)
+                && !FishPriceHistoryPage.missedDays(day.minusDays(1), day), "dim only links over missed days");
+        var weekdayFixture = new java.util.ArrayList<FishPriceHistory.Comparison>();
+        var monday = day("2026-11-02");
+        for (int i = 0; i < 28; i++) {
+            double change = i % 7 == 0 ? 8 : -1;
+            weekdayFixture.add(new FishPriceHistory.Comparison(monday.plusDays(i), change, change, change, change));
+        }
+        var weekdays = FishPriceHistory.weekdaySummary(weekdayFixture);
+        check(weekdays.getFirst().checks() == 4 && weekdays.getFirst().average() == 8,
+                "weekday trends collect comparable local calendar days");
+        check(FishPriceHistory.strongestWeekday(weekdays) == 0, "Monday can emerge as a clear leader with adequate coverage");
+        weekdayFixture.removeLast();
+        check(FishPriceHistory.strongestWeekday(FishPriceHistory.weekdaySummary(weekdayFixture)) == -1,
+                "no weekday recommendation under sparse coverage");
+        check(FishPriceHistory.strongestWeekday(java.util.Collections.nCopies(7, new FishPriceHistory.Weekday(4, 2))) == -1,
+                "do not nominate a day when every day is similar");
 
         Files.writeString(path, "broken");
         var corrupt = new FishPriceHistory(path, zone);

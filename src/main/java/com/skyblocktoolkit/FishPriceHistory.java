@@ -141,6 +141,58 @@ final class FishPriceHistory {
             change > BAND ? Level.HIGH : change < -BAND ? Level.LOW : Level.TYPICAL);
     }
 
+    record Comparison(LocalDate day, double cod, double salmon, double puffer, double tropical) {
+        double average() { return (cod + salmon + puffer + tropical) / 4; }
+    }
+
+    record Weekday(int checks, double average) {}
+    static final int WEEKDAY_DAYS = 56, MIN_WEEKDAY_CHECKS = 4;
+    private static final double WEEKDAY_MIN_EDGE = 1.0; // Percentage points, not percent of a percent.
+
+    List<Comparison> comparisons(LocalDate end, int days) {
+        var result = new ArrayList<Comparison>();
+        for (var sample : window(end, days)) {
+            var day = sample.day();
+            var prior = entries.subMap(day.minusDays(CHART_DAYS), true, day, false).values();
+            if (prior.size() < MIN_BASELINE_SAMPLES) continue;
+            double cod = 0, salmon = 0, puffer = 0, tropical = 0;
+            for (var older : prior) {
+                cod += older.cookedCod(); salmon += older.cookedSalmon();
+                puffer += older.pufferfish(); tropical += older.tropicalFish();
+            }
+            int n = prior.size();
+            result.add(new Comparison(day, change(sample.cookedCod(), cod / n), change(sample.cookedSalmon(), salmon / n),
+                change(sample.pufferfish(), puffer / n), change(sample.tropicalFish(), tropical / n)));
+        }
+        return List.copyOf(result);
+    }
+
+    private static double change(double price, double baseline) { return 100 * (price / baseline - 1); }
+
+    static List<Weekday> weekdaySummary(List<Comparison> comparisons) {
+        var sum = new double[7];
+        var count = new int[7];
+        for (var point : comparisons) {
+            int i = point.day().getDayOfWeek().getValue() - 1;
+            sum[i] += point.average();
+            count[i]++;
+        }
+        var result = new ArrayList<Weekday>(7);
+        for (int i = 0; i < 7; i++) result.add(new Weekday(count[i], count[i] == 0 ? 0 : sum[i] / count[i]));
+        return List.copyOf(result);
+    }
+
+    /** Do not nominate a day until every weekday has comparable coverage and a clear positive leader. */
+    static int strongestWeekday(List<Weekday> days) {
+        if (days.size() != 7 || days.stream().anyMatch(day -> day.checks() < MIN_WEEKDAY_CHECKS)) return -1;
+        int best = 0;
+        for (int i = 1; i < days.size(); i++) if (days.get(i).average() > days.get(best).average()) best = i;
+        double lead = days.get(best).average();
+        if (lead < WEEKDAY_MIN_EDGE) return -1;
+        for (int i = 0; i < days.size(); i++) if (i != best && lead - days.get(i).average() < WEEKDAY_MIN_EDGE) return -1;
+        return best;
+    }
+
     private static void trim(TreeMap<LocalDate, Sample> data) {
         while (data.size() > KEEP_DAYS) data.pollFirstEntry();
     }

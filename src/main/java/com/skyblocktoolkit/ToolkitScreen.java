@@ -1308,7 +1308,7 @@ public final class ToolkitScreen extends Screen {
                 () -> ShopFishTracker.openList(Minecraft.getInstance()));
             shop.active = ShopFishTracker.available(Minecraft.getInstance());
             shop.setTooltip(Tooltip.create(Component.literal(shop.active ? "Read a fresh /shop 5 quote" : "Join Complex Skyblock to read /shop 5")));
-            addContentStage(62, 160, FishPriceHistoryPage::render);
+            addContentStage(62, FishPriceHistoryPage.HEIGHT, FishPriceHistoryPage::render);
         }
         if (topic("Shared")) {
             label("Price edits sync automatically to everyone.", 16);
