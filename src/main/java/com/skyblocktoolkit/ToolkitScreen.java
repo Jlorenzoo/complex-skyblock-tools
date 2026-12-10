@@ -28,7 +28,7 @@ public final class ToolkitScreen extends Screen {
     static final String FISH_HISTORY = "Fish History";
     private static final int OPTION_H = 16, RUNE_HUD_ID = 9, CATCH_HUD_ID = 10, CHEF_HUD_ID = 11, EVENTS_HUD_ID = 12, HAUL_ROW_H = 16, HAUL_ROW_STEP = 13, BANK_HUD_ID = 20;
     private static final int DOCK_PILL_W = 56, DOCK_PILL_H = 18, DOCK_GAP = 6, DOCK_PAD = 4;
-    private static final int DOCK_W = DOCK_PILL_W * 2 + DOCK_GAP + DOCK_PAD * 2, DOCK_H = DOCK_PILL_H + 6;
+    private static final int DOCK_W = DOCK_PILL_W * 3 + DOCK_GAP * 2 + DOCK_PAD * 2, DOCK_H = DOCK_PILL_H + 6;
 
     private record Dropdown(Button anchor, List<String> labels, int selected, IntConsumer choose, IntConsumer preview) {
         Dropdown(Button anchor, List<String> labels, int selected, IntConsumer choose) { this(anchor, labels, selected, choose, null); }
@@ -54,6 +54,8 @@ public final class ToolkitScreen extends Screen {
     private Dropdown dropdown;
     private int highlighted, firstOption, page, scroll, contentHeight, dragging, selectedHudId, bindingTarget, searchTop, savedScroll;
     private int scrollbarGrabOffset, statsSessionScroll, boosterHistorySavedScroll, pricingRevision = PricingSync.revision();
+    private int hudGuideX = HudSnapGrid.NO_GUIDE, hudGuideY = HudSnapGrid.NO_GUIDE;
+    private boolean hudDragMoved;
     private boolean draggingScrollbar, confirmingHaulReset, rateTestWasActive, hasSubTabBar;
     private double grabX, grabY;
     private long hudResetConfirmUntil, layoutResetConfirmUntil, boosterResetConfirmUntil, lastItemStatsRev = -1, lastBoosterRev = -1, boosterHistorySelectedId = -1, statsUpdated, bankDeleteConfirmUntil, lastBankRev = -1;
@@ -2147,16 +2149,10 @@ public final class ToolkitScreen extends Screen {
         var hud = ToolkitAppearance.hud(); var cfg = ToolkitConfig.get();
         int bx = BoosterHudOverlay.getBarX(width), by = BoosterHudOverlay.getBarY(mc);
         var parts = hudParts();
-        if (dragging != 0) {
-            int ax = bx, ay = by, aw = hud.timerWidth(), ah = hud.timerSpacing() + hud.timerHeight();
-            if (dragging != 1) for (var p : parts) if (p.id() == dragging) { ax = p.x(); ay = p.y(); aw = partW(p, mc); ah = partH(p); break; }
-            int cx = width / 2, cy = height / 2, dim = 0x22FFFFFF, act = 0xAAE5254A;
-            g.fill(cx, 4, cx + 1, height - 4, Math.abs(ax + aw / 2 - cx) <= 2 ? act : dim);
-            g.fill(4, cy, width - 4, cy + 1, Math.abs(ay + ah / 2 - cy) <= 2 ? act : dim);
-            if (Math.abs(ax - 12) <= 2) g.fill(12, 4, 13, height - 4, act);
-            if (Math.abs(ax + aw - (width - 12)) <= 2) g.fill(width - 12, 4, width - 11, height - 4, act);
-            if (Math.abs(ay - 12) <= 2) g.fill(4, 12, width - 4, 13, act);
-            if (Math.abs(ay + ah - (height - 12)) <= 2) g.fill(4, height - 12, width - 4, height - 11, act);
+        if (cfg.hudGridMode.showsGrid()) renderHudGrid(g);
+        if (dragging != 0 && hudDragMoved && cfg.hudGridMode.snaps(altDown())) {
+            if (hudGuideX >= 0) g.fill(hudGuideX, 4, hudGuideX + 1, height - 4, 0xC0FF5C78);
+            if (hudGuideY >= 0) g.fill(4, hudGuideY, width - 4, hudGuideY + 1, 0xC0FF5C78);
         }
         int hov = dragging == 0 ? hoveredHudId(mx, my, mc, bx, by, parts) : 0;
         if (dragging != 0) selectedHudId = dragging; else if (hov != 0) selectedHudId = hov;
@@ -2187,22 +2183,45 @@ public final class ToolkitScreen extends Screen {
                 int ex = eyeX(p.x(), pw); BoosterHudOverlay.renderEyePill(g, ex, p.y() - 2, p.visible(), hitEye(mx, my, ex, p.y() - 2));
             }
         }
-        int dx = dockX(), dy = dockY(), py = dy + 3, rx = dx + DOCK_PAD, doneX = rx + DOCK_PILL_W + DOCK_GAP;
+        int dx = dockX(), dy = dockY(), py = dy + 3, rx = dx + DOCK_PAD, gridX = rx + DOCK_PILL_W + DOCK_GAP, doneX = gridX + DOCK_PILL_W + DOCK_GAP;
         var pal = ToolkitTheme.palette();
         ToolkitTheme.shadow(g, dx, dy, DOCK_W, DOCK_H, 5); ToolkitTheme.fillRound(g, dx, dy, DOCK_W, DOCK_H, 5, pal.panel()); ToolkitTheme.outlineRound(g, dx, dy, DOCK_W, DOCK_H, 5, pal.border());
         boolean conf = System.currentTimeMillis() < layoutResetConfirmUntil;
         renderDockPill(g, conf ? "Confirm" : "Reset", rx, py, hitBox(mx, my, rx, py, DOCK_PILL_W, DOCK_PILL_H), conf);
+        renderDockPill(g, cfg.hudGridMode.label, gridX, py, hitBox(mx, my, gridX, py, DOCK_PILL_W, DOCK_PILL_H), cfg.hudGridMode == HudSnapGrid.Mode.SNAP);
         renderDockPill(g, "Done", doneX, py, hitBox(mx, my, doneX, py, DOCK_PILL_W, DOCK_PILL_H), !conf);
-        String status = dragging != 0 ? "Moving: " + hudName(dragging) + anchorHint(dragging) + " · Hold Shift to snap"
+        String status = dragging != 0 ? "Moving: " + hudName(dragging) + anchorHint(dragging) + (cfg.hudGridMode == HudSnapGrid.Mode.SNAP ? " · Hold Alt to place freely" : " · Free placement")
             : actId == RUNE_HUD_ID ? (cfg.runeCooldownHudStyle.matchesEarningsSize() ? "Matches earnings size (" + cfg.earningsHudSize + "%) · Drag to move" : cfg.runeCooldownHudSize + "% · Drag to move · Scroll to resize")
             : actId == 2 ? "Earnings (" + cfg.earningsHudSize + "%) · Drag · Scroll to resize · Eye / ^v"
             : hov != 0 ? hudName(hov) + " · " + (hudVis(hov) ? "Visible" : "Hidden") + " · Drag, arrows to nudge, click eye"
-            : selectedHudId != 0 ? hudName(selectedHudId) + " · Arrows to nudge (Shift 5px) · Esc to return" : hud.editorHint();
+            : selectedHudId != 0 ? hudName(selectedHudId) + " · Arrows to nudge (Shift 5px) · Esc to return" : "G: Grid mode · Hold Alt for free placement · " + hud.editorHint();
         String st = font.plainSubstrByWidth(status, Math.max(0, width - 16));
         int sc = dragging != 0 || hov != 0 || selectedHudId != 0 ? ToolkitPalette.DARK.text() : ToolkitPalette.DARK.muted();
         if (actId == RUNE_HUD_ID) { int sw = font.width(st) + 12; ToolkitTheme.fillRound(g, (width - sw) / 2, height - 15, sw, 14, 4, pal.panel()); sc = pal.text(); }
         g.centeredText(font, Component.literal(st), width / 2, height - 12, sc);
         super.extractRenderState(g, mx, my, tick);
+    }
+
+    private void renderHudGrid(GuiGraphicsExtractor g) {
+        int inset = HudSnapGrid.INSET;
+        if (width <= inset * 2 || height <= inset * 2) return;
+        for (int x = inset, i = 0; x <= width - inset; x += HudSnapGrid.STEP, i++) {
+            g.fill(x, inset, x + 1, height - inset, i % HudSnapGrid.MAJOR_EVERY == 0 ? 0x23FFFFFF : 0x0FFFFFFF);
+        }
+        for (int y = inset, i = 0; y <= height - inset; y += HudSnapGrid.STEP, i++) {
+            g.fill(inset, y, width - inset, y + 1, i % HudSnapGrid.MAJOR_EVERY == 0 ? 0x23FFFFFF : 0x0FFFFFFF);
+        }
+        g.fill(width - inset, inset, width - inset + 1, height - inset, 0x2BFFFFFF);
+        g.fill(inset, height - inset, width - inset, height - inset + 1, 0x2BFFFFFF);
+        g.fill(width / 2, inset, width / 2 + 1, height - inset, 0x29FFFFFF);
+        g.fill(inset, height / 2, width - inset, height / 2 + 1, 0x29FFFFFF);
+    }
+
+    private void cycleHudGrid() {
+        var cfg = ToolkitConfig.get();
+        cfg.hudGridMode = cfg.hudGridMode.next();
+        hudGuideX = hudGuideY = HudSnapGrid.NO_GUIDE;
+        persist();
     }
 
     private void renderDockPill(GuiGraphicsExtractor g, String label, int x, int y, boolean hov, boolean pri) {
@@ -2283,6 +2302,7 @@ public final class ToolkitScreen extends Screen {
             if (bankRenameField != null && getFocused() == bankRenameField) { submitRenameBankGroup(); return true; }
         }
         if (e.key() == GLFW.GLFW_KEY_ESCAPE && navigateBack()) return true;
+        if (page == 5 && e.key() == GLFW.GLFW_KEY_G && dragging == 0) { cycleHudGrid(); return true; }
         if (page == 5 && selectedHudId != 0) {
             if (selectedHudId == RUNE_HUD_ID && (e.key() == GLFW.GLFW_KEY_MINUS || e.key() == GLFW.GLFW_KEY_KP_SUBTRACT || e.key() == GLFW.GLFW_KEY_EQUAL || e.key() == GLFW.GLFW_KEY_KP_ADD)) {
                 RuneCooldownHud.changeSize(e.key() == GLFW.GLFW_KEY_MINUS || e.key() == GLFW.GLFW_KEY_KP_SUBTRACT ? -1 : 1); persist(); return true;
@@ -2316,13 +2336,14 @@ public final class ToolkitScreen extends Screen {
         if (bindingTarget > 0) return true;
         if ((e.button() == 3 || e.button() == 4) && navigateBack()) return true;
         if (page == 5 && e.button() == 0) {
-            int dx = dockX(), dy = dockY(), py = dy + 3, rx = dx + DOCK_PAD, doneX = rx + DOCK_PILL_W + DOCK_GAP;
+            int dx = dockX(), dy = dockY(), py = dy + 3, rx = dx + DOCK_PAD, gridX = rx + DOCK_PILL_W + DOCK_GAP, doneX = gridX + DOCK_PILL_W + DOCK_GAP;
             if (hitBox(e.x(), e.y(), rx, py, DOCK_PILL_W, DOCK_PILL_H)) {
                 long now = System.currentTimeMillis();
                 if (now < layoutResetConfirmUntil) { resetHudPositions(); layoutResetConfirmUntil = 0; } else layoutResetConfirmUntil = now + 3000L;
                 return true;
             }
             layoutResetConfirmUntil = 0;
+            if (hitBox(e.x(), e.y(), gridX, py, DOCK_PILL_W, DOCK_PILL_H)) { cycleHudGrid(); return true; }
             if (hitBox(e.x(), e.y(), doneX, py, DOCK_PILL_W, DOCK_PILL_H)) { exitEditor(); return true; }
             if (hitBox(e.x(), e.y(), dx, dy, DOCK_W, DOCK_H)) return true;
             var mc = Minecraft.getInstance(); var cfg = ToolkitConfig.get(); var hud = ToolkitAppearance.hud();
@@ -2360,14 +2381,14 @@ public final class ToolkitScreen extends Screen {
             }
             for (var p : hudParts()) {
                 int pw = partW(p, mc), ph = partH(p), pad = p.id() >= 6 ? 2 : 3;
-                if (hitBox(e.x(), e.y(), p.x() - pad, p.y() - pad, pw + pad * 2, ph + pad * 2)) { dragging = selectedHudId = p.id(); grabX = e.x() - p.x(); grabY = e.y() - p.y(); return true; }
+                if (hitBox(e.x(), e.y(), p.x() - pad, p.y() - pad, pw + pad * 2, ph + pad * 2)) { dragging = selectedHudId = p.id(); hudDragMoved = false; grabX = e.x() - p.x(); grabY = e.y() - p.y(); return true; }
             }
             if (hitBox(e.x(), e.y(), bx - 4, by - 12, hud.timerWidth() + 8, hud.timerSpacing() + hud.timerHeight() + 17)) {
                 var c = ModConfig.getInstance();
                 int ox = bx - 10, oy = by - 16;
                 c.setOffset(ox, oy); c.setPosition(ModConfig.Position.TOP_LEFT);
                 cfg.setHudAnchor("booster", HudAnchor.Pin.capture(bx, by, hud.timerWidth(), hud.timerSpacing() + hud.timerHeight(), width, height, ox, oy));
-                dragging = selectedHudId = 1; grabX = e.x() - bx; grabY = e.y() - by; return true;
+                dragging = selectedHudId = 1; hudDragMoved = false; grabX = e.x() - bx; grabY = e.y() - by; return true;
             }
             selectedHudId = 0;
         }
@@ -2385,19 +2406,20 @@ public final class ToolkitScreen extends Screen {
     }
 
     private boolean shiftDown() { long h = Minecraft.getInstance().getWindow().handle(); return GLFW.glfwGetKey(h, GLFW.GLFW_KEY_LEFT_SHIFT) == GLFW.GLFW_PRESS || GLFW.glfwGetKey(h, GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS; }
-    private int clampSnapX(int x, int w, int min, int max, boolean snap) {
-        if (!snap) return Math.clamp(x, min, max);
-        int cx = (width - w) / 2; if (Math.abs(x - cx) <= 3) return Math.clamp(cx, min, max);
-        if (shiftDown()) { if (Math.abs(x - 12) <= 6) return Math.clamp(12, min, max); if (Math.abs(x + w - (width - 12)) <= 6) return Math.clamp(width - 12 - w, min, max); }
-        return Math.clamp(x, min, max);
+    private boolean altDown() {
+        long h = Minecraft.getInstance().getWindow().handle();
+        return GLFW.glfwGetKey(h, GLFW.GLFW_KEY_LEFT_ALT) == GLFW.GLFW_PRESS
+            || GLFW.glfwGetKey(h, GLFW.GLFW_KEY_RIGHT_ALT) == GLFW.GLFW_PRESS;
     }
-    private int clampSnapY(int y, int h, int min, int max, boolean snap) {
-        if (snap && shiftDown()) {
-            int cy = (height - h) / 2; if (Math.abs(y - cy) <= 6) return Math.clamp(cy, min, max);
-            if (Math.abs(y - 12) <= 6) return Math.clamp(12, min, max);
-            if (Math.abs(y + h - (height - 12)) <= 6) return Math.clamp(height - 12 - h, min, max);
-        }
-        return Math.clamp(y, min, max);
+    private int clampSnapX(int x, int w, int min, int max, boolean pointer) {
+        var result = HudSnapGrid.place(x, w, width, min, max, pointer && ToolkitConfig.get().hudGridMode.snaps(altDown()));
+        if (pointer) hudGuideX = result.guide();
+        return result.position();
+    }
+    private int clampSnapY(int y, int h, int min, int max, boolean pointer) {
+        var result = HudSnapGrid.place(y, h, height, min, max, pointer && ToolkitConfig.get().hudGridMode.snaps(altDown()));
+        if (pointer) hudGuideY = result.guide();
+        return result.position();
     }
     private void nudgeHudPart(int id, int dx, int dy) {
         var mc = Minecraft.getInstance();
@@ -2463,12 +2485,22 @@ public final class ToolkitScreen extends Screen {
 
     @Override public boolean mouseDragged(MouseButtonEvent e, double dx, double dy) {
         if (page != 5 && draggingScrollbar) { int maxS = layout.maxScroll(contentHeight); if (maxS > 0) setScrollFromThumbY(e.y() - scrollbarGrabOffset, layout.viewport(), scrollbarThumb(layout.viewport()), maxS); return true; }
-        if (dragging != 0 && moveHudPart(dragging, (int) (e.x() - grabX), (int) (e.y() - grabY), true)) return true;
+        if (dragging != 0 && moveHudPart(dragging, (int) (e.x() - grabX), (int) (e.y() - grabY), true)) {
+            hudDragMoved = true;
+            return true;
+        }
         return super.mouseDragged(e, dx, dy);
     }
     @Override public boolean mouseReleased(MouseButtonEvent e) {
         if (draggingScrollbar) { draggingScrollbar = false; setDragging(false); return true; }
-        if (dragging != 0) { dragging = 0; persist(); return true; }
+        if (dragging != 0) {
+            if (hudDragMoved) moveHudPart(dragging, (int) (e.x() - grabX), (int) (e.y() - grabY), true);
+            dragging = 0;
+            hudDragMoved = false;
+            hudGuideX = hudGuideY = HudSnapGrid.NO_GUIDE;
+            persist();
+            return true;
+        }
         return super.mouseReleased(e);
     }
 

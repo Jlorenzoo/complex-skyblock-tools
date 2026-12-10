@@ -2133,6 +2133,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(mc->{
             try{
                 if(mc.gui.overlay()!=null||++ticks<100)return;
+                if(ticks==100) ToolkitConfig.get().hudGridMode=HudSnapGrid.Mode.FREE;
                 if(ticks%Integer.getInteger("toolkit.menuTickInterval",20)!=0)return;
                 if(Boolean.getBoolean("toolkit.readmeShowcase")) {
                     mc.setWindowActive(true);
