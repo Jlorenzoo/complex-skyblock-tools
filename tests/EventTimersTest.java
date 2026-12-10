@@ -31,6 +31,24 @@ public final class EventTimersTest {
         check(EventTimers.display(treasure, EventTimers.Mode.ALWAYS, expiry - 60_000, expiry, zone).equals("Awaiting update"),
                 "Expired countdown is explicitly awaiting a server update");
 
+        var boss = EventTimers.parse("☠ Tomb Boss ☠", List.of(
+                "Next Tomb Boss Event", "There is no active Tomb Boss.",
+                "The next boss will appear in 3 hours and 53 minutes.",
+                "Click to view the Bosses menu"), now, false);
+        long bossDelay = 13_980_000L;
+        check(boss != null && boss.phase() == EventTimers.Phase.UPCOMING && boss.remaining(now) == bossDelay,
+                "The actual Tomb Boss wording discovers the tile and reads the countdown");
+        check(EventTimers.display(boss, EventTimers.Mode.ALWAYS, now, now + 60 * 60_000, zone).equals("2h 53m")
+                && EventTimers.visible(EventTimers.Mode.SOON, boss, now, now + bossDelay - 30_000)
+                && EventTimers.display(boss, EventTimers.Mode.ALWAYS, now, now + bossDelay, zone).equals("Awaiting update"),
+                "Local boss timer stays useful until its observed deadline, without inventing a recurrence");
+        var wrapped = EventTimers.parse("Tomb Boss", List.of("The next boss will appear in 3 hours and",
+                "53 minutes.", "Click to view the Bosses menu"), now, false);
+        check(wrapped != null && wrapped.remaining(now) == bossDelay, "Wrapped boss tooltip");
+        check(EventTimers.parse("Tomb Boss", List.of("The next boss will appear in -1 minutes."), now, false) == null
+                && EventTimers.parse("Other event", List.of("The next boss will appear in 5 minutes."), now, false) == null,
+                "Invalid countdowns and other tiles are not inferred as Tomb Boss");
+
         var active = EventTimers.parse("Anvil Rush", List.of("§aStatus: Active", "• Ends in: 1h 2m 3s"), now, false);
         check(active.phase() == EventTimers.Phase.ACTIVE && EventTimers.visible(EventTimers.Mode.ACTIVE, active, now, now)
                 && !EventTimers.visible(EventTimers.Mode.ACTIVE, active, now, now + EventTimers.ACTIVE_FRESH_MS),

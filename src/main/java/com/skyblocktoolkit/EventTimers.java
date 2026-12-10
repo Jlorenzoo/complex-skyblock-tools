@@ -22,6 +22,8 @@ final class EventTimers {
     private static final Pattern TRAILING_SYMBOL = Pattern.compile("[^\\p{L}\\p{N})!]+$");
     private static final Pattern START = Pattern.compile(
             "^(?:(?:next (?:event|spawn|drop|rotation|wave|round)(?: in)?|(?:starts?|starting|begins?|beginning|spawns?|spawning|drops?|dropping|opens?|opening|available|unlocking|coming|launching|activates?|returns?|returning|resets?|resetting|refreshes?|refreshing) in|time (?:until|to) (?:start|spawn|drop|open)|countdown|time)\\s*:?\\s*)(.+)$");
+    private static final Pattern NEXT_TOMB_BOSS = Pattern.compile(
+            "^(?:the )?next (?:tomb )?boss will appear in\\s*:?\\s*(.*)$");
     private static final Pattern END = Pattern.compile(
             "^(?:(?:ends?|ending|expires?|expiring|closes?|closing|finishes?|finishing) in|(?:time )?(?:remaining|left)|time until (?:end|close))\\s*:?\\s*(.+)$");
     private static final Pattern DURATION = Pattern.compile("(\\d{1,8})\\s*(days?|hours?|minutes?|seconds?|hrs?|mins?|secs?|[dhms])\\b");
@@ -67,6 +69,22 @@ final class EventTimers {
 
     static String key(String raw) { return name(raw).toLowerCase(Locale.ROOT); }
 
+    private static boolean tombBoss(String id) {
+        return id.equals("tomb boss") || id.equals("tomb bosses")
+                || id.equals("tomb boss event") || id.equals("next tomb boss event");
+    }
+
+    private static String loreLine(String raw) {
+        if (raw == null || raw.length() > 300) return "";
+        String line = Normalizer.normalize(STYLE.matcher(raw).replaceAll(""), Normalizer.Form.NFKC).strip();
+        return LEADING_SYMBOL.matcher(line).replaceFirst("").replaceAll("[\\s\\p{Z}]+", " ").toLowerCase(Locale.ROOT);
+    }
+
+    // An observed boss deadline is useful for hours, even without automatic /events.
+    private static long timerFreshness(Timer timer, boolean shared) {
+        return shared || (timer.phase() == Phase.UPCOMING && tombBoss(timer.key())) ? SHARED_STALE_MS : STALE_MS;
+    }
+
     static Timer parse(String title, List<String> lore, long now, boolean known) {
         String label = name(title), id = key(label);
         if (id.isEmpty() || List.of("events", "close", "back", "previous page", "next page", "refresh",
@@ -74,11 +92,26 @@ final class EventTimers {
         long start = -1, end = -1;
         boolean active = false;
         boolean eventLink = false, explicitEnd = false;
-        for (String raw : lore) {
-            if (raw == null || raw.length() > 300) continue;
-            String line = Normalizer.normalize(STYLE.matcher(raw).replaceAll(""), Normalizer.Form.NFKC).strip();
-            line = LEADING_SYMBOL.matcher(line).replaceFirst("").replaceAll("[\\s\\p{Z}]+", " ").toLowerCase(Locale.ROOT);
-            line = line.replaceFirst("^event (?!(?:is |calendar))", "");
+        for (int i = 0; i < lore.size(); i++) {
+            String line = loreLine(lore.get(i)).replaceFirst("^event (?!(?:is |calendar))", "");
+            if (tombBoss(id)) {
+                var nextBoss = NEXT_TOMB_BOSS.matcher(line);
+                if (nextBoss.matches()) {
+                    String duration = nextBoss.group(1).strip();
+                    long seconds = seconds(duration);
+                    if (i + 1 < lore.size()) {
+                        String raw = lore.get(i + 1);
+                        String continuation = raw == null || raw.length() > 300 ? "" :
+                                Normalizer.normalize(STYLE.matcher(raw).replaceAll(""), Normalizer.Form.NFKC)
+                                        .strip().replaceAll("[\\s\\p{Z}]+", " ").toLowerCase(Locale.ROOT);
+                        if (continuation.matches("^(?:and\\s+)?\\d.*$")) {
+                            long wrapped = seconds((duration + " " + continuation).strip());
+                            if (wrapped >= 0) seconds = wrapped;
+                        }
+                    }
+                    if (seconds > 0) start = start < 0 ? seconds : Math.min(start, seconds);
+                }
+            }
             var view = VIEW.matcher(line);
             if (view.matches() && key(view.group(1)).equals(id)) eventLink = true;
             if (ACTIVE.matcher(line).matches()) active = true;
@@ -141,7 +174,7 @@ final class EventTimers {
         if (mode == Mode.HIDDEN) return false;
         if (mode == Mode.ALWAYS || mode == Mode.CLOCK) return true;
         if (isActive(timer, checked, now, shared)) return true;
-        return mode == Mode.SOON && timer.phase() == Phase.UPCOMING && now - checked < (shared ? SHARED_STALE_MS : STALE_MS)
+        return mode == Mode.SOON && timer.phase() == Phase.UPCOMING && now - checked < timerFreshness(timer, shared)
                 && timer.remaining(now) > 0 && timer.remaining(now) <= SOON_MS;
     }
 
@@ -159,7 +192,7 @@ final class EventTimers {
     }
 
     static String display(Timer timer, Mode mode, long checked, long now, ZoneId zone, boolean shared) {
-        if (now - checked >= (shared ? SHARED_STALE_MS : STALE_MS)) return "Needs sync";
+        if (now - checked >= timerFreshness(timer, shared)) return "Needs sync";
         if (timer.phase() == Phase.UNKNOWN) return "No timer";
         if (isActive(timer, checked, now, shared)) {
             return timer.deadline() == 0 ? "Live" : "Live · " + duration(timer.remaining(now));
