@@ -48,6 +48,13 @@ final class FishPriceHistoryPage {
     static void render(GuiGraphicsExtractor g, Minecraft mc, int x, int y, int w, int h) {
         if (w < 100 || h < 150) return;
         var history = FishPriceHistory.get();
+        String source = "Local checks";
+        if (SharedFishHistory.enabled()) {
+            var shared = SharedFishHistory.get();
+            shared.tick(System.nanoTime() / 1_000_000);
+            history = shared.view(history);
+            source = shared.status();
+        }
         var today = history.dayOf(System.currentTimeMillis());
         var points = history.comparisons(today, FishPriceHistory.CHART_DAYS);
         var p = ToolkitTheme.palette();
@@ -56,6 +63,7 @@ final class FishPriceHistoryPage {
         ToolkitTheme.outlineRound(g, x, y, w, h, 5, p.border());
         g.fill(x + 8, y + 12, x + 13, y + 13, p.accent());
         label(g, font, "vs 30-day average", x + 17, y + 9, w / 2 - 9, p.muted(), .76f);
+        label(g, font, source, x + 8, y + 18, w - 16, p.muted(), .59f);
         if (points.isEmpty()) {
             String hint = history.error().isEmpty()
                 ? history.latest(today) == null ? "No price checks yet" : "Need 3 earlier checks"
@@ -66,7 +74,7 @@ final class FishPriceHistoryPage {
             int color = last.average() < 0 ? p.error() : last.average() > 0 ? p.moneyText() : p.text();
             String latest = percent(last.average(), 1) + (last.day().equals(today) ? "" : " · " + DATE.format(last.day()));
             right(g, font, latest, x + w - 8, y + 7, w / 2 - 9, color, 1.04f);
-            drawChart(g, font, points, today, x + 8, y + 24, w - 16, h - 89, p);
+            drawChart(g, font, points, today, x + 8, y + 29, w - 16, h - 94, p);
         }
         int legendY = y + h - 63;
         int cols = w >= 320 ? 4 : 2;

@@ -49,6 +49,7 @@ final class FishPriceHistory {
     private final ZoneId zone;
     private final TreeMap<LocalDate, Sample> entries = new TreeMap<>();
     private boolean readOnly;
+    private int revision;
     private String error = "";
 
     FishPriceHistory(Path path, ZoneId zone) {
@@ -70,8 +71,30 @@ final class FishPriceHistory {
         }
     }
 
+    private FishPriceHistory(ZoneId zone) {
+        this.zone = zone;
+        this.path = null;
+        readOnly = true;
+    }
+
+    /** Display canonical shared observations, or convert the local fallback to the same calendar. */
+    FishPriceHistory forDisplay(List<Sample> samples) {
+        var view = new FishPriceHistory(SharedFishHistory.ZONE);
+        if (samples.isEmpty()) for (var sample : entries.values()) {
+            var day = view.dayOf(sample.checkedAt());
+            var canonical = new Sample(day.toString(), sample.checkedAt(), sample.cookedCod(), sample.cookedSalmon(),
+                sample.pufferfish(), sample.tropicalFish());
+            view.entries.merge(day, canonical, (a, b) -> a.checkedAt() >= b.checkedAt() ? a : b);
+        }
+        for (var sample : samples) view.entries.put(sample.day(), sample);
+        if (samples.isEmpty()) view.error = error;
+        trim(view.entries);
+        return view;
+    }
+
     LocalDate dayOf(long millis) { return Instant.ofEpochMilli(millis).atZone(zone).toLocalDate(); }
     String error() { return error; }
+    int revision() { return revision; }
 
     boolean needsSample(long now) {
         return !readOnly && !entries.containsKey(dayOf(now));
@@ -103,6 +126,7 @@ final class FishPriceHistory {
         if (previous != null && previous.samePrices(sample)) {
             // Same observed prices need no disk write, but prevent a late sample from rolling them back.
             entries.put(day, sample);
+            revision++;
             return false;
         }
         var updated = new TreeMap<>(entries);
@@ -113,9 +137,11 @@ final class FishPriceHistory {
             save(updated);
             entries.clear();
             entries.putAll(updated);
+            revision++;
             error = "";
             return true;
         } catch (IOException e) {
+            revision++;
             error = "Price history could not be saved";
             return false;
         }
