@@ -75,7 +75,7 @@ final class ChestHaulIntegrated {
             ToolkitTheme.drawItem(g, icon, x + 2, top + 11, 12);
             x += 22;
         }
-        fit(g, f, title, x, top + 10, end - x, TEXT, 1f);
+        fit(g, f, title, x, top + 9, end - x, TEXT, .96f, true);
         fit(g, f, count, x, top + 22, end - x, MUTED, .77f);
         g.fill(rail.x() + 8, top + 36, end, top + 37, DIVIDER);
     }
@@ -94,16 +94,16 @@ final class ChestHaulIntegrated {
             ToolkitTheme.drawItem(g, icon, x + 4, cy - well / 2 + 1, well - 2);
             labelX = x + 19;
         }
-        int valueWidth = Math.max(12, Math.min((end - labelX) / 2, (int) Math.ceil(f.width(value) * .98)));
+        int valueWidth = Math.max(12, Math.min((end - labelX) / 2, (int) Math.ceil(width(f, value, false) * .96)));
         int right = end - 5;
         int leftWidth = right - valueWidth - 3 - labelX;
         if (boosted && !boost.isEmpty()) {
-            fit(g, f, LABELS[i], labelX, cy - 6, leftWidth, TEXT, .84f);
+            fit(g, f, LABELS[i], labelX, cy - 7, leftWidth, TEXT, .88f);
             fit(g, f, boost, labelX, cy + 2, leftWidth, MUTED, .65f);
         } else {
-            fit(g, f, LABELS[i], labelX, cy - 4, leftWidth, TEXT, .84f);
+            fit(g, f, LABELS[i], labelX, cy - 5, leftWidth, TEXT, .88f);
         }
-        right(g, f, value, right, cy - 4, valueWidth, partial ? MUTED : boosted ? POSITIVE : TEXT, .98f);
+        right(g, f, value, right, cy - 5, valueWidth, partial ? MUTED : boosted ? POSITIVE : TEXT, .96f);
     }
 
     static void refresh(GuiGraphicsExtractor g, Font f, Rail rail, int y, String shop, String player) {
@@ -118,8 +118,8 @@ final class ChestHaulIntegrated {
     static void profit(GuiGraphicsExtractor g, Font f, Rail rail, int y, String value, String cost, int sign) {
         int x = rail.x() + 8, end = rail.x() + rail.width() - 8, w = end - x;
         g.fill(rail.x() + 2, y, rail.x() + rail.width() - 1, y + 1, DIVIDER);
-        fit(g, f, "Profit", x, y + 6, w / 3, TEXT, .91f);
-        right(g, f, value, end - 4, y + 5, w * 2 / 3 - 5, sign < 0 ? NEGATIVE : sign > 0 ? POSITIVE : MUTED, 1.04f);
+        fit(g, f, "Profit", x, y + 5, w / 3, TEXT, .92f, true);
+        right(g, f, value, end - 4, y + 5, w * 2 / 3 - 5, sign < 0 ? NEGATIVE : sign > 0 ? POSITIVE : MUTED, 1f, true);
         fit(g, f, cost, x, y + 20, w, MUTED, .72f);
     }
 
@@ -127,9 +127,9 @@ final class ChestHaulIntegrated {
         int fill = !active ? 0xff252a33 : add ? (hot ? 0xff513646 : 0xff362731) : (hot ? 0xff363e4d : 0xff292f3a);
         g.fill(x, y, x + w, y + h, fill);
         g.fill(x, y, x + w, y + 1, add ? 0xff674a5b : 0xff444e5f);
-        float scale = scale(f, text, w - 8, .91f);
-        fit(g, f, text, x + (int) ((w - f.width(text) * scale) / 2), y + (h - 8) / 2, w - 8,
-            !active ? META : add ? 0xffffd0df : TEXT, scale);
+        float scale = scale(f, text, w - 8, .91f, true);
+        fit(g, f, text, x + Math.round((w - width(f, text, true) * scale) / 2), y + (h - 10) / 2, w - 8,
+            !active ? META : add ? 0xffffd0df : TEXT, scale, true);
     }
 
     static Button action(String title, Runnable click, ActionBounds bounds, boolean add, boolean docked) {
@@ -150,16 +150,32 @@ final class ChestHaulIntegrated {
         }
     }
 
-    private static float scale(Font f, String text, int maxWidth, float base) {
-        return Math.min(base, (float) Math.max(1, maxWidth) / Math.max(1, f.width(text)));
+    /** Measure the same bundled typeface that the drawing code uses, never the active vanilla font. */
+    private static int width(Font f, String text, boolean bold) {
+        return f.width(bold ? ToolkitTheme.uiBoldText(text) : ToolkitTheme.uiText(text));
+    }
+
+    private static float scale(Font f, String text, int maxWidth, float base, boolean bold) {
+        return Math.min(base, (float) Math.max(1, maxWidth) / Math.max(1, width(f, text, bold)));
     }
 
     private static void right(GuiGraphicsExtractor g, Font f, String value, int x, int y, int maxWidth, int color, float base) {
-        float s = scale(f, value, maxWidth, base);
-        fit(g, f, value, x - Math.round(f.width(value) * s), y, maxWidth, color, s);
+        right(g, f, value, x, y, maxWidth, color, base, false);
+    }
+
+    private static void right(GuiGraphicsExtractor g, Font f, String value, int x, int y, int maxWidth, int color, float base, boolean bold) {
+        float s = scale(f, value, maxWidth, base, bold);
+        fit(g, f, value, x - Math.round(width(f, value, bold) * s), y, maxWidth, color, s, bold);
     }
 
     private static void fit(GuiGraphicsExtractor g, Font f, String value, int x, int y, int maxWidth, int color, float base) {
-        ChestHaulSkin.text(g, f, value, x, y, maxWidth, color, base);
+        fit(g, f, value, x, y, maxWidth, color, base, false);
+    }
+
+    private static void fit(GuiGraphicsExtractor g, Font f, String value, int x, int y, int maxWidth, int color, float base, boolean bold) {
+        if (maxWidth < 6 || value.isEmpty()) return;
+        float actual = scale(f, value, maxWidth, base, bold);
+        if (bold) ToolkitTheme.drawBoldText(g, f, value, x, y, color, actual, false);
+        else ToolkitTheme.drawText(g, f, value, x, y, color, actual, false);
     }
 }
