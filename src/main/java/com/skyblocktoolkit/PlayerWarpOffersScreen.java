@@ -1,6 +1,9 @@
 package com.skyblocktoolkit;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Locale;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
@@ -10,45 +13,92 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
-/** The in-game counterpart of the Fish Market website editor. Writes only on explicit Save. */
+/** Calculates sale estimates and displays offers from the shared Fish Market. */
 final class PlayerWarpOffersScreen extends Screen {
     private static final String[] FIELD_LABELS = { "Warp name (/pw)", "Buyer (/bal)", "Per stack (IGM)", "Per shulker (IGM)" };
     private static final String[] PLACEHOLDERS = { "FishMarket", "Player name", "e.g. 460k", "e.g. 12.42m" };
+    private static final int SHULKER = PriceSettings.ItemUnit.SHULKER.count;
+    private static final int STACK = PriceSettings.ItemUnit.STACK.count;
+    private static final int ROW_HEIGHT = 24;
     private final Screen parent;
     private final PlayerWarpOffers service;
+    private final PwarpObservations observations;
+    private final String[] quantities = {"", "", "", ""};
+    private final List<InventoryCell> visibleInventory = new ArrayList<>();
+    private List<PwarpObservations.Seen> remoteObserved = List.of();
+    private CompletableFuture<List<PwarpObservations.Seen>> pendingObserved;
+    private List<List<Listing>> listings = List.of();
+    private boolean observedUnavailable;
+    private long noticeUntil;
+    private String notice = "";
+    private int firstRow, expanded = -1;
+    private int marketRows;
+
+    private record InventoryCell(int fish, EditBox quantity, int valueRight, int y) {}
+
+    private record MarketRow(int fish, Listing offer) {}
+
+    private record Listing(int manualIndex, PlayerWarpOffers.Offer manual, PwarpObservations.Seen observed) {
+        double equivalent() {
+            if (observed != null) return observed.priceEach() * SHULKER / observed.fishPerUnit();
+            return Math.max(PlayerWarpOffers.igm(manual.box()), PlayerWarpOffers.igm(manual.stack()) * (SHULKER / STACK));
+        }
+
+        boolean selling() { return observed != null && observed.side().equals("SELL"); }
+
+        boolean canEstimate() {
+            return !selling() && (observed == null || ObservedPwarpScreen.hasIsland(observed) || !observed.warpCommand().isBlank());
+        }
+
+        String warpCommand() {
+            return observed != null ? observed.warpCommand() : manual.warp().isBlank() ? "" : "/pw " + manual.warp();
+        }
+
+        String balanceCommand() {
+            String owner = observed == null ? manual.buyer() : observed.owner();
+            return owner.isBlank() ? "" : "/bal " + owner;
+        }
+    }
     private final EditBox[] fields = new EditBox[4];
     private PlayerWarpOffers.Snapshot snapshot;
     private PlayerWarpOffers.Offer original;
     private CompletableFuture<PlayerWarpOffers.Result> pending;
     private boolean saving, editing, refreshRequired, error;
     private String status = "Loading shared offers…";
-    private int fish, page, editIndex = -1;
+    private int fish, editIndex = -1;
     private long nextRead = Long.MAX_VALUE;
     private int px, py, pw, ph;
     private String[] draft;
     private Button saveButton;
 
-    PlayerWarpOffersScreen(Screen parent, int fish) { this(parent, fish, PlayerWarpOffers.INSTANCE); }
+    PlayerWarpOffersScreen(Screen parent, int fish) {
+        this(parent, fish, PlayerWarpOffers.INSTANCE, PwarpObservations.get());
+    }
 
-    PlayerWarpOffersScreen(Screen parent, int fish, PlayerWarpOffers service) {
-        super(Component.literal("Shared player-shop offers"));
+    PlayerWarpOffersScreen(Screen parent, int fish, PlayerWarpOffers service, PwarpObservations observations) {
+        super(Component.literal("Fish Market calculator"));
         this.parent = parent;
         this.fish = Math.clamp(fish, 0, PlayerWarpOffers.FISH.size() - 1);
         this.service = service;
+        this.observations = observations;
+        expanded = this.fish;
     }
 
     @Override protected void init() {
-        if (snapshot == null && pending == null && !error) pending = service.load();
+        if (snapshot == null && pending == null && !error) requestPrices();
         build();
     }
 
     private void build() {
         clearWidgets();
         setFocused(null);
-        java.util.Arrays.fill(fields, null);
+        Arrays.fill(fields, null);
+        visibleInventory.clear();
         saveButton = null;
-        pw = Math.min(436, Math.max(100, width - 18));
+        pw = Math.min(492, Math.max(165, width - 18));
         ph = Math.min(270, Math.max(155, height - 14));
         px = (width - pw) / 2;
         py = (height - ph) / 2;
@@ -80,46 +130,201 @@ final class PlayerWarpOffersScreen extends Screen {
             return;
         }
 
-        int tabW = (inner - 9) / PlayerWarpOffers.FISH.size();
-        for (int i = 0; i < PlayerWarpOffers.FISH.size(); i++) {
-            int target = i;
-            var tab = addRenderableWidget(ToolkitButton.pill(PlayerWarpOffers.FISH.get(i), b -> { fish = target; page = 0; build(); },
-                px + 10 + i * (tabW + 3), py + 45, tabW, 19, fish == i));
-            tab.setTooltip(Tooltip.create(Component.literal(PlayerWarpOffers.FISH.get(i))));
-        }
-
-        int controlsY = py + 70;
-        int reloadW = Math.min(80, (inner - 6) / 2);
-        var reload = addRenderableWidget(ToolkitButton.action("Refresh", b -> fetch(), px + 10, controlsY, reloadW, 18));
-        reload.active = pending == null;
-        var add = addRenderableWidget(ToolkitButton.primaryAction("Add offer", b -> begin(-1), px + pw - 10 - reloadW,
-            controlsY, reloadW, 18));
-        add.active = snapshot != null && pending == null;
-
-        var rows = offers();
-        int perPage = perPage(), pages = Math.max(1, Math.ceilDiv(rows.size(), perPage));
-        page = Math.clamp(page, 0, pages - 1);
-        for (int i = page * perPage; i < Math.min(rows.size(), (page + 1) * perPage); i++) {
-            int index = i, yy = py + 96 + (i % perPage) * 25;
-            var offer = rows.get(i);
-            String warp = offer.warp().isBlank() ? "Unnamed warp" : "/pw " + offer.warp();
-            var edit = addRenderableWidget(ToolkitButton.setting(warp, () -> price(offer), b -> begin(index),
-                px + 10, yy, inner));
-            edit.setTooltip(Tooltip.create(Component.literal(warp + "  ·  /bal " + offer.buyer()
-                + "\n" + PlayerWarpOffers.offerPrice(offer.stack()) + " per stack  ·  "
-                + PlayerWarpOffers.offerPrice(offer.box()) + " per shulker")));
-        }
-        int footer = py + ph - 28;
-        int navW = Math.max(26, Math.min(60, (inner - 12) / 3));
-        var back = addRenderableWidget(ToolkitButton.action("Back", b -> onClose(), px + 10, footer, navW, 20));
-        var prev = addRenderableWidget(ToolkitButton.action("Previous", b -> { page--; build(); }, px + pw - 16 - navW * 2, footer, navW, 20));
-        var next = addRenderableWidget(ToolkitButton.action("Next", b -> { page++; build(); }, px + pw - 10 - navW, footer, navW, 20));
-        prev.active = page > 0;
-        next.active = page + 1 < pages;
+        buildMarket(inner);
     }
 
-    private int perPage() { return Math.max(1, (ph - 124) / 25); }
+    private void buildMarket(int inner) {
+        listings = marketListings();
+        var rows = new ArrayList<MarketRow>();
+        for (int i = 0; i < PlayerWarpOffers.FISH.size(); i++) {
+            rows.add(new MarketRow(i, null));
+            if (expanded == i) {
+                for (var offer : listings.get(i)) rows.add(new MarketRow(i, offer));
+            }
+        }
+        marketRows = rows.size();
+        int left = px + 10, controls = py + 41, footer = py + ph - 28, navWidth = Math.min(61, (inner - 12) / 3);
+        int controlWidth = (inner - 10) / 3;
+        var refresh = addRenderableWidget(ToolkitButton.action("Refresh", b -> fetch(), left, controls, controlWidth, 18));
+        refresh.active = pending == null && pendingObserved == null;
+        refresh.setTooltip(Tooltip.create(Component.literal(statusText())));
+        addRenderableWidget(ToolkitButton.action("Clear inventory", b -> {
+            Arrays.fill(quantities, "");
+            for (var cell : visibleInventory) cell.quantity().setValue("");
+        }, left + controlWidth + 5, controls, controlWidth, 18));
+        var add = addRenderableWidget(ToolkitButton.primaryAction("Add offer", b -> begin(-1),
+            left + (controlWidth + 5) * 2, controls, inner - (controlWidth + 5) * 2, 18));
+        add.active = snapshot != null && pending == null;
+        add.setTooltip(Tooltip.create(Component.literal("Add a " + PlayerWarpOffers.FISH.get(fish) + " offer")));
+
+        firstRow = Math.clamp(firstRow, 0, lastFirstRow());
+        int limit = Math.min(rows.size(), firstRow + visibleRows());
+        for (int i = firstRow; i < limit; i++) {
+            var row = rows.get(i);
+            int y = py + 78 + (i - firstRow) * ROW_HEIGHT;
+            if (row.offer() == null) addInventoryRow(row.fish(), left, y, inner);
+            else addOfferRow(row.fish(), row.offer(), left, y, inner);
+        }
+
+        addRenderableWidget(ToolkitButton.action("Back", b -> onClose(), left, footer, navWidth, 20));
+        var previous = addRenderableWidget(ToolkitButton.action("Previous", b -> scrollRows(-visibleRows()),
+            px + pw - 16 - navWidth * 2, footer, navWidth, 20));
+        var next = addRenderableWidget(ToolkitButton.action("Next", b -> scrollRows(visibleRows()),
+            px + pw - 10 - navWidth, footer, navWidth, 20));
+        previous.active = firstRow > 0;
+        next.active = firstRow < lastFirstRow();
+    }
+
+    private void addInventoryRow(int index, int x, int y, int width) {
+        String name = PlayerWarpOffers.FISH.get(index);
+        var best = best(index);
+        int valueWidth = valueWidth(), quantityWidth = quantityWidth();
+        int nameWidth = width - quantityWidth - valueWidth - 10;
+        var row = addRenderableWidget(ToolkitButton.dropdown(name,
+            () -> best == null ? "—" : CompactMoney.display(best.equivalent()),
+            b -> toggleFish(index), x, y, nameWidth).expanded(() -> expanded == index));
+        row.sprite(new ItemStack(switch (index) {
+            case 0 -> Items.COD; case 1 -> Items.SALMON; case 2 -> Items.PUFFERFISH; default -> Items.TROPICAL_FISH;
+        }));
+        if (best != null) {
+            String source = best.observed() == null ? best.warpCommand() : ObservedPwarpScreen.species(best.observed().species());
+            row.setTooltip(Tooltip.create(Component.literal(source + "\n" + best.balanceCommand() + "\n"
+                + CompactMoney.display(best.equivalent() / (SHULKER / STACK)) + " / stack\n"
+                + (expanded == index ? "Collapse " : "Show ") + name + " offers")));
+        } else row.setTooltip(Tooltip.create(Component.literal("Show " + name + " offers")));
+
+        var quantity = addRenderableWidget(new EditBox(font, x + nameWidth + 10, y + 6, quantityWidth - 10, 12,
+            Component.literal(name + " shulkers")));
+        quantity.setBordered(false);
+        quantity.setTextShadow(false);
+        quantity.setMaxLength(12);
+        quantity.setFilter(value -> value.matches("[0-9]{0,8}(?:[.,][0-9]{0,3})?"));
+        quantity.setValue(quantities[index]);
+        quantity.setHint(Component.literal("0"));
+        quantity.setTextColor(ToolkitTheme.palette().text());
+        quantity.setResponder(value -> quantities[index] = value);
+        visibleInventory.add(new InventoryCell(index, quantity, x + width, y));
+    }
+
+    private void addOfferRow(int index, Listing offer, int x, int y, int width) {
+        var observation = offer.observed();
+        String name = observation == null
+            ? (offer.warpCommand().isBlank() ? "Unnamed warp" : offer.warpCommand())
+            : (ObservedPwarpScreen.hasIsland(observation) ? observation.island() : observation.owner())
+                + " · " + ObservedPwarpScreen.species(observation.species());
+        String value = observation == null ? price(offer.manual())
+            : (offer.selling() ? "Sells " : "Buys ") + ObservedPwarpScreen.offerPrice(observation);
+        int commandWidth = 31, gap = 4;
+        int available = width - 9;
+        if (!offer.balanceCommand().isBlank()) available -= commandWidth + gap;
+        if (!offer.warpCommand().isBlank()) available -= commandWidth + gap;
+        var row = addRenderableWidget(ToolkitButton.setting(name, () -> value, b -> {
+            if (observation == null) {
+                fish = index;
+                begin(offer.manualIndex());
+            } else Minecraft.getInstance().setScreenAndShow(new ObservedPwarpScreen(this, observations, observation));
+        }, x + 9, y, available));
+        String owner = observation == null ? offer.manual().buyer() : observation.owner();
+        row.setTooltip(Tooltip.create(Component.literal(name + "\n" + owner + " · " + value)));
+        int next = x + 9 + available + gap;
+        if (!offer.warpCommand().isBlank()) {
+            addCopy("/pw", offer.warpCommand(), next, y, commandWidth);
+            next += commandWidth + gap;
+        }
+        if (!offer.balanceCommand().isBlank()) addCopy("/bal", offer.balanceCommand(), next, y, commandWidth);
+    }
+
+    private void addCopy(String label, String command, int x, int y, int width) {
+        var copy = addRenderableWidget(ToolkitButton.action(label, b -> {
+            Minecraft.getInstance().keyboardHandler.setClipboard(command);
+            showNotice("Copied " + command);
+        }, x, y, width, 20));
+        copy.setTooltip(Tooltip.create(Component.literal("Copy " + command)));
+    }
+
+    private void showNotice(String message) {
+        notice = message;
+        noticeUntil = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(3);
+    }
+
+    private List<List<Listing>> marketListings() {
+        var rows = new ArrayList<List<Listing>>();
+        for (int i = 0; i < PlayerWarpOffers.FISH.size(); i++) {
+            var list = new ArrayList<Listing>();
+            if (snapshot != null) {
+                var manual = snapshot.fish().get(i).offers();
+                for (int index = 0; index < manual.size(); index++) list.add(new Listing(index, manual.get(index), null));
+            }
+            rows.add(list);
+        }
+        for (var observation : PwarpObservations.combined(remoteObserved, observations.localRecent())) {
+            int index = switch (observation.species()) {
+                case "cod", "cooked_cod" -> 0;
+                case "salmon", "cooked_salmon" -> 1;
+                case "pufferfish" -> 2;
+                default -> 3;
+            };
+            rows.get(index).add(new Listing(-1, null, observation));
+        }
+        for (var row : rows) row.sort(Comparator.comparing(Listing::selling)
+            .thenComparing(Comparator.comparing(Listing::canEstimate).reversed())
+            .thenComparingDouble(offer -> offer.selling() ? offer.equivalent() : -offer.equivalent()));
+        return rows;
+    }
+
+    private Listing best(int index) {
+        for (var offer : listings.get(index)) {
+            if (offer.canEstimate() && offer.equivalent() > 0) return offer;
+        }
+        return null;
+    }
+
+    private double value(int index) {
+        var best = best(index);
+        String quantity = quantities[index].replace(',', '.');
+        return best == null || quantity.isEmpty() || quantity.equals(".") ? 0
+            : Double.parseDouble(quantity) * best.equivalent();
+    }
+
+    private String total() {
+        double amount = 0;
+        for (int i = 0; i < quantities.length; i++) amount += value(i);
+        String gc = snapshot == null || snapshot.igmPerGc() <= 0 ? ""
+            : String.format(Locale.ROOT, " · %.3f GC", amount / snapshot.igmPerGc());
+        return "Total " + CompactMoney.price(amount) + " IGM" + gc;
+    }
+
+    private String statusText() {
+        if (observedUnavailable) return "Automatic offers unavailable · showing saved offers";
+        return status;
+    }
+
+    private int quantityWidth() { return pw < 310 ? 44 : 58; }
+    private int valueWidth() { return pw < 310 ? 36 : 58; }
+    private int visibleRows() { return Math.max(1, (ph - 102) / ROW_HEIGHT); }
+    private int lastFirstRow() { return Math.max(0, marketRows - visibleRows()); }
     private List<PlayerWarpOffers.Offer> offers() { return snapshot == null ? List.of() : snapshot.fish().get(fish).offers(); }
+
+    private void toggleFish(int index) {
+        fish = index;
+        expanded = expanded == index ? -1 : index;
+        if (expanded >= 0) firstRow = Math.min(firstRow, index);
+        build();
+    }
+
+    private boolean scrollRows(int steps) {
+        int position = Math.clamp(firstRow + steps, 0, lastFirstRow());
+        if (position == firstRow) return false;
+        firstRow = position;
+        build();
+        return true;
+    }
+
+    @Override public boolean mouseScrolled(double x, double y, double h, double v) {
+        if (!editing && v != 0 && x >= px && x < px + pw && y >= py + 78 && y < py + ph - 28)
+            return scrollRows(v < 0 ? 1 : -1);
+        return super.mouseScrolled(x, y, h, v);
+    }
 
     private static String price(PlayerWarpOffers.Offer offer) {
         if (PlayerWarpOffers.showIgm(offer.box()).isBlank() || "0".equals(PlayerWarpOffers.showIgm(offer.box())))
@@ -149,11 +354,16 @@ final class PlayerWarpOffersScreen extends Screen {
     }
 
     private void fetch() {
-        if (pending != null) return;
+        if (pending != null || pendingObserved != null) return;
         status = "Refreshing shared offers…";
         error = false;
-        pending = service.load();
+        requestPrices();
         build();
+    }
+
+    private void requestPrices() {
+        pending = service.load();
+        if (pendingObserved == null) pendingObserved = observations.recent();
     }
 
     private void save() {
@@ -181,8 +391,16 @@ final class PlayerWarpOffersScreen extends Screen {
     }
 
     @Override public void tick() {
+        if (pendingObserved != null && pendingObserved.isDone()) {
+            var recent = pendingObserved.getNow(null);
+            pendingObserved = null;
+            observedUnavailable = recent == null;
+            if (recent != null) remoteObserved = recent;
+            if (!editing) build();
+        }
         if (pending == null) {
-            if (!editing && snapshot != null && System.nanoTime() >= nextRead) pending = service.load();
+            if (!editing && snapshot != null && pendingObserved == null && System.nanoTime() >= nextRead
+                    && !(getFocused() instanceof EditBox)) requestPrices();
             return;
         }
         if (!pending.isDone()) return;
@@ -198,6 +416,7 @@ final class PlayerWarpOffersScreen extends Screen {
         if (result != null && result.ok()) {
             error = false;
             status = wrote ? "Saved to Fish Market." : "Shared with the Fish Market site.";
+            if (wrote) showNotice(status);
             editing = false;
         } else if (result != null && result.conflict() && wrote) {
             error = true;
@@ -221,10 +440,11 @@ final class PlayerWarpOffersScreen extends Screen {
         ToolkitTheme.shadow(g, px, py, pw, ph, 7);
         ToolkitTheme.card(g, px, py, pw, ph, 7, p.panel(), p.border());
         String title = editing ? (original == null ? "Add " : "Edit ") + PlayerWarpOffers.FISH.get(fish) + " offer"
-            : "Shared player-shop offers";
+            : "Fish Market calculator";
         ToolkitTheme.drawBoldText(g, font, ToolkitTheme.clipText(font, Component.literal(title), pw - 20),
             px + 10, py + 9, p.text(), .98f, false);
-        ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(status), pw - 20),
+        String caption = editing || error ? status : System.nanoTime() < noticeUntil ? notice : total();
+        ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(caption), pw - 20),
             px + 10, py + 25, error ? p.error() : p.muted());
         if (editing) {
             for (int i = 0; i < fields.length; i++) {
@@ -237,12 +457,17 @@ final class PlayerWarpOffersScreen extends Screen {
                 if (field.getValue().isEmpty() && !field.isFocused())
                     ToolkitTheme.hint(g, font, PLACEHOLDERS[i], x, y + 2, w);
             }
-        } else if (snapshot != null) {
-            int n = offers().size(), pages = Math.max(1, Math.ceilDiv(n, perPage()));
-            if (n == 0) ToolkitTheme.hint(g, font, "No offers yet. Add one to the shared list.", px + 10, py + 108, pw - 20);
-            else {
-                String count = (page + 1) + "/" + pages;
-                ToolkitTheme.text(g, font, count, px + (pw - ToolkitTheme.textWidth(font, count)) / 2, py + ph - 22, p.muted());
+        } else {
+            int right = px + pw - 10;
+            ToolkitTheme.text(g, font, "Fish / best per shulker", px + 10, py + 64, p.muted());
+            ToolkitTheme.text(g, font, "Shulkers", right - valueWidth() - quantityWidth() - 3, py + 64, p.muted());
+            ToolkitTheme.text(g, font, "Value", right - ToolkitTheme.textWidth(font, "Value"), py + 64, p.muted());
+            for (var cell : visibleInventory) {
+                var input = cell.quantity();
+                ToolkitTheme.card(g, input.getX() - 5, cell.y(), quantityWidth(), 20, 4,
+                    p.recessed(), input.isFocused() ? p.accent() : p.border());
+                String amount = ToolkitTheme.clipText(font, Component.literal(CompactMoney.display(value(cell.fish()))), valueWidth());
+                ToolkitTheme.text(g, font, amount, cell.valueRight() - ToolkitTheme.textWidth(font, amount), cell.y() + 6, p.text());
             }
         }
         super.extractRenderState(g, mx, my, tick);

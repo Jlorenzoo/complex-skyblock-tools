@@ -110,7 +110,7 @@ public final class ToolkitSearch {
         new Entry(ToolkitScreen.PRICES_PAGE,"Farming & GC","Vote Key","fishing reward value votekey earnings piece stack shulker currency"),
         new Entry(ToolkitScreen.PRICES_PAGE,"Fish (/pw)","Fish estimate source","fishing earnings fish valuation server shop player warp pwarp"),
         new Entry(ToolkitScreen.PRICES_PAGE,"Fish (/pw)","Use Fish Market prices","fishing automatic live sync prices player warp pwarp buyer"),
-        new Entry(ToolkitScreen.PRICES_PAGE,"Fish (/pw)","Edit shared player-shop offers","fish market website edit add buyer warp pwarp stack shulker offers"),
+        new Entry(ToolkitScreen.PRICES_PAGE,"Fish (/pw)","Fish Market calculator","fish market website inventory edit add buyer warp pwarp stack shulker offers"),
         new Entry(ToolkitScreen.PRICES_PAGE,"Fish (/pw)","Observed player shops","auto recorded sign fish shop island buyer buy sell pwarp"),
         new Entry(ToolkitScreen.PRICES_PAGE,"Fish (/pw)","Track opened fish shops","automatic shop prices scanner pwarp enable disable public observed prices"),
         new Entry(ToolkitScreen.PRICES_PAGE,"Fish (/pw)","Cod · 60%","cod price earnings calculate fish value fishing piece stack shulker player warp"),

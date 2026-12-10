@@ -3557,15 +3557,45 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             }
             stage++;return;
         }
-        if(stage==32){
+        if(stage>=32&&stage<44){
+            int layout=(stage-32)/3;
+            switch((stage-32)%3){
+                case 0 -> openFishMarketPreview(mc,config,layout);
+                case 1 -> {
+                    if(mc.gui.screen().children().stream().noneMatch(w->w instanceof Button b&&b.active
+                            &&b.getMessage().getString().equals("Refresh")))return;
+                    check(mc.gui.screen().children().stream().anyMatch(w->w instanceof Button b
+                        &&b.getMessage().getString().startsWith("/pw FishMarket")), "Manual and captured cod share the same expanded list");
+                    assertControls(mc);
+                    priceInput(mc,"Cod shulkers").setValue("2");
+                    var total=PlayerWarpOffersScreen.class.getDeclaredMethod("total");
+                    total.setAccessible(true);
+                    check(total.invoke(mc.gui.screen()).equals("Total 27.648M IGM · 0.369 GC"),
+                        "A shulker estimate normalizes $8,000 per fish and uses the shared exchange rate: "+total.invoke(mc.gui.screen()));
+                }
+                case 2 -> {
+                    capture(mc,"pwarp-calculator-"+layout);
+                    press(mc,"Fermented'sShop");
+                    press(mc,"Copy /bal");
+                    check(mc.keyboardHandler.getClipboard().equals("/bal FermentedTime"),"The same list opens the captured offer and copies the real owner");
+                    press(mc,"Back to offers");
+                    press(mc,"Clear inventory");
+                    check(priceInput(mc,"Cod shulkers").getValue().isBlank(),"Inventory clears from the calculator");
+                }
+            }
+            stage++;return;
+        }
+        if(stage==44){
             for(int i=0;i<4;i++){
                 if(!Files.exists(output.resolve("screenshots/server-shop-"+i+".png"))
                         ||!Files.exists(output.resolve("screenshots/price-sync-"+i+".png"))
                         ||!Files.exists(output.resolve("screenshots/pwarp-offers-"+i+".png"))
-                        ||!Files.exists(output.resolve("screenshots/pwarp-detail-"+i+".png")))return;
+                        ||!Files.exists(output.resolve("screenshots/pwarp-detail-"+i+".png"))
+                        ||!Files.exists(output.resolve("screenshots/pwarp-calculator-"+i+".png")))return;
             }
             if(!Files.exists(output.resolve("screenshots/sell-one-tooltip.png")))return;
-            Files.writeString(output.resolve("PASS.txt"),"PASS: server shop quotes, shared price controls, player shop offer capture and commands, light and dark full and compact layouts\n");
+            Files.writeString(output.resolve("PASS.txt"),"PASS: shared calculator ranks and prices remote captures alongside manual offers, computes totals, copies commands, and fits light and dark full and compact layouts\n");
+            fishMarketFixture.stop(0);
             System.exit(0);
         }
         switch(stage%4){
@@ -3622,6 +3652,43 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             }
         }
         stage++;
+    }
+
+    private com.sun.net.httpserver.HttpServer fishMarketFixture;
+
+    private void openFishMarketPreview(Minecraft mc,ToolkitConfig config,int layout) throws Exception {
+        config.lightMode=layout%2==1;
+        mc.getWindow().setWindowed(layout>=2?850:1280,layout>=2?650:800);
+        mc.options.guiScale().set(layout>=2?3:2);mc.resizeGui();
+        if(fishMarketFixture==null){
+            fishMarketFixture=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
+            fishMarketFixture.createContext("/market",request->{
+                try(request){
+                    String json="""
+                        {"market":{"rate":"75","fish":[[{"warp":"FishMarket","buyer":"lorenab81","stack":"0.46","box":"12.42"}],[],[],[]]},
+                         "revisions":{"0":1,"1":1,"2":1,"3":1}}
+                        """;
+                    var body=json.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    request.sendResponseHeaders(200,body.length);
+                    request.getResponseBody().write(body);
+                }
+            });
+            fishMarketFixture.createContext("/observed",request->{
+                try(request){
+                    var row=new PlayerWarpShopTracker.Observation("FermentedTime's Shop","Fermented'sShop","FermentedTime","",
+                        "cooked_cod",PlayerWarpShopTracker.Side.BUY,PlayerWarpShopTracker.Unit.FISH,64,1,8000);
+                    var report=new PwarpObservations.Report(row,System.currentTimeMillis(),0);
+                    var body=PwarpObservations.payload(java.util.List.of(report)).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    request.sendResponseHeaders(200,body.length);
+                    request.getResponseBody().write(body);
+                }
+            });
+            fishMarketFixture.start();
+        }
+        String base="http://127.0.0.1:"+fishMarketFixture.getAddress().getPort();
+        var offers=new PlayerWarpOffers(java.net.URI.create(base+"/market"));
+        var observed=new PwarpObservations(java.net.URI.create(base+"/observed"));
+        mc.setScreenAndShow(new PlayerWarpOffersScreen(new ToolkitScreen(null,14,"Fish (/pw)"),0,offers,observed));
     }
 
     private void openObservedShopPreview(Minecraft mc,ToolkitConfig config,int layout){

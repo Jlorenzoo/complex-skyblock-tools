@@ -38,7 +38,7 @@ final class PlayerWarpOffers {
     }
 
     record Fish(List<Offer> offers, long revision) {}
-    record Snapshot(List<Fish> fish, Map<PriceSettings.Item, FishMarketPrices.Quote> best) {}
+    record Snapshot(List<Fish> fish, Map<PriceSettings.Item, FishMarketPrices.Quote> best, double igmPerGc) {}
     record Result(Snapshot snapshot, boolean conflict, String error) {
         boolean ok() { return snapshot != null && !conflict && error.isEmpty(); }
     }
@@ -94,7 +94,8 @@ final class PlayerWarpOffers {
 
     static Snapshot parse(String raw) {
         var object = JsonParser.parseString(raw).getAsJsonObject();
-        var rows = object.getAsJsonObject("market").getAsJsonArray("fish");
+        var market = object.getAsJsonObject("market");
+        var rows = market.getAsJsonArray("fish");
         var revisions = object.getAsJsonObject("revisions");
         if (rows.size() != FISH.size()) throw new IllegalArgumentException("Invalid market");
         var out = new ArrayList<Fish>();
@@ -111,7 +112,7 @@ final class PlayerWarpOffers {
             }
             out.add(new Fish(List.copyOf(offers), rev));
         }
-        return new Snapshot(List.copyOf(out), FishMarketPrices.parse(raw));
+        return new Snapshot(List.copyOf(out), FishMarketPrices.parse(raw), igm(wireText(market, "rate")));
     }
 
     private static String wireText(JsonObject row, String name) {
@@ -164,6 +165,13 @@ final class PlayerWarpOffers {
     static String offerPrice(String wire) {
         var amount = showIgm(wire);
         return amount.isEmpty() ? "—" : CompactMoney.display(Double.parseDouble(amount));
+    }
+
+    static double igm(String wire) {
+        var amount = showIgm(wire);
+        if (amount.isEmpty()) return 0;
+        double value = Double.parseDouble(amount);
+        return Double.isFinite(value) ? value : 0;
     }
 
     static int unchangedIndex(List<Offer> latest, Offer original) {

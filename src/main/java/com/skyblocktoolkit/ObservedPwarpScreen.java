@@ -18,6 +18,7 @@ final class ObservedPwarpScreen extends Screen {
         java.text.DecimalFormatSymbols.getInstance(Locale.US));
     private final Screen parent;
     private final PwarpObservations observations;
+    private final boolean detailOnly;
     private List<PwarpObservations.Seen> all = List.of();
     private List<PwarpObservations.Seen> remote = List.of();
     private CompletableFuture<List<PwarpObservations.Seen>> pending;
@@ -31,14 +32,23 @@ final class ObservedPwarpScreen extends Screen {
     }
 
     ObservedPwarpScreen(Screen parent, PwarpObservations observations) {
+        this(parent, observations, null);
+    }
+
+    ObservedPwarpScreen(Screen parent, PwarpObservations observations, PwarpObservations.Seen selected) {
         super(Component.literal("Observed player shops"));
         this.parent = parent;
         this.observations = observations;
+        this.selected = selected;
+        this.detailOnly = selected != null;
+        if (detailOnly) status = "";
     }
 
     @Override protected void init() {
-        if (!loaded && pending == null) pending = observations.recent();
-        all = PwarpObservations.combined(remote, observations.localRecent());
+        if (!detailOnly) {
+            if (!loaded && pending == null) pending = observations.recent();
+            all = PwarpObservations.combined(remote, observations.localRecent());
+        }
         build();
     }
 
@@ -110,6 +120,10 @@ final class ObservedPwarpScreen extends Screen {
     }
 
     private void closeDetail() {
+        if (detailOnly) {
+            Minecraft.getInstance().setScreenAndShow(parent);
+            return;
+        }
         selected = null;
         status = observations.status();
         build();
@@ -139,7 +153,7 @@ final class ObservedPwarpScreen extends Screen {
         ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(text),w-20),x+10,y+top,p.text());
     }
 
-    private static String offerPrice(PwarpObservations.Seen row) {
+    static String offerPrice(PwarpObservations.Seen row) {
         return "$" + PRICE.format(row.priceEach()) + " / " + ("SHULKER".equals(row.unit()) ? "shulker" : "fish");
     }
 
@@ -147,11 +161,11 @@ final class ObservedPwarpScreen extends Screen {
         return CompactMoney.display(row.priceEach()) + " / " + ("SHULKER".equals(row.unit()) ? "shulker" : "fish");
     }
 
-    private static boolean hasIsland(PwarpObservations.Seen row) {
+    static boolean hasIsland(PwarpObservations.Seen row) {
         return !PlayerWarpShopTracker.UNKNOWN_LOCATION.equals(row.island());
     }
 
-    private static String species(String id) { return switch (id) {
+    static String species(String id) { return switch (id) {
         case "cod" -> "Raw cod"; case "cooked_cod" -> "Cooked cod"; case "salmon" -> "Raw salmon";
         case "cooked_salmon" -> "Cooked salmon"; case "pufferfish" -> "Pufferfish"; default -> "Tropical fish";
     }; }
