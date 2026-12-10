@@ -341,9 +341,9 @@ public final class ToolkitScreen extends Screen {
             if (availW >= 52) {
                 var st = UpdateManager.getState();
                 String ut = st == UpdateManager.State.DOWNLOADING ? (availW < 84 ? "Updating..." : "Downloading...")
-                    : st == UpdateManager.State.READY_RESTART ? (availW < 84 ? "Restart" : "Restart Game")
+                    : st == UpdateManager.State.READY_RESTART ? (availW < 84 ? "Queued" : "Update queued")
                     : (availW < 84 ? "Update" : "Update v" + UpdateManager.getLatestVersion());
-                addRenderableWidget(ToolkitButton.primaryAction(ut, b -> { UpdateManager.triggerUpdateFromCommand(); if (UpdateManager.getState() == UpdateManager.State.READY_RESTART) onClose(); }, ux, layout.footerY(), Math.min(availW, 114), 20));
+                addRenderableWidget(ToolkitButton.primaryAction(ut, b -> UpdateManager.triggerUpdateFromCommand(), ux, layout.footerY(), Math.min(availW, 114), 20));
             }
         }
         initSearch();
@@ -1159,7 +1159,11 @@ public final class ToolkitScreen extends Screen {
             dropdown("Auto-join", 16, () -> { var cur = StartupJoin.Destination.fromAddress(cfg.startupServer); return cur == null ? "Custom server" : cur.label; },
                 a -> openDropdown(a, List.of(StartupJoin.Destination.values()), StartupJoin.Destination.fromAddress(cfg.startupServer), c -> c.label, c -> cfg.startupServer = c.address));
             toggle("Auto-download resource pack", "Accept packs when auto-joining Complex.", 44, () -> cfg.startupServerPacks, () -> cfg.startupServerPacks = !cfg.startupServerPacks);
-            hintFor("Auto-download resource pack", () -> "Applies the next time Minecraft starts.", 78);
+            toggle("Automatically queue mod updates", "Download compatible patches in the background. Never restarts Minecraft.", 70,
+                () -> cfg.autoStageUpdates, () -> {
+                    cfg.autoStageUpdates = !cfg.autoStageUpdates;
+                    UpdateManager.setAutoStage(cfg.autoStageUpdates);
+                });
             if (searchTopic == null) {
                 addPanel(94, 34);
                 cardText(() -> "Mod version: v" + UpdateManager.getCurrentVersion(), 100, ToolkitTheme.palette().text(), 1, 8);
@@ -1169,8 +1173,8 @@ public final class ToolkitScreen extends Screen {
             if (ct >= 0) {
                 var btn = addAction(ToolkitScreen::updateButtonText, ct, 0, layout.bodyWidth(), () -> {
                     var st = UpdateManager.getState();
-                    if (st == UpdateManager.State.UPDATE_AVAILABLE) UpdateManager.triggerUpdateFromCommand();
-                    else if (st == UpdateManager.State.READY_RESTART) { UpdateManager.triggerUpdateFromCommand(); onClose(); }
+                    if (st == UpdateManager.State.UPDATE_AVAILABLE || st == UpdateManager.State.READY_RESTART)
+                        UpdateManager.triggerUpdateFromCommand();
                     else if (st != UpdateManager.State.CHECKING && st != UpdateManager.State.DOWNLOADING) UpdateManager.checkForUpdatesAsync();
                 }, UpdateManager.isUpdateAvailable());
                 labels.add(new Label(() -> { var st = UpdateManager.getState(); btn.active = st != UpdateManager.State.CHECKING && st != UpdateManager.State.DOWNLOADING; return ""; }, ct, 0, 1));
@@ -2709,8 +2713,8 @@ public final class ToolkitScreen extends Screen {
     private static String statsRate(ItemStatsHistory.Totals t) { return statsRate(t, statsIncome(t)); }
     private static String timerStatus(BoosterTimers.Type t) { long now = System.currentTimeMillis(); var tm = BoosterManager.timers; var c = tm.clock(t); return t.label + ": " + (c.active(now) ? "+" + tm.percentage(t) + "% · " + BoosterTimers.formatTime(c.remaining(now), c.hasTimer(now)) : "Inactive"); }
     private static String fishMarketStatus() { var m = FishMarketPrices.INSTANCE.state(); return m.unavailable() ? (m.hasSnapshot() ? "Offline · last market prices" : "Offline · saved manual prices") : m.hasSnapshot() ? "Live · refreshes on open and every minute" : "Connecting · saved manual prices"; }
-    private static String updateStatusText() { return switch (UpdateManager.getState()) { case IDLE -> "Status: Idle"; case CHECKING -> "Status: Checking for updates..."; case UPDATE_AVAILABLE -> "Update available: v" + UpdateManager.getLatestVersion(); case UP_TO_DATE -> "Status: Up to date"; case DOWNLOADING -> "Status: Downloading v" + UpdateManager.getLatestVersion() + "..."; case READY_RESTART -> "Update ready — restart Minecraft to apply"; case ERROR -> "Error: " + (UpdateManager.getLastError().isEmpty() ? "Update check failed" : UpdateManager.getLastError()); }; }
-    private static String updateButtonText() { return switch (UpdateManager.getState()) { case CHECKING -> "Checking for updates..."; case UPDATE_AVAILABLE -> "Update to v" + UpdateManager.getLatestVersion(); case DOWNLOADING -> "Downloading..."; case READY_RESTART -> "Restart Game"; default -> "Check for updates"; }; }
+    private static String updateStatusText() { return switch (UpdateManager.getState()) { case IDLE -> "Status: Idle"; case CHECKING -> "Status: Checking for updates..."; case UPDATE_AVAILABLE -> "Update available: v" + UpdateManager.getLatestVersion(); case UP_TO_DATE -> "Status: Up to date"; case DOWNLOADING -> "Status: Downloading v" + UpdateManager.getLatestVersion() + "..."; case READY_RESTART -> "Queued v" + UpdateManager.getLatestVersion() + " · applies on restart"; case ERROR -> "Error: " + (UpdateManager.getLastError().isEmpty() ? "Update check failed" : UpdateManager.getLastError()); }; }
+    private static String updateButtonText() { return switch (UpdateManager.getState()) { case CHECKING -> "Checking for updates..."; case UPDATE_AVAILABLE -> "Update to v" + UpdateManager.getLatestVersion(); case DOWNLOADING -> "Downloading..."; case READY_RESTART -> "Check for a newer patch"; default -> "Check for updates"; }; }
 
     private void persist() { ToolkitConfig.get().save(); ModConfig.getInstance().save(); ToolkitMod.FISHING.settings().save(); }
     @Override public void removed() { rememberMenu(); persist(); Minecraft.getInstance().options.save(); }
