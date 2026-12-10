@@ -558,6 +558,8 @@ public final class ToolkitScreen extends Screen {
         } else {
             buildSubHeader();
             String topic = activeTopic();
+            var fish = page == PRICES_PAGE && subPage == null ? fishPane(topic) : null;
+            if (fish != null) buildFishSelector(fish);
             cachedHeaderTitle = categoryTitle(page);
             String eventDetail = eventDetailId();
             boolean eventPage = page == 4 && "Events".equals(subPage);

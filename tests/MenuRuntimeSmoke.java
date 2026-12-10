@@ -3513,7 +3513,14 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             check(visibleWidget(mc, "Fish") != null && mc.gui.screen().children().stream().noneMatch(c ->
                 c instanceof Button b && b.getMessage().getString().startsWith("Fish (")), "Prices shows only one Fish tab");
             clickWidget(mc, "Fish");
+            clickWidget(mc, "Shop");
+            var screen = mc.gui.screen();
+            for (int step = 0; step < 8 && screen.children().stream().noneMatch(c ->
+                    c instanceof AbstractWidget w && w.visible && matchesSetting(w, "Open Fish Shop")); step++) {
+                screen.mouseScrolled(screen.width / 2, screen.height / 2, 0, -1);
+            }
             visibleWidget(mc, "Open Fish Shop");
+            screen.mouseScrolled(screen.width / 2, screen.height / 2, 0, 100);
             clickWidget(mc, "Player shops");
             visibleWidget(mc, "Fish estimate source");
             scrollBottom(mc);
