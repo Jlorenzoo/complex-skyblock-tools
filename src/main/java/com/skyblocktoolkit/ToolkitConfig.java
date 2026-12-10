@@ -78,7 +78,8 @@ public final class ToolkitConfig {
     EventsHud.Style eventHudStyle=EventsHud.Style.CARD;
     HudSnapGrid.Mode hudGridMode=HudSnapGrid.Mode.SNAP;
     final Map<String,String> eventCatalog=new LinkedHashMap<>();
-    private final Map<String,EventTimers.Mode> eventModes=new LinkedHashMap<>();
+    private final Map<String,EventHudPreference> eventPreferences=new LinkedHashMap<>();
+    private final Map<String,String> eventItems=new LinkedHashMap<>(),eventModels=new LinkedHashMap<>();
     public boolean treasureShowIcons=true;
     public BoosterTimerHud.Style boosterHudStyle=BoosterTimerHud.Style.CARD;
     public boolean boosterShowIcons=true;
@@ -209,7 +210,9 @@ public final class ToolkitConfig {
                 String label=EventTimers.name(n.getAsString()),id=EventTimers.key(label);
                 if(id.isEmpty()||!id.equals(entry.getKey()))continue;
                 eventCatalog.put(id,label);
-                if(e.get("mode") instanceof JsonPrimitive m&&m.isString())setEventMode(id,EventTimers.Mode.read(m.getAsString()));
+                setEventPreference(id,EventHudPreference.read(e));
+                if(e.get("item") instanceof JsonPrimitive i&&i.isString()&&i.getAsString().length()<=160)eventItems.put(id,i.getAsString());
+                if(e.get("model") instanceof JsonPrimitive m&&m.isString()&&m.getAsString().length()<=160)eventModels.put(id,m.getAsString());
             }
             if(j.has("treasureHudStyle"))treasureHudStyle=TreasureChestTracker.Style.fromConfig(j.get("treasureHudStyle").getAsString());
             if(j.has("boosterHudStyle"))boosterHudStyle=BoosterTimerHud.Style.fromConfig(j.get("boosterHudStyle").getAsString());
@@ -405,11 +408,19 @@ public final class ToolkitConfig {
     }
     public void clearHudAnchor(String id){if(id!=null)hudAnchors.remove(id);}
     public void clearHudAnchors(){hudAnchors.clear();}
-    EventTimers.Mode eventMode(String id){return eventModes.getOrDefault(id,EventTimers.Mode.ALWAYS);}
-    void setEventMode(String id,EventTimers.Mode mode){
+    EventHudPreference eventPreference(String id){return eventPreferences.getOrDefault(id,EventHudPreference.DEFAULT);}
+    void setEventPreference(String id,EventHudPreference preference){
         if(!eventCatalog.containsKey(id))return;
-        if(mode==EventTimers.Mode.ALWAYS)eventModes.remove(id);else eventModes.put(id,mode);
+        if(preference.equals(EventHudPreference.DEFAULT))eventPreferences.remove(id);else eventPreferences.put(id,preference);
     }
+    boolean rememberEventIcon(String id,String item,String model){
+        if(!eventCatalog.containsKey(id))return false;
+        String oldItem=eventItems.put(id,item);
+        String oldModel=model==null ? eventModels.remove(id) : eventModels.put(id,model);
+        return !java.util.Objects.equals(oldItem,item)||!java.util.Objects.equals(oldModel,model);
+    }
+    String eventItem(String id){return eventItems.get(id);}
+    String eventModel(String id){return eventModels.get(id);}
     boolean isOverviewPinned(String id){return overviewPins.contains(id);}
     void toggleOverviewPin(String id){if(OverviewPins.toggle(overviewPins,id))save();}
     public void save(){
@@ -462,7 +473,10 @@ public final class ToolkitConfig {
             j.addProperty("eventHudX",eventHudX);j.addProperty("eventHudY",eventHudY);j.addProperty("eventHudScale",eventHudScale);
             var events=new JsonObject();
             eventCatalog.forEach((id,label)->{
-                var e=new JsonObject();e.addProperty("name",label);e.addProperty("mode",eventMode(id).name());events.add(id,e);
+                var e=new JsonObject();e.addProperty("name",label);eventPreference(id).write(e);
+                if(eventItems.containsKey(id))e.addProperty("item",eventItems.get(id));
+                if(eventModels.containsKey(id))e.addProperty("model",eventModels.get(id));
+                events.add(id,e);
             });
             j.add("eventCatalog",events);
             j.addProperty("boosterHudStyle",boosterHudStyle.name());
