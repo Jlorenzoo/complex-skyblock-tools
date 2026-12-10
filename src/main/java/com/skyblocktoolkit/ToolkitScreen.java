@@ -447,7 +447,10 @@ public final class ToolkitScreen extends Screen {
         if (subPage != null) {
             String from = detailReturn == null ? topic : detailReturn.section();
             int fromPage = detailReturn == null ? page : detailReturn.page();
-            topicBack = addRenderableWidget(ToolkitButton.breadcrumb("< " + (from == null ? categoryTitle(fromPage) : from), subPage, b -> exitSub(), layout.bodyX(), barY + 1, layout.bodyWidth()));
+            String eventId = eventDetailId();
+            String backLabel = eventId != null ? "Events" : from == null ? categoryTitle(fromPage) : from;
+            String detailLabel = eventId == null ? subPage : ToolkitConfig.get().eventCatalog.getOrDefault(eventId, "Event");
+            topicBack = addRenderableWidget(ToolkitButton.breadcrumb("< " + backLabel, detailLabel, b -> exitSub(), layout.bodyX(), barY + 1, layout.bodyWidth()));
             return;
         }
         if (page == 1 && "History".equals(topic) && boosterHistorySelectedId >= 0 && BoosterStatsManager.history().find(boosterHistorySelectedId) != null) {
@@ -488,7 +491,9 @@ public final class ToolkitScreen extends Screen {
             buildSubHeader();
             String topic = activeTopic();
             cachedHeaderTitle = categoryTitle(page);
-            cachedHeaderDesc = subPage != null ? (topic != null ? topic + " · " + subPage : subPage)
+            String eventDetail = eventDetailId();
+            cachedHeaderDesc = eventDetail != null ? "Events · " + ToolkitConfig.get().eventCatalog.getOrDefault(eventDetail, "Event")
+                : subPage != null ? (topic != null ? topic + " · " + subPage : subPage)
                 : (page == 1 && "History".equals(topic) && boosterHistorySelectedId >= 0 && BoosterStatsManager.history().find(boosterHistorySelectedId) != null) ? "Extra booster earnings · shop trades excluded"
                 : subTabs().stream().filter(t -> t.label().equals(topic)).map(SubTab::summary).findFirst().orElse(
                     page == OVERVIEW_PAGE ? "Your pinned tools, off the HUD"
@@ -1009,6 +1014,11 @@ public final class ToolkitScreen extends Screen {
                 style -> style.label, style -> style.description,
                 (style, g, mc, x, y, w, h) -> RuneCooldownHud.renderStylePreview(g, mc, style, x, y, w, h, cfg.runeCooldownShowIcons));
         }
+        String eventId = eventDetailId();
+        if (eventId != null) {
+            eventDetails(cfg, eventId);
+            return;
+        }
         if (inSub("Events")) {
             eventHudSettings(cfg);
             return;
@@ -1475,12 +1485,18 @@ public final class ToolkitScreen extends Screen {
         if (t.fish() > 0) statsCard("Fish caught", CropHarvestTracker.format(t.hourly(t.fish())) + " fish/h", String.format(Locale.ROOT, "%,d caught", t.fish()) + (t.fishValue() > 0 ? " · " + statsRate(t, t.fishValue()) + " saved estimate" : ""), Items.COD, top, false);
     }
 
+    private static final String EVENT_DETAIL_PREFIX = "event-detail:";
+    private static final List<EventTimers.Mode> EVENT_DISPLAY_MODES = List.of(EventTimers.Mode.ALWAYS,
+            EventTimers.Mode.CLOCK, EventTimers.Mode.SOON, EventTimers.Mode.ACTIVE);
+
+    private String eventDetailId() {
+        return page == 4 && subPage != null && subPage.startsWith(EVENT_DETAIL_PREFIX)
+                ? subPage.substring(EVENT_DETAIL_PREFIX.length()) : null;
+    }
+
     private void eventHudSettings(ToolkitConfig cfg) {
         toggle("Events HUD", 16, () -> cfg.eventHud, () -> cfg.eventHud = !cfg.eventHud, ToolkitTheme.iconStack(Items.CLOCK));
-        toggleCell("Auto-sync /events", 40, 0, () -> cfg.eventAutoSync, () -> cfg.eventAutoSync = !cfg.eventAutoSync);
-        toggleCell("Show event icons", 40, 1, () -> cfg.eventIcons, () -> cfg.eventIcons = !cfg.eventIcons);
-        intSlider("Events HUD scale", 64, cfg.eventHudScale, 60, 150, "%d%%", scale -> cfg.eventHudScale = scale);
-        button("Open /events", 88, () -> {
+        button("Open /events", 40, () -> {
             var mc = Minecraft.getInstance();
             if (!ShopFishTracker.available(mc)) return;
             var listener = mc.getConnection();
@@ -1488,25 +1504,75 @@ public final class ToolkitScreen extends Screen {
             mc.setScreenAndShow(null);
             listener.sendCommand("events");
         });
-        int top = styleSetting("Events HUD style", 112, EventsHud.Style.values(), () -> cfg.eventHudStyle,
+
+        int top = 67;
+        if (searchTopic == null) {
+            sectionHeading("Individual events", top);
+            top += 16;
+            if (cfg.eventCatalog.isEmpty()) {
+                hint("Open /events on Complex to load the list.", top);
+                top += 18;
+            } else {
+                hint("Click an event to edit it, or use its switch to show or hide it.", top);
+                top += 17;
+                var ids = cfg.eventCatalog.keySet().stream().sorted(String.CASE_INSENSITIVE_ORDER).toList();
+                for (int i = 0; i < ids.size(); i++) {
+                    var cell = EventTileLayout.cell(i, layout.bodyWidth());
+                    addEventTile(cfg, ids.get(i), top + cell.row() * EventTileLayout.ROW_STEP, cell);
+                }
+                top += ((ids.size() + EventTileLayout.columns(layout.bodyWidth()) - 1)
+                        / EventTileLayout.columns(layout.bodyWidth())) * EventTileLayout.ROW_STEP;
+                pair(() -> "Show all", () -> setAllEvents(cfg, true),
+                     () -> "Hide all", () -> setAllEvents(cfg, false), top + 2);
+                top += 28;
+            }
+        }
+        sectionHeading("HUD settings", top);
+        top += 16;
+        toggleCell("Auto-sync /events", top, 0, () -> cfg.eventAutoSync, () -> cfg.eventAutoSync = !cfg.eventAutoSync);
+        toggleCell("Show event icons", top, 1, () -> cfg.eventIcons, () -> cfg.eventIcons = !cfg.eventIcons);
+        intSlider("Events HUD scale", top + 24, cfg.eventHudScale, 60, 150, "%d%%", scale -> cfg.eventHudScale = scale);
+        styleSetting("Events HUD style", top + 48, EventsHud.Style.values(), () -> cfg.eventHudStyle,
                 style -> cfg.eventHudStyle = style, style -> style.label, style -> style.description,
                 (style, g, mc, x, y, w, h) -> EventsHud.preview(g, mc, style, x, y, w, h, cfg.eventIcons));
-        sectionHeading("Individual events", top);
-        top += 16;
-        if (cfg.eventCatalog.isEmpty()) {
-            hint("Open /events on Complex to load the list.", top);
+    }
+
+    private static void setAllEvents(ToolkitConfig cfg, boolean enabled) {
+        cfg.eventCatalog.keySet().forEach(id -> cfg.setEventPreference(id, cfg.eventPreference(id).enabled(enabled)));
+    }
+
+    private void addEventTile(ToolkitConfig cfg, String id, int top, EventTileLayout.Cell cell) {
+        int row = relativeTop(top), x = layout.bodyX() + cell.x(), y = layout.bodyY();
+        int w = cell.w(), h = EventTileLayout.HEIGHT, toggleW = Math.min(24, w / 3);
+        panels.add(new Panel(ToolkitLayout.settingY(row), h, cell.x(), w));
+        var edit = addRenderableWidget(new EventEditTile(cfg, id, x, y, w - toggleW, h,
+                button -> openTarget(4, null, EVENT_DETAIL_PREFIX + id)));
+        var visibility = addRenderableWidget(new EventSwitchTile(cfg, id, x + w - toggleW, y, toggleW, h,
+                button -> {
+                    var pref = cfg.eventPreference(id);
+                    cfg.setEventPreference(id, pref.enabled(!pref.enabled()));
+                    persist();
+                }));
+        controls.add(new Control(edit, row, h));
+        controls.add(new Control(visibility, row, h));
+        contentHeight = Math.max(contentHeight, row + (int) Math.ceil(h / 1.25));
+    }
+
+    private void eventDetails(ToolkitConfig cfg, String id) {
+        String name = cfg.eventCatalog.get(id);
+        if (name == null) {
+            hint("This event is no longer in your saved /events list.", 16);
             return;
         }
-        pair(() -> "Show all", () -> cfg.eventCatalog.keySet().forEach(id -> cfg.setEventMode(id, EventTimers.Mode.ALWAYS)),
-             () -> "Hide all", () -> cfg.eventCatalog.keySet().forEach(id -> cfg.setEventMode(id, EventTimers.Mode.HIDDEN)), top);
-        top += 24;
-        var ids = cfg.eventCatalog.keySet().stream().sorted(String.CASE_INSENSITIVE_ORDER).toList();
-        for (String id : ids) {
-            dropdown(cfg.eventCatalog.get(id), top, () -> cfg.eventMode(id).label,
-                    b -> openDropdown(b, List.of(EventTimers.Mode.values()), cfg.eventMode(id), mode -> mode.label,
-                            mode -> cfg.setEventMode(id, mode)));
-            top += 24;
-        }
+        toggle("Show " + name, 16, () -> cfg.eventPreference(id).enabled(),
+                () -> cfg.setEventPreference(id, cfg.eventPreference(id).enabled(!cfg.eventPreference(id).enabled())),
+                EventsHud.eventIcon(cfg, id));
+        dropdown("Display mode", 40, () -> cfg.eventPreference(id).display().label,
+                b -> openDropdown(b, EVENT_DISPLAY_MODES, cfg.eventPreference(id).display(), mode -> mode.label,
+                        mode -> cfg.setEventPreference(id, cfg.eventPreference(id).display(mode))));
+        toggle("Show this icon on the HUD", "The global Show event icons setting must also be on.", 64,
+                () -> cfg.eventPreference(id).icon(),
+                () -> cfg.setEventPreference(id, cfg.eventPreference(id).icon(!cfg.eventPreference(id).icon())));
     }
 
     // --- Reusable UI builders ---
@@ -2473,6 +2539,80 @@ public final class ToolkitScreen extends Screen {
     }
 
     // --- Inner button widgets & formatters ---
+
+    private final class EventEditTile extends Button {
+        private final ToolkitConfig cfg;
+        private final String id;
+        private final String name;
+        EventEditTile(ToolkitConfig cfg, String id, int x, int y, int w, int h, OnPress press) {
+            super(x, y, w, h, Component.literal("Edit " + cfg.eventCatalog.get(id)), press, DEFAULT_NARRATION);
+            this.cfg = cfg;
+            this.id = id;
+            name = cfg.eventCatalog.get(id);
+            setTooltip(Tooltip.create(Component.literal(name + " · Edit display")));
+        }
+        @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float tick) {
+            var p = ToolkitTheme.palette();
+            int x = getX(), y = getY(), max = getWidth() - 8;
+            if (isHoveredOrFocused()) ToolkitTheme.fillRound(g, x + 1, y + 1, getWidth() - 1, getHeight() - 2, 4, p.hover());
+            if (isFocused()) ToolkitTheme.outlineRound(g, x, y, getWidth(), getHeight(), 4, p.accent());
+            final float scale = .78f;
+            if (max < 9) return;
+            ToolkitTheme.drawItem(g, EventsHud.eventIcon(cfg, id), x + 7, y + 5, 12);
+            int color = cfg.eventPreference(id).enabled() ? p.text() : p.muted();
+            if (ToolkitTheme.uiWidth(font, name, scale) <= max) {
+                ToolkitTheme.drawText(g, font, name, x + 5, y + 23, color, scale, false);
+                return;
+            }
+            int split = name.lastIndexOf(' ');
+            while (split > 0 && ToolkitTheme.uiWidth(font, name.substring(0, split), scale) > max) {
+                split = name.lastIndexOf(' ', split - 1);
+            }
+            if (split <= 0) {
+                ToolkitTheme.drawText(g, font, tileClip(name, max, scale), x + 5, y + 23, color, scale, false);
+            } else {
+                ToolkitTheme.drawText(g, font, name.substring(0, split), x + 5, y + 20, color, scale, false);
+                ToolkitTheme.drawText(g, font, tileClip(name.substring(split + 1), max, scale), x + 5, y + 28, color, scale, false);
+            }
+        }
+    }
+
+    private String tileClip(String text, int max, float scale) {
+        if (ToolkitTheme.uiWidth(font, text, scale) <= max) return text;
+        int cut = text.length();
+        while (cut > 0 && ToolkitTheme.uiWidth(font, text.substring(0, cut) + "…", scale) > max)
+            cut = text.offsetByCodePoints(cut, -1);
+        return text.substring(0, cut) + "…";
+    }
+
+    private final class EventSwitchTile extends Button {
+        private final ToolkitConfig cfg;
+        private final String id;
+        EventSwitchTile(ToolkitConfig cfg, String id, int x, int y, int w, int h, OnPress press) {
+            super(x, y, w, h, Component.literal(cfg.eventCatalog.get(id)), press, DEFAULT_NARRATION);
+            this.cfg = cfg;
+            this.id = id;
+            updateLabel();
+        }
+        private void updateLabel() {
+            boolean on = cfg.eventPreference(id).enabled();
+            setMessage(Component.literal((on ? "Hide " : "Show ") + cfg.eventCatalog.get(id) + " on HUD"));
+            setTooltip(Tooltip.create(getMessage()));
+        }
+        @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float tick) {
+            var p = ToolkitTheme.palette();
+            boolean on = cfg.eventPreference(id).enabled();
+            if (!getMessage().getString().startsWith(on ? "Hide " : "Show ")) updateLabel();
+            int w = Math.min(18, getWidth() - 3);
+            if (w < 7) return;
+            int x = getX() + (getWidth() - w) / 2 - 1, y = getY() + 8;
+            if (isHoveredOrFocused()) ToolkitTheme.fillRound(g, x - 2, y - 2, w + 4, 14, 5, p.hover());
+            if (isFocused()) ToolkitTheme.outlineRound(g, x - 2, y - 2, w + 4, 14, 5, p.accent());
+            ToolkitTheme.fillRound(g, x, y, w, 10, 4, on ? p.accentTrack() : p.track());
+            ToolkitTheme.fillRound(g, on ? x + w - 8 : x + 2, y + 2, 6, 6, 3,
+                    on ? p.onAccent() : p.muted());
+        }
+    }
 
     private final class SearchHeaderButton extends Button {
         private final String heading;

@@ -11,6 +11,8 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -80,7 +82,7 @@ final class EventsHud {
         var parsed = new ArrayList<EventTimers.Timer>();
         var icons = new HashMap<String, ItemStack>();
         for (var stack : stacks) {
-            if (stack.isEmpty() || !stack.has(DataComponents.CUSTOM_NAME)) continue;
+            if (stack.isEmpty()) continue;
             var lore = stack.get(DataComponents.LORE);
             if (lore == null) continue;
             String title = stack.getHoverName().getString();
@@ -88,7 +90,7 @@ final class EventsHud {
                     now, cfg.eventCatalog.containsKey(EventTimers.key(title)));
             if (timer != null) {
                 parsed.add(timer);
-                icons.putIfAbsent(timer.key(), new ItemStack(stack.getItem()));
+                icons.putIfAbsent(timer.key(), stack.copyWithCount(1));
             }
         }
         if (parsed.isEmpty()) return false;
@@ -100,6 +102,10 @@ final class EventsHud {
                 cfg.eventCatalog.put(timer.key(), timer.name());
                 discovered = true;
             }
+            var stack = icons.get(timer.key());
+            var model = stack.get(DataComponents.ITEM_MODEL);
+            discovered |= cfg.rememberEventIcon(timer.key(), BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),
+                    model == null ? null : model.toString());
         }
         entries = next;
         checkedAt = now;
@@ -108,6 +114,22 @@ final class EventsHud {
         }
         return true;
     }
+
+    static ItemStack eventIcon(ToolkitConfig cfg, String id) {
+        var live = entries.get(id);
+        if (live != null) return live.icon();
+        var key = savedId(cfg.eventItem(id));
+        if (key != null && BuiltInRegistries.ITEM.containsKey(key)) {
+            var stack = ToolkitTheme.iconStack(BuiltInRegistries.ITEM.getValue(key));
+            var model = savedId(cfg.eventModel(id));
+            if (!stack.isEmpty() && model != null) stack.set(DataComponents.ITEM_MODEL, model);
+            return stack;
+        }
+        if ("treasure chests".equals(id)) return ToolkitTheme.iconStack(Items.CHEST);
+        return ToolkitTheme.iconStack(Items.CLOCK);
+    }
+
+    private static Identifier savedId(String id) { return id == null ? null : Identifier.tryParse(id); }
 
     static boolean refreshDue(long now) {
         long age = now - checkedAt;
@@ -129,9 +151,10 @@ final class EventsHud {
                 .thenComparingLong(e -> e.timer().deadline() == 0 ? Long.MAX_VALUE : e.timer().deadline())
                 .thenComparing(e -> e.timer().key())).forEach(entry -> {
             var timer = entry.timer();
-            var mode = cfg.eventMode(timer.key());
+            var pref = cfg.eventPreference(timer.key());
+            var mode = pref.visibleMode();
             if (EventTimers.visible(mode, timer, checkedAt, now)) {
-                rows.add(new Row(timer.name(), EventTimers.display(timer, mode, checkedAt, now, zone), entry.icon(),
+                rows.add(new Row(timer.name(), EventTimers.display(timer, mode, checkedAt, now, zone), pref.icon() ? entry.icon() : ItemStack.EMPTY,
                         EventTimers.isActive(timer, checkedAt, now)));
             }
         });
