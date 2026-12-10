@@ -2,6 +2,7 @@ package com.skyblocktoolkit.mixin;
 
 import com.skyblocktoolkit.BackgroundFishShop;
 import com.skyblocktoolkit.BackgroundTreasureMenu;
+import com.skyblocktoolkit.BackgroundEventsMenu;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.game.ClientboundContainerClosePacket;
@@ -21,7 +22,8 @@ public abstract class FishShopPacketMixin {
         var listener = (ClientPacketListener)(Object)this;
         if (Minecraft.getInstance().isSameThread()
                 && (BackgroundFishShop.open(listener, packet)
-                    || BackgroundTreasureMenu.open(listener, packet))) ci.cancel();
+                    || BackgroundTreasureMenu.open(listener, packet)
+                    || BackgroundEventsMenu.open(listener, packet))) ci.cancel();
     }
 
     @Inject(method = "handleContainerContent", at = @At("HEAD"), cancellable = true)
@@ -29,7 +31,8 @@ public abstract class FishShopPacketMixin {
         var listener = (ClientPacketListener)(Object)this;
         if (Minecraft.getInstance().isSameThread()
                 && (BackgroundFishShop.content(listener, packet.containerId(), packet.items())
-                    || BackgroundTreasureMenu.content(listener, packet.containerId(), packet.items()))) ci.cancel();
+                    || BackgroundTreasureMenu.content(listener, packet.containerId(), packet.items())
+                    || BackgroundEventsMenu.content(listener, packet.containerId(), packet.items()))) ci.cancel();
     }
 
     @Inject(method = "handleContainerSetSlot", at = @At("HEAD"), cancellable = true)
@@ -37,7 +40,8 @@ public abstract class FishShopPacketMixin {
         var listener = (ClientPacketListener)(Object)this;
         if (Minecraft.getInstance().isSameThread()
                 && (BackgroundFishShop.slot(listener, packet.getContainerId(), packet.getSlot(), packet.getItem())
-                    || BackgroundTreasureMenu.slot(listener, packet.getContainerId(), packet.getSlot(), packet.getItem()))) ci.cancel();
+                    || BackgroundTreasureMenu.slot(listener, packet.getContainerId(), packet.getSlot(), packet.getItem())
+                    || BackgroundEventsMenu.slot(listener, packet.getContainerId(), packet.getSlot(), packet.getItem()))) ci.cancel();
     }
 
     @Inject(method = "handleContainerClose", at = @At("HEAD"), cancellable = true)
@@ -45,6 +49,7 @@ public abstract class FishShopPacketMixin {
         var listener = (ClientPacketListener)(Object)this;
         if (Minecraft.getInstance().isSameThread()
                 && (BackgroundFishShop.close(listener, packet.getContainerId())
-                    || BackgroundTreasureMenu.close(listener, packet.getContainerId()))) ci.cancel();
+                    || BackgroundTreasureMenu.close(listener, packet.getContainerId())
+                    || BackgroundEventsMenu.close(listener, packet.getContainerId()))) ci.cancel();
     }
 }

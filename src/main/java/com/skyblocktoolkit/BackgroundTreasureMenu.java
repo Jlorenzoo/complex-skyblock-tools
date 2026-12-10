@@ -169,7 +169,7 @@ public final class BackgroundTreasureMenu {
         boolean canRetry = retryAt == 0 || now >= retryAt;
         pendingSync = failures == 0 && (canRetry || !readyWorld);
 
-        if (BackgroundFishShop.isScanning() || !readyWorld || !canRetry || !safeToStart(mc)) {
+        if (BackgroundFishShop.isScanning() || BackgroundEventsMenu.isScanning() || !readyWorld || !canRetry || !safeToStart(mc)) {
             return;
         }
         scan = new Scan(now);
@@ -187,7 +187,7 @@ public final class BackgroundTreasureMenu {
      * Allows running while walking/flying/looking around; only defers while a UI screen,
      * resource reload overlay, container, or active click/use interaction is in progress.
      */
-    private static boolean safeToStart(Minecraft mc) {
+    static boolean safeToStart(Minecraft mc) {
         var player = mc.player;
         var options = mc.options;
         return player != null && options != null
@@ -273,11 +273,20 @@ public final class BackgroundTreasureMenu {
             expiresAt = now + 4_000L;
         }
 
+        boolean hasMenu() { return items != null; }
+        boolean expired(long now) { return now >= expiresAt; }
+        int menuId() { return id; }
+        boolean matches(int containerId) { return hasMenu() && id == containerId; }
+
         boolean open(ClientboundOpenScreenPacket packet, long now) {
+            return open(packet, now, BackgroundTreasureMenu::isTreasureTitle);
+        }
+
+        boolean open(ClientboundOpenScreenPacket packet, long now, java.util.function.Predicate<String> titleMatches) {
             int rows = chestRows(packet.getType());
             String title = packet.getTitle().getString();
             if (items != null || now >= expiresAt || packet.getContainerId() <= 0 || rows == 0
-                    || !isTreasureTitle(title)) return false;
+                    || !titleMatches.test(title)) return false;
             id = packet.getContainerId();
             items = new ItemStack[rows * 9];
             Arrays.fill(items, ItemStack.EMPTY);

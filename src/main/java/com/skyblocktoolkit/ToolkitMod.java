@@ -72,6 +72,8 @@ public final class ToolkitMod implements ClientModInitializer {
         fullBrightKey=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.skyblocktoolkit.fullbright",GLFW.GLFW_KEY_B,CATEGORY));
         earningsDetailsKey=KeyMappingHelper.registerKeyMapping(new KeyMapping("key.skyblocktoolkit.earnings_details",GLFW.GLFW_KEY_GRAVE_ACCENT,CATEGORY));
         net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents.COMMAND.register(command -> {
+            if (command.strip().equalsIgnoreCase("events"))
+                BackgroundEventsMenu.beforeManualOpen(net.minecraft.client.Minecraft.getInstance().getConnection());
             if (ToolkitConfig.get().automaticPwarpOffers) PlayerWarpShopTracker.outgoingCommand(command);
         });
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message,overlay)->{
@@ -132,6 +134,11 @@ public final class ToolkitMod implements ClientModInitializer {
                 if(ToolkitConfig.get().treasureChestHud&&mc.player!=null&&mc.gui.screen()==null&&!mc.gui.hud.isHidden()&&!BlackoutManager.isActive())TreasureChestTracker.render(g,mc,false);
             });
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+            net.minecraft.resources.Identifier.fromNamespaceAndPath("skyblocktoolkit","events_hud"),
+            (g,delta)->{var mc=net.minecraft.client.Minecraft.getInstance();
+                if(ToolkitConfig.get().eventHud&&mc.player!=null&&mc.gui.screen()==null&&!mc.gui.hud.isHidden()&&!BlackoutManager.isActive())EventsHud.render(g,mc,false);
+            });
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
             net.minecraft.resources.Identifier.fromNamespaceAndPath("skyblocktoolkit","chef_timer"),
             (g,delta)->{var mc=net.minecraft.client.Minecraft.getInstance();var cfg=ToolkitConfig.get();
                 if(cfg.chefTimerEnabled&&cfg.chefTimerHud&&mc.player!=null&&mc.gui.screen()==null&&!mc.gui.hud.isHidden()&&!BlackoutManager.isActive())ChefTimerTracker.render(g,mc,false);
@@ -177,6 +184,8 @@ public final class ToolkitMod implements ClientModInitializer {
                 PwarpObservations.INSTANCE.tick();
             }
             BackgroundTreasureMenu.tick(mc);
+            EventsHud.tick(mc);
+            BackgroundEventsMenu.tick(mc);
             if(sharedPricesEnabled)
                 PricingSync.tick(config,mc.gui.screen() instanceof ToolkitScreen menu&&menu.editingSetting());
             if(ToolkitConfig.get().liveFishPrices&&(mc.player!=null||mc.gui.screen() instanceof ToolkitScreen)){
@@ -244,6 +253,7 @@ public final class ToolkitMod implements ClientModInitializer {
                     new CommandRoute("prices",ToolkitScreen.PRICES_PAGE,null),
                     new CommandRoute("market",ToolkitScreen.PRICES_PAGE,null),
                     new CommandRoute("hud",4,null),
+                    new CommandRoute("events",4,"Events"),
                     new CommandRoute("overlays",4,null),
                     new CommandRoute("boneleggings",4,"Bone Leggings"),
                     new CommandRoute("cooldowns",4,"Cooldowns"),

@@ -73,6 +73,11 @@ public final class ToolkitConfig {
     public ChestHaul.Style haulOverlayStyle=ChestHaul.Style.CARD;
     public boolean haulOverlayShowIcons=true;
     public TreasureChestTracker.Style treasureHudStyle=TreasureChestTracker.Style.CARD;
+    public boolean eventHud=false,eventAutoSync=true,eventIcons=true;
+    public int eventHudX=12,eventHudY=150,eventHudScale=100;
+    EventsHud.Style eventHudStyle=EventsHud.Style.CARD;
+    final Map<String,String> eventCatalog=new LinkedHashMap<>();
+    private final Map<String,EventTimers.Mode> eventModes=new LinkedHashMap<>();
     public boolean treasureShowIcons=true;
     public BoosterTimerHud.Style boosterHudStyle=BoosterTimerHud.Style.CARD;
     public boolean boosterShowIcons=true;
@@ -192,6 +197,18 @@ public final class ToolkitConfig {
             if(j.has("earningsHudStyle"))earningsHudStyle=EarningsHud.Style.fromConfig(j.get("earningsHudStyle").getAsString());
             if(j.has("earningsHudSize"))earningsHudSize=EarningsHud.clampSize(j.get("earningsHudSize").getAsInt());
             if(j.has("haulOverlayStyle"))haulOverlayStyle=ChestHaul.Style.fromConfig(j.get("haulOverlayStyle").getAsString());
+            if(j.get("eventHudStyle") instanceof JsonPrimitive eventValue && eventValue.isString())eventHudStyle=EventsHud.Style.read(eventValue.getAsString());
+            if(j.get("eventHudX") instanceof JsonPrimitive eventValue && eventValue.isNumber())eventHudX=Math.clamp(eventValue.getAsInt(),-1,10000);
+            if(j.get("eventHudY") instanceof JsonPrimitive eventValue && eventValue.isNumber())eventHudY=Math.clamp(eventValue.getAsInt(),-1,10000);
+            if(j.get("eventHudScale") instanceof JsonPrimitive eventValue && eventValue.isNumber())eventHudScale=Math.clamp(eventValue.getAsInt(),60,150);
+            if(j.get("eventCatalog") instanceof JsonObject events)for(var entry:events.entrySet()){
+                if(eventCatalog.size()>=EventTimers.MAX_EVENTS)break;
+                if(!(entry.getValue() instanceof JsonObject e)||!(e.get("name") instanceof JsonPrimitive n)||!n.isString())continue;
+                String label=EventTimers.name(n.getAsString()),id=EventTimers.key(label);
+                if(id.isEmpty()||!id.equals(entry.getKey()))continue;
+                eventCatalog.put(id,label);
+                if(e.get("mode") instanceof JsonPrimitive m&&m.isString())setEventMode(id,EventTimers.Mode.read(m.getAsString()));
+            }
             if(j.has("treasureHudStyle"))treasureHudStyle=TreasureChestTracker.Style.fromConfig(j.get("treasureHudStyle").getAsString());
             if(j.has("boosterHudStyle"))boosterHudStyle=BoosterTimerHud.Style.fromConfig(j.get("boosterHudStyle").getAsString());
             readAlertSounds(j);
@@ -386,6 +403,11 @@ public final class ToolkitConfig {
     }
     public void clearHudAnchor(String id){if(id!=null)hudAnchors.remove(id);}
     public void clearHudAnchors(){hudAnchors.clear();}
+    EventTimers.Mode eventMode(String id){return eventModes.getOrDefault(id,EventTimers.Mode.ALWAYS);}
+    void setEventMode(String id,EventTimers.Mode mode){
+        if(!eventCatalog.containsKey(id))return;
+        if(mode==EventTimers.Mode.ALWAYS)eventModes.remove(id);else eventModes.put(id,mode);
+    }
     boolean isOverviewPinned(String id){return overviewPins.contains(id);}
     void toggleOverviewPin(String id){if(OverviewPins.toggle(overviewPins,id))save();}
     public void save(){
@@ -433,6 +455,13 @@ public final class ToolkitConfig {
             j.addProperty("earningsHudSize",earningsHudSize);
             j.addProperty("haulOverlayStyle",haulOverlayStyle.name());
             j.addProperty("treasureHudStyle",treasureHudStyle.name());
+            j.addProperty("eventHudStyle",eventHudStyle.name());
+            j.addProperty("eventHudX",eventHudX);j.addProperty("eventHudY",eventHudY);j.addProperty("eventHudScale",eventHudScale);
+            var events=new JsonObject();
+            eventCatalog.forEach((id,label)->{
+                var e=new JsonObject();e.addProperty("name",label);e.addProperty("mode",eventMode(id).name());events.add(id,e);
+            });
+            j.add("eventCatalog",events);
             j.addProperty("boosterHudStyle",boosterHudStyle.name());
             j.addProperty("ahSoundVolume",ahSoundVolume);
             var sounds=new JsonObject();
