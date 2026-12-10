@@ -33,12 +33,17 @@ final class PlayerWarpShopTracker {
     private static final Pattern PW_COMMAND = Pattern.compile("^/?(?:pw|pwarp) ([A-Za-z0-9_][A-Za-z0-9_ -]{0,48})$", Pattern.CASE_INSENSITIVE);
     private static final Pattern TRAVEL_COMMAND = Pattern.compile(
         "^/?(?:pw|pwarp|is|island|warp|spawn|home|back|hub|server|realm|tomb)(?: .*)?$", Pattern.CASE_INSENSITIVE);
-    private static final Pattern SHOP = Pattern.compile("^([A-Za-z0-9_]{1,16})'s Shop$");
+    // Complex prefixes some account names with ranks, e.g. [Pharaoh+] FermentedTime.
+    // They are decoration; only the real account name is associated with a public offer.
+    private static final String RANKS = "(?:\\[[\\p{L}\\p{N}_ +＋✦✧★☆.!-]{1,28}\\] *){0,3}";
+    private static final String ACCOUNT = "([A-Za-z0-9_]{3,16})";
+    private static final Pattern SHOP = Pattern.compile("^" + RANKS + ACCOUNT + "'s Shop$");
     private static final String AMOUNT = "(?:[0-9]{1,15}|[0-9]{1,3}(?:,[0-9]{3}){1,4})(?:\\.[0-9]{1,2})?";
-    private static final Pattern OFFER = Pattern.compile("^(?:[◆◇♦✦✧●•▸] )?(Buying|Selling): ([1-9][0-9]{0,3})x for \\$(" + AMOUNT + ")/each$");
+    private static final Pattern BULLET = Pattern.compile("^[◆◇♦✦✧✥❖●•▸] *");
+    private static final Pattern OFFER = Pattern.compile("^(Buying|Selling): ([1-9][0-9]{0,3})x for \\$(" + AMOUNT + ")/each$");
     private static final Pattern ACTION = Pattern.compile(
-        "^(?:[➜➤➡→➔▶»] )?(?:Left|Right) Click to (give|buy|sell) ([1-9][0-9]{0,3})x (.{1,80}?) (?:to|from) "
-            + "([A-Za-z0-9_]{1,16}) for \\$(" + AMOUNT + ")\\.?$");
+        "^(?:[➜➤➡→➔▶»] *)?(?:Left|Right) Click to (give|buy|sell) ([1-9][0-9]{0,3})x (.{1,80}?) (?:to|from) "
+            + RANKS + ACCOUNT + " for \\$(" + AMOUNT + ")\\.?$");
     private static final Pattern MOVING = Pattern.compile("^(?:[✔✓✖✘❌] )?(?:Teleport(?:ing|ed)|You were teleported|Teleportation)\\b.*");
     private static final Pattern FAILED = Pattern.compile("^(?:[✖✘❌] )?(?:Failed to teleport|Could not teleport|Cannot teleport|You cannot teleport|Warp not found)\\b.*");
     private static final Session SESSION = new Session();
@@ -173,12 +178,11 @@ final class PlayerWarpShopTracker {
         var offers = new java.util.EnumMap<Side, Offer>(Side.class);
         var invalid = java.util.EnumSet.noneOf(Side.class);
         for (String line : lore) {
-            var text = clean(line);
+            var text = BULLET.matcher(clean(line)).replaceFirst("");
             var match = OFFER.matcher(text);
             if (!match.matches()) {
-                String unmarked = text.startsWith("◆ ") ? text.substring(2) : text;
-                if (unmarked.startsWith("Buying:")) invalid.add(Side.BUY);
-                if (unmarked.startsWith("Selling:")) invalid.add(Side.SELL);
+                if (text.startsWith("Buying:")) invalid.add(Side.BUY);
+                if (text.startsWith("Selling:")) invalid.add(Side.SELL);
                 continue;
             }
             var side = "Buying".equals(match.group(1)) ? Side.BUY : Side.SELL;
