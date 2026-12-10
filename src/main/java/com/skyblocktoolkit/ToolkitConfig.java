@@ -39,6 +39,7 @@ public final class ToolkitConfig {
     public double goldShardPrice,voteKeyPrice,realmMoneyPerMillionCrops;
     public double codPrice,salmonPrice,pufferPrice,tropicalPrice;
     boolean liveFishPrices=true;
+    boolean automaticPwarpOffers=true;
     boolean useLiveShopPrices;
     boolean dailyFishShopRefresh;
     long lastDailyFishShopRefresh;
@@ -251,7 +252,7 @@ public final class ToolkitConfig {
             String name = field.getName();
             if (!(settings.get(name) instanceof JsonPrimitive value)) continue;
             boolean strict = switch (name) {
-                case "liveFishPrices", "useLiveShopPrices", "dailyFishShopRefresh" -> true;
+                case "automaticPwarpOffers", "liveFishPrices", "useLiveShopPrices", "dailyFishShopRefresh" -> true;
                 default -> false;
             };
             if (value.isBoolean() || !strict) field.setBoolean(this, value.getAsBoolean());

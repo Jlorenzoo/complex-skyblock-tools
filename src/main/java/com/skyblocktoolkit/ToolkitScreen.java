@@ -1278,7 +1278,11 @@ public final class ToolkitScreen extends Screen {
             label("Cod and salmon rates cover raw and cooked fish.", 54);
             toggle("Use Fish Market prices", 68, () -> cfg.liveFishPrices, () -> { cfg.liveFishPrices = !cfg.liveFishPrices; if (cfg.liveFishPrices) FishMarketPrices.INSTANCE.refresh(true); clearBody(); buildBody(); });
             button("Edit shared player-shop offers", cfg.liveFishPrices ? 108 : 94, () -> openPlayerWarpOffers(0));
-            int y = cfg.liveFishPrices ? 136 : 122, sp = cfg.liveFishPrices ? 28 : 24;
+            int observed = cfg.liveFishPrices ? 134 : 120;
+            button("Observed player shops", observed, () -> Minecraft.getInstance().setScreenAndShow(new ObservedPwarpScreen(this)));
+            toggle("Track opened fish shops", "Shares public offers from shops you open. Never trades automatically.", observed + 25,
+                () -> cfg.automaticPwarpOffers, () -> cfg.automaticPwarpOffers = !cfg.automaticPwarpOffers);
+            int y = observed + 55, sp = cfg.liveFishPrices ? 28 : 24;
             if (cfg.liveFishPrices) hintFor("Use Fish Market prices", ToolkitScreen::fishMarketStatus, 92);
             fishPriceRow("Cod · 60%", PriceSettings.Item.COD, y, () -> cfg.codPrice, v -> cfg.codPrice = v);
             fishPriceRow("Salmon · 25%", PriceSettings.Item.SALMON, y + sp, () -> cfg.salmonPrice, v -> cfg.salmonPrice = v);

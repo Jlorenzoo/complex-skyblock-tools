@@ -111,7 +111,7 @@ def regressionClasses = [
     'com.moneybooster.EarningsActivityTest', 'EarningsHudStackTest', 'ToolkitLayoutTest',
     'com.moneybooster.BalanceReadingTest',
     'com.moneybooster.PassiveIncomeTest',
-    'ToolkitPaletteTest', 'com.skyblocktoolkit.AhSaleNotifierTest', 'com.skyblocktoolkit.FishMarketPricesTest', 'com.skyblocktoolkit.FishPriceFreshnessTest', 'com.skyblocktoolkit.FishPriceHistoryTest', 'com.skyblocktoolkit.OverviewPageTest', 'com.skyblocktoolkit.PricingSyncTest',
+    'ToolkitPaletteTest', 'com.skyblocktoolkit.AhSaleNotifierTest', 'com.skyblocktoolkit.FishMarketPricesTest', 'com.skyblocktoolkit.PlayerWarpShopTrackerTest', 'com.skyblocktoolkit.FishPriceFreshnessTest', 'com.skyblocktoolkit.FishPriceHistoryTest', 'com.skyblocktoolkit.OverviewPageTest', 'com.skyblocktoolkit.PricingSyncTest',
     'com.skyblocktoolkit.UpdateChannelTest', 'com.skyblocktoolkit.ChestHaulLayoutTest', 'com.skyblocktoolkit.StartupJoinTest',
     'LevelRendererResizeTest', 'com.skyblocktoolkit.CropHarvestTrackerTest',
     'com.skyblocktoolkit.VisualAlertTest',
