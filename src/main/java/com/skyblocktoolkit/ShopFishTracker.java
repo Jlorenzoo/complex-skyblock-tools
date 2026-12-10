@@ -19,6 +19,7 @@ public final class ShopFishTracker {
     static final String LIST_COMMAND = "shop 5";
     private static Object connection;
     private static long nextScan;
+    private static AbstractContainerScreen<?> checkedScreen;
     private record SavedSale(AbstractContainerScreen<?> screen, Slot slot, ItemStack stack,
                              ShopFishPrices fish, ShopFishPrices.SellOne sale) {}
     private static SavedSale savedSale;
@@ -40,6 +41,7 @@ public final class ShopFishTracker {
         if (mc.getConnection() != connection) {
             connection = mc.getConnection();
             savedSale = null;
+            checkedScreen = null;
             nextScan = 0;
         }
         long now = System.currentTimeMillis();
@@ -47,6 +49,7 @@ public final class ShopFishTracker {
         nextScan = now + 250;
         var screen = mc.gui.screen();
         if (savedSale != null && savedSale.screen() != screen) savedSale = null;
+        if (checkedScreen != screen) checkedScreen = null;
         if (!(screen instanceof AbstractContainerScreen<?> container)) return;
         var inventory = mc.player.getInventory();
         if (!readSellOne(container, inventory, now)) readListings(container, inventory, now);
@@ -59,7 +62,8 @@ public final class ShopFishTracker {
         for (var slot : screen.getMenu().slots) {
             if (slot.container != inventory) items.add(slot.getItem());
         }
-        if (saveQuotes(config, listingQuotes(items, now))) config.save();
+        var quotes = listingQuotes(items, now);
+        if (!quotes.isEmpty()) saveManualCheck(config, screen, now, saveQuotes(config, quotes));
     }
 
     static Map<ShopFishPrices, ShopFishPrices.Quote> listingQuotes(Iterable<ItemStack> items, long now) {
@@ -89,12 +93,19 @@ public final class ShopFishTracker {
             var sale = ShopFishPrices.readSellOne(lore(stack));
             if (sale == null) continue;
             var config = ToolkitConfig.get();
-            if (config.observeShopFish(fish, sale.quote(now))) config.save();
+            saveManualCheck(config, screen, now, config.observeShopFish(fish, sale.quote(now)));
             savedSale = new SavedSale(screen, slot, stack, fish, sale);
             return true;
         }
         if (savedSale != null && savedSale.screen() == screen) savedSale = null;
         return false;
+    }
+
+    private static void saveManualCheck(ToolkitConfig config, AbstractContainerScreen<?> screen, long now, boolean pricesChanged) {
+        boolean firstObservation = checkedScreen != screen;
+        checkedScreen = screen;
+        boolean checkChanged = (firstObservation || pricesChanged) && config.recordFishShopCheck(now);
+        if (pricesChanged || checkChanged) config.save();
     }
 
     public static List<Component> withSalePrice(AbstractContainerScreen<?> screen, Slot slot, ItemStack stack, List<Component> lines) {

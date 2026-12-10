@@ -42,6 +42,7 @@ public final class ToolkitConfig {
     boolean useLiveShopPrices;
     boolean dailyFishShopRefresh;
     long lastDailyFishShopRefresh;
+    private long lastFishShopCheck;
     enum FishSaleSource {
         PLAYER_WARP("Player warp"), SERVER_SHOP("Server shop (/sell)");
 
@@ -159,6 +160,7 @@ public final class ToolkitConfig {
                     if(quotes.get(fish.name()) instanceof JsonObject quote)
                         applyShopQuote(fish, ShopFishPrices.Quote.fromJson(quote));
             if(j.get("lastDailyFishShopRefresh") instanceof JsonPrimitive last&&last.isNumber())lastDailyFishShopRefresh=Math.max(0,last.getAsLong());
+            if(j.get("lastFishShopCheck") instanceof JsonPrimitive last&&last.isNumber())lastFishShopCheck=Math.max(0,last.getAsLong());
             if(j.get("sharedPrices") instanceof JsonObject shared)sharedPriceBaseline=shared;
             if(j.get("haulSellBonuses") instanceof JsonObject bonuses){
                 for(var bonus:SellBonus.values()){
@@ -298,6 +300,16 @@ public final class ToolkitConfig {
                 quote.current()>0||old==null?quote.observedAt():old.observedAt()));
         return true;
     }
+    long lastFishShopCheck() {
+        long latest = Math.max(lastFishShopCheck, lastDailyFishShopRefresh);
+        for (var quote : shopFishQuotes.values()) latest = Math.max(latest, quote.observedAt());
+        return latest;
+    }
+    boolean recordFishShopCheck(long observedAt) {
+        if (observedAt <= lastFishShopCheck) return false;
+        lastFishShopCheck = observedAt;
+        return true;
+    }
     boolean haulSellBonusEnabled(SellBonus bonus){return haulSellBonuses.contains(bonus);}
     void setHaulSellBonus(SellBonus bonus,boolean enabled){
         if(enabled)haulSellBonuses.add(bonus);
@@ -393,6 +405,7 @@ public final class ToolkitConfig {
             shopFishQuotes.forEach((fish,quote)->quotes.add(fish.name(),quote.toJson()));
             j.add("shopFishQuotes",quotes);
             j.addProperty("lastDailyFishShopRefresh",lastDailyFishShopRefresh);
+            j.addProperty("lastFishShopCheck",lastFishShopCheck);
             j.add("sharedPrices",sharedPriceBaseline);
             j.add("priceSettings",prices.toJson());
             var bonuses=new JsonObject();

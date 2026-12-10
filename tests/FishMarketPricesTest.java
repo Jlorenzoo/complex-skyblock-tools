@@ -26,6 +26,7 @@ public final class FishMarketPricesTest {
 
     public static void main(String[] args) throws Exception {
         var clock = new AtomicLong();
+        var wallClock = new AtomicLong(1000);
         var response = new AtomicReference<>(MARKET);
         var earlyRequest = new AtomicReference<CountDownLatch>();
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -40,8 +41,9 @@ public final class FishMarketPricesTest {
         });
         server.start();
         try {
-            var market = new FishMarketPrices(URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/api/market"), clock::get);
+            var market = new FishMarketPrices(URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/api/market"), clock::get, wallClock::get);
             await(market, () -> market.state().hasSnapshot());
+            check(market.state().checkedAt() == 1000, "A successful response records its check time");
             var prices = market.state().quotes();
             check(prices.get(Item.COD).warp().equals("Bulk") && prices.get(Item.COD).shulkerIgm() == 12_420_000,
                     "Equal stack and shulker bids keep the first offer and exclude incomplete rows");
@@ -53,6 +55,7 @@ public final class FishMarketPricesTest {
             response.set(MARKET.replace("0,46", "0,50"));
             long menuOpenedAt = TimeUnit.SECONDS.toNanos(1);
             clock.set(menuOpenedAt);
+            wallClock.set(2000);
             market.refresh(true);
             await(market, () -> market.state().quotes().get(Item.COD).warp().equals("Stack buyer"));
             check(market.state().quotes().get(Item.COD).shulkerIgm() == 13_500_000, "Opening Prices applies a saved price change");
@@ -66,13 +69,18 @@ public final class FishMarketPricesTest {
             check(!premature.await(150, TimeUnit.MILLISECONDS), "No background request before 12 hours");
             earlyRequest.set(null);
             clock.set(backgroundRefreshAt);
+            wallClock.set(3000);
             await(market, () -> market.state().unavailable());
             check(market.state().quotes().get(Item.COD).shulkerIgm() == 13_500_000, "A malformed response preserves the last market prices");
 
+            check(market.state().checkedAt() == 2000, "A failed refresh retains the last successful check time");
+
+            wallClock.set(4000);
             response.set("{\"market\":{\"fish\":[[],[],[],[]]}}");
             market.refresh(true);
             await(market, () -> !market.state().unavailable());
             check(market.state().quotes().isEmpty(), "A valid empty market clears previous offers");
+            check(market.state().checkedAt() == 4000, "An empty but valid response still counts as a check");
         } finally {
             server.stop(0);
         }
