@@ -148,6 +148,7 @@ public final class BackgroundFishShop {
         var config = ToolkitConfig.get();
         var quotes = ShopFishTracker.listingQuotes(completed.items(), now);
         boolean changed = ShopFishTracker.saveQuotes(config, quotes);
+        if (!quotes.isEmpty()) changed |= config.recordFishShopCheck(now);
         if (quotes.size() == ShopFishPrices.values().length
                 && quotes.values().stream().allMatch(quote -> quote.current() > 0)) {
             config.lastDailyFishShopRefresh = now;

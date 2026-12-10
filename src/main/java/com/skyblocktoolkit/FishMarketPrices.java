@@ -30,20 +30,26 @@ final class FishMarketPrices {
         double pieceIgm() { return shulkerIgm / PriceSettings.ItemUnit.SHULKER.count; }
     }
 
-    record State(Map<Item, Quote> quotes, boolean unavailable) {
+    record State(Map<Item, Quote> quotes, boolean unavailable, long checkedAt) {
+        State(Map<Item, Quote> quotes, boolean unavailable) { this(quotes, unavailable, 0); }
         boolean hasSnapshot() { return quotes != null; }
     }
 
     private final URI endpoint;
-    private final LongSupplier nanoTime;
+    private final LongSupplier nanoTime, wallTime;
     private volatile State state = new State(null, false);
     // Only the client thread schedules refreshes.
     private CompletableFuture<Map<Item, Quote>> refresh;
     private long lastAttempt;
 
     FishMarketPrices(URI endpoint, LongSupplier nanoTime) {
+        this(endpoint, nanoTime, System::currentTimeMillis);
+    }
+
+    FishMarketPrices(URI endpoint, LongSupplier nanoTime, LongSupplier wallTime) {
         this.endpoint = endpoint;
         this.nanoTime = nanoTime;
+        this.wallTime = wallTime;
         lastAttempt = nanoTime.getAsLong() - REFRESH_INTERVAL;
     }
 
@@ -53,7 +59,8 @@ final class FishMarketPrices {
         if (refresh != null) {
             if (!refresh.isDone()) return;
             var quotes = refresh.getNow(null);
-            state = quotes == null ? new State(state.quotes(), true) : new State(quotes, false);
+            state = quotes == null ? new State(state.quotes(), true, state.checkedAt())
+                    : new State(quotes, false, wallTime.getAsLong());
             refresh = null;
         }
         long now = nanoTime.getAsLong();
