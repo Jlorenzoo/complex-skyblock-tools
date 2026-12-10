@@ -63,6 +63,7 @@ public final class ShopFishTracker {
             if (slot.container != inventory) items.add(slot.getItem());
         }
         var quotes = listingQuotes(items, now);
+        if (FishPriceHistory.completeBasket(quotes)) FishPriceHistory.get().observe(quotes, now);
         if (!quotes.isEmpty()) saveManualCheck(config, screen, now, saveQuotes(config, quotes));
     }
 

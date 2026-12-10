@@ -103,6 +103,12 @@
 
 ---
 
+### Overview & Fish Price History
+
+- **Overview:** Open with `/complexify overview` or the first menu tab. Pin Gold Shard Banks, individual bank groups, Chef Timers, and a compact Current Haul summary without changing your in-game HUD.
+- **Prices → Fish History:** Graphs the last 30 days of unboosted server `/sell` observations. Each point averages one cooked cod, one cooked salmon, one pufferfish, and one tropical fish. High/low compares with the preceding 30 days once three earlier checks exist.
+- **Daily checks:** Enable **Daily fish price refresh** while connected to Complex Gaming, or open `/shop 5` to take a manual reading. Days without a full set of prices remain blank.
+
 ### Current Haul & Chest Scanner
 
 <div align="center">

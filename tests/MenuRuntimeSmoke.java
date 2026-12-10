@@ -2875,7 +2875,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         {"2","Crops & HUDs"},{"2","Shards & Realm"},
                         {"3","Regular"},{"3","Void Rod"},{"3","Oni Rod"},{"15","Current Haul"},
                         {"13","Item stats"},{"13","Rate tests"},{"13","XP & Mining"},
-                        {"14","Farming & GC"},{"14","Fish (/pw)"},{"14","Fish (/sell)"},{"14","Shared"},
+                        {"14","Farming & GC"},{"14","Fish (/pw)"},{"14","Fish (/sell)"},{"14","Fish History"},{"14","Shared"},{"16","Overview"},
                         {"4","All HUDs"},{"4","Earnings & Voice"},{"4","Runes & Gear"},{"4","Treasure"},{"4","Chef"},
                         {"6","Keybinds"},{"6","Display & AFK"},{"6","Chat & Sounds"},{"6","Updates"}
                     };
@@ -2888,7 +2888,14 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     int page=Integer.parseInt(destination[0]);mc.setScreenAndShow(new ToolkitScreen(null,page));
                     var screen=mc.gui.screen();
                     var layout=ToolkitLayout.hub(screen.width,screen.height);
-                    if(page==ToolkitScreen.HAUL_PAGE){
+                    if(page==ToolkitScreen.OVERVIEW_PAGE){
+                        press(mc,layout.compact()?"Home":"Overview");
+                        assertControls(mc);
+                        press(mc,"Manage pins");
+                        assertControls(mc);
+                        // Re-open Overview after exercising its detail view; capture the dashboard itself.
+                        mc.setScreenAndShow(new ToolkitScreen(null,ToolkitScreen.OVERVIEW_PAGE));
+                    }else if(page==ToolkitScreen.HAUL_PAGE){
                         press(mc,layout.compact()?"Haul":"Current Haul");
                         assertControls(mc);
                     }else{

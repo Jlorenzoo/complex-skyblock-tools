@@ -211,6 +211,8 @@ public final class ToolkitMod implements ClientModInitializer {
                 command.then(ClientCommands.literal("checkupdate").executes(ctx->{UpdateManager.triggerUpdateFromCommand();return 1;}));
                 record CommandRoute(String name,int page,String topic){}
                 CommandRoute[] routes={
+                    new CommandRoute("overview",ToolkitScreen.OVERVIEW_PAGE,null),
+                    new CommandRoute("fishhistory",ToolkitScreen.PRICES_PAGE,ToolkitScreen.FISH_HISTORY),
                     new CommandRoute("boosters",1,null),
                     new CommandRoute("coconut",1,"Coconuts"),
                     new CommandRoute("history",1,"History"),
