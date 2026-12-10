@@ -13,7 +13,7 @@ public final class BackgroundEventsMenu {
     private static BackgroundTreasureMenu.Scan scan;
     private static long retryAt, closingUntil;
     private static int closingId;
-    private static boolean issuingBackgroundCommand;
+    private static boolean issuingBackgroundCommand, iconRefreshAttempted, iconOnlyScan;
     private static long clock() { return System.nanoTime() / 1_000_000L; }
     private BackgroundEventsMenu() {}
 
@@ -25,10 +25,14 @@ public final class BackgroundEventsMenu {
             connection = mc.getConnection();
             scan = null;
             closingId = 0;
+            iconRefreshAttempted = iconOnlyScan = false;
             retryAt = now + 8_000L;
         }
         var c = ToolkitConfig.get();
-        boolean enabled = c.eventHud && c.eventAutoSync;
+        // Old profiles may already have event names but no saved icons. Backfill once per
+        // connection when auto-sync is allowed, even if the player hides the overlay.
+        boolean needsIcons = !iconRefreshAttempted && EventsHud.hasMissingIcons(c);
+        boolean enabled = c.eventAutoSync && (c.eventHud || needsIcons || (scan != null && iconOnlyScan));
         if (!ShopFishTracker.available(mc)) { scan = null; return; }
         if (scan != null) {
             if (!scan.hasMenu()) {
@@ -44,9 +48,11 @@ public final class BackgroundEventsMenu {
             }
             return;
         }
-        if (!enabled || now < retryAt || !EventsHud.refreshDue(System.currentTimeMillis())
+        if (!enabled || now < retryAt || (!needsIcons && !EventsHud.refreshDue(System.currentTimeMillis()))
                 || BackgroundFishShop.isScanning() || BackgroundTreasureMenu.isScanning()
                 || !BackgroundTreasureMenu.safeToStart(mc)) return;
+        iconOnlyScan = !c.eventHud && needsIcons;
+        if (needsIcons) iconRefreshAttempted = true;
         scan = new BackgroundTreasureMenu.Scan(now);
         issuingBackgroundCommand = true;
         try {

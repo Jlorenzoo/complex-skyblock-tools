@@ -130,7 +130,7 @@ public final class BackgroundTreasureMenu {
         }
         var config = ToolkitConfig.get();
         boolean enabled = config.treasureAutoSync
-                && (config.treasureChestHud || config.isOverviewPinned(OverviewPins.TREASURE));
+                && (config.treasureChestHud || config.treasureInEvents() || config.isOverviewPinned(OverviewPins.TREASURE));
         if (!enabled && scan == null) {
             pendingSync = false;
             return;
