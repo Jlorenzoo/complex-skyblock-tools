@@ -36,6 +36,7 @@ public final class UpdateManager {
     private static volatile State state = State.IDLE;
     private static volatile UpdateFeed.Release latest;
     private static volatile UpdateQueue.Staged queued;
+    private static volatile UpdateFeed.QueueNotice queueNotice;
     private static volatile String lastError = "";
     private static volatile boolean refreshRequested, autoStage, stopping;
     private static volatile String notifiedVersion = "";
@@ -54,6 +55,7 @@ public final class UpdateManager {
     private static boolean following() { return refreshRequested || autoStage; }
 
     public static State getState() { return state; }
+    static UpdateFeed.QueueNotice queueNotice() { return queueNotice; }
     public static String getLatestVersion() {
         var pending = queued;
         var found = latest;
@@ -91,7 +93,8 @@ public final class UpdateManager {
             String current = getCurrentVersion(), minecraft = minecraftVersion();
             var staged = queued;
             // Keep the installed version and last verified queue as hard lower bounds.
-            var found = UpdateFeed.newest(feed(finalCheck), current, staged == null ? null : staged.version(), minecraft);
+            var compatible = UpdateFeed.compatible(feed(finalCheck), current, minecraft);
+            var found = UpdateFeed.newest(compatible, staged == null ? null : staged.version());
             latest = found;
             if (found != null && following()) {
                 state = State.DOWNLOADING;
@@ -103,12 +106,18 @@ public final class UpdateManager {
                     if (Thread.currentThread().isInterrupted() || (stopping && System.nanoTime() - quitAt >= 0)) {
                         throw new InterruptedException("Closing before the replacement was ready");
                     }
-                    if (following()) queued = UpdateQueue.stage(mods, temp, currentJar(), staged, found.version(), minecraft);
+                    if (following()) {
+                        queued = UpdateQueue.stage(mods, temp, currentJar(), staged, found.version(), minecraft);
+                        queueNotice = UpdateFeed.notice(current, queued.version(), compatible, queueNotice);
+                    }
                 }
                 if (staged == null && queued != null && !stopping) {
                     sendFeedback("§8[§cComplexify§8] §aUpdate v" + queued.version()
                             + " is queued. §7Newer patches will replace it before you restart.");
                 }
+            }
+            if (staged != null && queued == staged) {
+                queueNotice = UpdateFeed.notice(current, staged.version(), compatible, queueNotice);
             }
             lastError = "";
             state = queued != null ? State.READY_RESTART

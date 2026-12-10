@@ -3271,7 +3271,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         switchPriceUnit(mc,priceInput(mc,"Gold shard"),"Stack");
                         switchPriceUnit(mc,priceInput(mc,"Vote Key"),"Piece");
                         assertControls(mc);
-                        pressTopic(mc,"Fish (/pw)");
+                        pressFishPane(mc,"Player shops");
                         pressTopic(mc,"Use Fish Market prices");
                         priceInput(mc,"Cod · 60%").setValue("2m");
                         priceInput(mc,"Salmon · 25%").setValue("3m");
@@ -3323,7 +3323,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                             check(ToolkitConfig.get().fishIgm(PriceSettings.Item.TROPICAL_FISH,1)==(quote==null?0:quote.pieceIgm()),
                                     "Fishing earnings use market prices per item");
                         }
-                        pressTopic(mc,"Fish (/sell)");
+                        pressFishPane(mc,"Shop");
                         priceInput(mc,"Raw cod /sell").setValue("100");
                         priceInput(mc,"Raw salmon /sell").setValue("200");
                         priceInput(mc,"Pufferfish /sell").setValue("300");
@@ -3499,6 +3499,52 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         }
     }
 
+    private void pressFishPane(Minecraft mc, String pane) {
+        if (mc.gui.screen().children().stream().noneMatch(c -> c instanceof Button b
+                && b.getMessage().getString().equals("Player shops"))) pressTopic(mc, "Fish");
+        pressTopic(mc, pane);
+    }
+
+    private void checkFishNavigation(Minecraft mc) {
+        var config = ToolkitConfig.get();
+        var original = config.lastMenuView;
+        try {
+            mc.setScreenAndShow(new ToolkitScreen(null, ToolkitScreen.PRICES_PAGE));
+            check(visibleWidget(mc, "Fish") != null && mc.gui.screen().children().stream().noneMatch(c ->
+                c instanceof Button b && b.getMessage().getString().startsWith("Fish (")), "Prices shows only one Fish tab");
+            clickWidget(mc, "Fish");
+            visibleWidget(mc, "Open Fish Shop");
+            clickWidget(mc, "Player shops");
+            visibleWidget(mc, "Fish estimate source");
+            scrollBottom(mc);
+            clickWidget(mc, "History");
+            visibleWidget(mc, "Daily fish price refresh");
+            assertControls(mc);
+            clickWidget(mc, "Shared");
+            clickWidget(mc, "Fish");
+            visibleWidget(mc, "Daily fish price refresh");
+            search(mc, "observed player shops");
+            clickWidget(mc, "Prices / Fish / Player shops");
+            visibleWidget(mc, "Fish estimate source");
+            assertControls(mc);
+            mc.setScreenAndShow(new ToolkitScreen(null, ToolkitScreen.OVERVIEW_PAGE));
+            clickWidget(mc, "Fish price history");
+            visibleWidget(mc, "History");
+            visibleWidget(mc, "Daily fish price refresh");
+            mc.setScreenAndShow(new ToolkitScreen(null, ToolkitScreen.PRICES_PAGE, ToolkitScreen.FISH_HISTORY));
+            visibleWidget(mc, "Daily fish price refresh");
+
+            config.lastMenuView = com.google.gson.JsonParser.parseString(
+                    "{\"page\":14,\"topics\":{\"14\":\"Player Warp fish (/pw)\"}}").getAsJsonObject();
+            mc.setScreenAndShow(ToolkitScreen.reopen(null));
+            visibleWidget(mc, "Fish estimate source");
+            visibleWidget(mc, "Fish");
+            assertControls(mc);
+        } finally {
+            config.lastMenuView = original;
+        }
+    }
+
     private void pricesPreview(Minecraft mc) throws Exception {
         int sample=stage/4;
         var config=ToolkitConfig.get();
@@ -3602,8 +3648,9 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 config.lightMode=sample%2==1;
                 mc.getWindow().setWindowed(sample>=2?1000:1280,800);
                 mc.options.guiScale().set(sample>=2?3:2);mc.resizeGui();
+                if (sample % 2 == 0) checkFishNavigation(mc);
                 mc.setScreenAndShow(new ToolkitScreen(null,14));
-                pressTopic(mc,"Fish (/sell)");
+                pressFishPane(mc,"Shop");
                 var shops=mc.gui.screen().children().stream()
                     .filter(child->child instanceof Button b&&b.getMessage().getString().contains("Open")
                         &&b.getMessage().getString().contains("Shop")).map(child->(Button)child).toList();
@@ -3833,7 +3880,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
     private void checkShopFishPrices(Minecraft mc) throws Exception {
         var config=ToolkitConfig.get();
         double pwarpPrice=config.fishIgm(PriceSettings.Item.COD,config.codPrice);
-        pressTopic(mc,"Fish (/pw)");
+        pressFishPane(mc,"Player shops");
         selectDropdown(mc,"Fish estimate source",1);
         check(config.liveFishPrices&&config.fishSaleSource==ToolkitConfig.FishSaleSource.SERVER_SHOP,
                 "Choosing /sell keeps Fish Market sync enabled");
@@ -3847,11 +3894,11 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         check(reloaded.fishSaleSource==ToolkitConfig.FishSaleSource.SERVER_SHOP
               &&reloaded.fishIgm(PriceSettings.Item.SALMON,1)==200&&reloaded.codPrice==config.codPrice,
                 "The source choice and separate price lists persist");
-        pressTopic(mc,"Fish (/sell)");
+        pressFishPane(mc,"Shop");
         priceInput(mc,"Tropical fish /sell").setValue("0");
         check(contents.value(config).unpricedFish()==5,
                 "An unset shop price leaves that species unpriced");
-        pressTopic(mc,"Fish (/pw)");
+        pressFishPane(mc,"Player shops");
         selectDropdown(mc,"Fish estimate source",0);
         check(config.fishIgm(PriceSettings.Item.COD,config.codPrice)==pwarpPrice&&config.shopFishPrice(PriceSettings.Item.COD)==100,
                 "Switching to player warps preserves the server shop prices");
@@ -3902,7 +3949,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         switchPriceUnit(mc,crops,"IGM");
         check(crops.getValue().equals("0.1")&&cfg.realmIgmPerMillion()==80_000_000,"100K batches also accept GC");
 
-        pressTopic(mc,"Fish (/pw)");
+        pressFishPane(mc,"Player shops");
         var cod=priceInput(mc,"Cod · 60%");
         switchPriceUnit(mc,cod,"IGM");
         cod.setValue("0.25");
@@ -3930,7 +3977,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         key.setValue("64m");
         check(cfg.voteKeyIgm()==1_000_000,"Vote Key earnings normalize an IGM stack quote");
 
-        pressTopic(mc,"Fish (/pw)");
+        pressFishPane(mc,"Player shops");
         cod=priceInput(mc,"Cod · 60%");
         switchPriceUnit(mc,cod,"Piece");
         cod.setValue("64");
