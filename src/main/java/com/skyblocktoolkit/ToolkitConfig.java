@@ -136,7 +136,8 @@ public final class ToolkitConfig {
             readSwitches(j);
             if (!j.has("xpBoosterHud")) xpBoosterHud = boosterHud;
             if(j.get("lastMenuView") instanceof JsonObject view)lastMenuView=view;
-            overviewPins=OverviewPins.read(j.get("overviewPins"));
+            overviewPins=j.has("overviewPinsVersion") ? OverviewPins.read(j.get("overviewPins"))
+                : OverviewPins.readLegacy(j.get("overviewPins"));
             if(j.has("voiceHudX"))voiceHudX=Math.clamp(j.get("voiceHudX").getAsInt(),4,10000);
             if(j.has("voiceHudY"))voiceHudY=Math.clamp(j.get("voiceHudY").getAsInt(),4,10000);
             if(j.has("coconutSoundThreshold"))coconutSoundThreshold=Math.clamp(j.get("coconutSoundThreshold").getAsInt(),0,100000);
@@ -394,6 +395,7 @@ public final class ToolkitConfig {
             for (Field field : SWITCHES) j.addProperty(field.getName(), field.getBoolean(this));
             j.add("lastMenuView",lastMenuView);
             j.add("overviewPins",OverviewPins.write(overviewPins));
+            j.addProperty("overviewPinsVersion",1);
             j.addProperty("voiceHudX",voiceHudX);j.addProperty("voiceHudY",voiceHudY);
             j.addProperty("startupServer",startupServer);
             j.addProperty("coconutSoundThreshold",coconutSoundThreshold);

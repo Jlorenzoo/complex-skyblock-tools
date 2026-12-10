@@ -7,8 +7,8 @@ import java.util.List;
 import java.util.Set;
 
 final class OverviewPins {
-    static final String BANKS = "banks", CHEFS = "chefs", HAUL = "haul", GROUP_PREFIX = "bank-group:";
-    private static final List<String> DEFAULTS = List.of(BANKS, CHEFS, HAUL);
+    static final String BANKS = "banks", CHEFS = "chefs", HAUL = "haul", TREASURE = "treasure", GROUP_PREFIX = "bank-group:";
+    private static final List<String> DEFAULTS = List.of(BANKS, CHEFS, HAUL, TREASURE);
     private static final int MAX_PINS = 128;
 
     private OverviewPins() {}
@@ -23,6 +23,13 @@ final class OverviewPins {
                 if (valid(id)) pins.add(id);
             }
         }
+        return pins;
+    }
+
+    static Set<String> readLegacy(JsonElement value) {
+        var pins = read(value);
+        // Add the new card once, without repopulating a deliberately empty Overview.
+        if (!pins.isEmpty() && pins.size() < MAX_PINS) pins.add(TREASURE);
         return pins;
     }
 

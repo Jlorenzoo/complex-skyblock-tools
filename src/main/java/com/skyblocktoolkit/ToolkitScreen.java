@@ -1230,6 +1230,8 @@ public final class ToolkitScreen extends Screen {
         }
     }
 
+    private int overviewTreasureHeight;
+
     private void overview() {
         var cfg = ToolkitConfig.get();
         if (searchTopic != null) {
@@ -1250,6 +1252,7 @@ public final class ToolkitScreen extends Screen {
         pair(() -> "Manage pins", () -> openTarget(OVERVIEW_PAGE, null, "Manage pins"),
             () -> "Fish price history", () -> openTarget(PRICES_PAGE, FISH_HISTORY, null), 5);
         lastBankRev = BankTracker.STATE.revision();
+        overviewTreasureHeight = OverviewPage.treasureCardHeight(cfg, System.currentTimeMillis());
         int height = OverviewPage.height(cfg, layout.bodyWidth());
         addContentStage(30, height, (g, mc, x, y, w, h) ->
             OverviewPage.render(g, mc, cfg, x, y, w, layout.bodyY(), layout.footerY()));
@@ -1917,7 +1920,8 @@ public final class ToolkitScreen extends Screen {
                 statsUpdated = now; lastItemStatsRev = iRev; lastBoosterRev = bRev; refreshBody();
             }
             if (((page == 2 && "Bank tracker".equals(act)) || page == OVERVIEW_PAGE)
-                    && !editingSetting() && !isDragging() && BankTracker.STATE.revision() != lastBankRev) {
+                    && !editingSetting() && !isDragging() && (BankTracker.STATE.revision() != lastBankRev
+                    || page == OVERVIEW_PAGE && overviewTreasureHeight != OverviewPage.treasureCardHeight(ToolkitConfig.get(), now))) {
                 lastBankRev = BankTracker.STATE.revision();
                 refreshBody();
             }

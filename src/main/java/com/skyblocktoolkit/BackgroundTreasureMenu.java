@@ -129,7 +129,9 @@ public final class BackgroundTreasureMenu {
             failures = 0;
         }
         var config = ToolkitConfig.get();
-        if ((!config.treasureChestHud || !config.treasureAutoSync) && scan == null) {
+        boolean enabled = config.treasureAutoSync
+                && (config.treasureChestHud || config.isOverviewPinned(OverviewPins.TREASURE));
+        if (!enabled && scan == null) {
             pendingSync = false;
             return;
         }
@@ -146,7 +148,7 @@ public final class BackgroundTreasureMenu {
                 }
             } else if (mc.player.containerMenu != mc.player.inventoryMenu) {
                 scan = null;
-            } else if (!config.treasureChestHud || !config.treasureAutoSync || scan.ready(now)) {
+            } else if (!enabled || scan.ready(now)) {
                 finish(true);
             }
             return;
