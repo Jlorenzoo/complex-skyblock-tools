@@ -448,7 +448,8 @@ public final class ToolkitScreen extends Screen {
             String from = detailReturn == null ? topic : detailReturn.section();
             int fromPage = detailReturn == null ? page : detailReturn.page();
             String eventId = eventDetailId();
-            String backLabel = eventId != null ? "Events" : from == null ? categoryTitle(fromPage) : from;
+            String backLabel = eventId != null || page == 4 && "Events settings".equals(subPage)
+                    ? "Events" : from == null ? categoryTitle(fromPage) : from;
             String detailLabel = eventId == null ? subPage : ToolkitConfig.get().eventCatalog.getOrDefault(eventId, "Event");
             topicBack = addRenderableWidget(ToolkitButton.breadcrumb("< " + backLabel, detailLabel, b -> exitSub(), layout.bodyX(), barY + 1, layout.bodyWidth()));
             return;
@@ -492,7 +493,13 @@ public final class ToolkitScreen extends Screen {
             String topic = activeTopic();
             cachedHeaderTitle = categoryTitle(page);
             String eventDetail = eventDetailId();
-            cachedHeaderDesc = eventDetail != null ? "Events · " + ToolkitConfig.get().eventCatalog.getOrDefault(eventDetail, "Event")
+            boolean eventPage = page == 4 && "Events".equals(subPage);
+            boolean eventSettings = page == 4 && "Events settings".equals(subPage);
+            if (eventPage || eventSettings) cachedHeaderTitle = "Events";
+            if (eventDetail != null) cachedHeaderTitle = ToolkitConfig.get().eventCatalog.getOrDefault(eventDetail, "Event");
+            cachedHeaderDesc = eventDetail != null ? "Event display settings"
+                : eventPage ? "Choose what shows on your HUD"
+                : eventSettings ? "Appearance and sync"
                 : subPage != null ? (topic != null ? topic + " · " + subPage : subPage)
                 : (page == 1 && "History".equals(topic) && boosterHistorySelectedId >= 0 && BoosterStatsManager.history().find(boosterHistorySelectedId) != null) ? "Extra booster earnings · shop trades excluded"
                 : subTabs().stream().filter(t -> t.label().equals(topic)).map(SubTab::summary).findFirst().orElse(
@@ -1019,6 +1026,10 @@ public final class ToolkitScreen extends Screen {
             eventDetails(cfg, eventId);
             return;
         }
+        if (inSub("Events settings")) {
+            eventAppearanceSettings(cfg);
+            return;
+        }
         if (inSub("Events")) {
             eventHudSettings(cfg);
             return;
@@ -1495,8 +1506,23 @@ public final class ToolkitScreen extends Screen {
     }
 
     private void eventHudSettings(ToolkitConfig cfg) {
-        toggle("Events HUD", 16, () -> cfg.eventHud, () -> cfg.eventHud = !cfg.eventHud, ToolkitTheme.iconStack(Items.CLOCK));
-        button("Open /events", 40, () -> {
+        toggleWithDetail("Events HUD", null, 16, () -> cfg.eventHud, () -> cfg.eventHud = !cfg.eventHud,
+                "Settings", 4, null, "Events settings", ToolkitTheme.iconStack(Items.CLOCK));
+        if (searchTopic != null) return;
+        if (cfg.eventCatalog.isEmpty()) {
+            hint("Open /events on Complex to load your event tiles.", 48);
+            openServerEventsButton(64);
+            return;
+        }
+        var ids = cfg.eventCatalog.keySet().stream().sorted(String.CASE_INSENSITIVE_ORDER).toList();
+        for (int i = 0; i < ids.size(); i++) {
+            var cell = EventTileLayout.cell(i, layout.bodyWidth());
+            addEventTile(cfg, ids.get(i), 43 + cell.row() * EventTileLayout.ROW_STEP, cell);
+        }
+    }
+
+    private void openServerEventsButton(int top) {
+        button("Open /events", top, () -> {
             var mc = Minecraft.getInstance();
             if (!ShopFishTracker.available(mc)) return;
             var listener = mc.getConnection();
@@ -1504,37 +1530,20 @@ public final class ToolkitScreen extends Screen {
             mc.setScreenAndShow(null);
             listener.sendCommand("events");
         });
+    }
 
-        int top = 67;
-        if (searchTopic == null) {
-            sectionHeading("Individual events", top);
-            top += 16;
-            if (cfg.eventCatalog.isEmpty()) {
-                hint("Open /events on Complex to load the list.", top);
-                top += 18;
-            } else {
-                hint("Click an event to edit it, or use its switch to show or hide it.", top);
-                top += 17;
-                var ids = cfg.eventCatalog.keySet().stream().sorted(String.CASE_INSENSITIVE_ORDER).toList();
-                for (int i = 0; i < ids.size(); i++) {
-                    var cell = EventTileLayout.cell(i, layout.bodyWidth());
-                    addEventTile(cfg, ids.get(i), top + cell.row() * EventTileLayout.ROW_STEP, cell);
-                }
-                top += ((ids.size() + EventTileLayout.columns(layout.bodyWidth()) - 1)
-                        / EventTileLayout.columns(layout.bodyWidth())) * EventTileLayout.ROW_STEP;
-                pair(() -> "Show all", () -> setAllEvents(cfg, true),
-                     () -> "Hide all", () -> setAllEvents(cfg, false), top + 2);
-                top += 28;
-            }
-        }
-        sectionHeading("HUD settings", top);
-        top += 16;
-        toggleCell("Auto-sync /events", top, 0, () -> cfg.eventAutoSync, () -> cfg.eventAutoSync = !cfg.eventAutoSync);
-        toggleCell("Show event icons", top, 1, () -> cfg.eventIcons, () -> cfg.eventIcons = !cfg.eventIcons);
-        intSlider("Events HUD scale", top + 24, cfg.eventHudScale, 60, 150, "%d%%", scale -> cfg.eventHudScale = scale);
-        styleSetting("Events HUD style", top + 48, EventsHud.Style.values(), () -> cfg.eventHudStyle,
+    private void eventAppearanceSettings(ToolkitConfig cfg) {
+        toggleCell("Auto-sync /events", 16, 0, () -> cfg.eventAutoSync, () -> cfg.eventAutoSync = !cfg.eventAutoSync);
+        toggleCell("Show event icons", 16, 1, () -> cfg.eventIcons, () -> cfg.eventIcons = !cfg.eventIcons);
+        intSlider("Events HUD scale", 40, cfg.eventHudScale, 60, 150, "%d%%", scale -> cfg.eventHudScale = scale);
+        int top = styleSetting("Events HUD style", 64, EventsHud.Style.values(), () -> cfg.eventHudStyle,
                 style -> cfg.eventHudStyle = style, style -> style.label, style -> style.description,
                 (style, g, mc, x, y, w, h) -> EventsHud.preview(g, mc, style, x, y, w, h, cfg.eventIcons));
+        openServerEventsButton(top);
+        if (!cfg.eventCatalog.isEmpty() && searchTopic == null) {
+            pair(() -> "Show all", () -> setAllEvents(cfg, true),
+                 () -> "Hide all", () -> setAllEvents(cfg, false), top + 24);
+        }
     }
 
     private static void setAllEvents(ToolkitConfig cfg, boolean enabled) {
