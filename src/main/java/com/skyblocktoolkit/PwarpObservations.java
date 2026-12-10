@@ -26,6 +26,8 @@ final class PwarpObservations {
     private final URI endpoint;
     private final LinkedHashMap<PlayerWarpShopTracker.Observation, Long> seen = new LinkedHashMap<>();
     private final LinkedHashMap<PlayerWarpShopTracker.Observation, Report> queue = new LinkedHashMap<>();
+    private final LinkedHashMap<PlayerWarpShopTracker.Observation, Seen> local = new LinkedHashMap<>();
+    private String transferStatus = "";
     private CompletableFuture<Boolean> sending;
     private List<Report> flight = List.of();
     private long next;
@@ -43,6 +45,10 @@ final class PwarpObservations {
         seen.remove(offer);
         if (seen.size() >= 512) seen.pollFirstEntry();
         seen.put(offer, now);
+        if (local.size() >= MAX_PENDING && !local.containsKey(offer)) local.pollFirstEntry();
+        local.put(offer, new Seen(offer.warp(), offer.island(), offer.owner(), offer.warpCommand(), offer.species(),
+                offer.side().name(), offer.unit().name(), offer.quantity(), offer.fishPerUnit(), offer.priceEach(), now));
+        transferStatus = "New shop offers read here; waiting to sync.";
         if (queue.size() >= MAX_PENDING) queue.pollFirstEntry();
         queue.put(offer, new Report(offer, now, 0));
         if (queue.size() == 1 && sending == null) next = Math.max(next, now + 750);
@@ -60,6 +66,9 @@ final class PwarpObservations {
                     }
                 }
                 next = now + 20_000;
+                transferStatus = "Shared sync failed. Locally read offers are still shown.";
+            } else {
+                transferStatus = queue.isEmpty() ? "Shared shop offers synced." : "Syncing more shop offers…";
             }
             flight = List.of();
             sending = null;
@@ -75,6 +84,30 @@ final class PwarpObservations {
         var payload = payload(flight);
         sending = CompletableFuture.supplyAsync(() -> post(payload)).orTimeout(12, TimeUnit.SECONDS).exceptionally(failed -> false);
         next = now + 1_000;
+    }
+
+    List<Seen> localRecent() { return List.copyOf(local.values()); }
+
+    String status() {
+        if (!ToolkitConfig.get().automaticPwarpOffers) return "Track opened fish shops is off.";
+        return transferStatus.isEmpty() ? PlayerWarpShopTracker.lastShopStatus() : transferStatus;
+    }
+
+    private record RowKey(String warp, String island, String owner, String species,
+                          String side, String unit, int quantity, int fishPerUnit) {
+        RowKey(Seen row) {
+            this(row.warp().toLowerCase(java.util.Locale.ROOT), row.island().toLowerCase(java.util.Locale.ROOT),
+                row.owner().toLowerCase(java.util.Locale.ROOT), row.species(), row.side(), row.unit(),
+                row.quantity(), row.fishPerUnit());
+        }
+    }
+
+    static List<Seen> combined(List<Seen> remote, List<Seen> local) {
+        var rows = new LinkedHashMap<RowKey, Seen>();
+        for (Seen row : remote) rows.put(new RowKey(row), row);
+        for (Seen row : local) rows.merge(new RowKey(row), row, (a, b) ->
+                b.observedAt() > a.observedAt() ? b : a);
+        return rows.values().stream().sorted(java.util.Comparator.comparingLong(Seen::observedAt).reversed()).toList();
     }
 
     static String payload(List<Report> reports) {
@@ -100,7 +133,14 @@ final class PwarpObservations {
             var request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(8))
                 .header("Content-Type", "application/json").header("Accept", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(payload)).build();
-            return HTTP.send(request, HttpResponse.BodyHandlers.discarding()).statusCode() == 200;
+            var response = HTTP.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            try (var body = response.body()) {
+                if (response.statusCode() != 200) return false;
+                var data = body.readNBytes(4097);
+                if (data.length > 4096) return false;
+                var result = JsonParser.parseString(new String(data, StandardCharsets.UTF_8)).getAsJsonObject();
+                return result.has("accepted") && result.get("accepted").getAsInt() > 0;
+            }
         } catch (InterruptedException stopped) {
             Thread.currentThread().interrupt();
         } catch (IOException | RuntimeException unavailable) {

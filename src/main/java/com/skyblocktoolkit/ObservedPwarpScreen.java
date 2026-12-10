@@ -16,6 +16,7 @@ final class ObservedPwarpScreen extends Screen {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.ROOT).withZone(ZoneId.systemDefault());
     private final Screen parent;
     private List<PwarpObservations.Seen> all = List.of();
+    private List<PwarpObservations.Seen> remote = List.of();
     private CompletableFuture<List<PwarpObservations.Seen>> pending;
     private PwarpObservations.Seen selected;
     private boolean buying = true, loaded;
@@ -29,6 +30,7 @@ final class ObservedPwarpScreen extends Screen {
 
     @Override protected void init() {
         if (!loaded && pending == null) pending = PwarpObservations.INSTANCE.recent();
+        all = PwarpObservations.combined(remote, PwarpObservations.INSTANCE.localRecent());
         build();
     }
 
@@ -91,15 +93,16 @@ final class ObservedPwarpScreen extends Screen {
         pending = null;
         loaded = true;
         if (value != null) {
-            all = value;
-            status = "Recorded from shop menus in the last 7 days";
-        } else status = "Shared offers are unavailable";
+            remote = value;
+            status = PwarpObservations.INSTANCE.status();
+        } else status = "Shared offers unavailable · showing locally read offers";
+        all = PwarpObservations.combined(remote, PwarpObservations.INSTANCE.localRecent());
         build();
     }
 
     private void closeDetail() {
         selected = null;
-        status = "Recorded from shop menus in the last 7 days";
+        status = PwarpObservations.INSTANCE.status();
         build();
     }
 
@@ -112,8 +115,9 @@ final class ObservedPwarpScreen extends Screen {
         ToolkitTheme.drawBoldText(g,font,ToolkitTheme.clipText(font,Component.literal(title),w-20),x+10,y+9,p.text(),.98f,false);
         ToolkitTheme.hint(g,font,status,x+10,y+26,w-20);
         if (selected != null) {
-            line(g, "Island: " + selected.island(), 47, p);
-            line(g, "Warp: " + selected.warp(), 59, p);
+            boolean unknown = PlayerWarpShopTracker.UNKNOWN_LOCATION.equals(selected.island());
+            line(g, unknown ? "Island / warp: not confirmed" : "Island: " + selected.island(), 47, p);
+            line(g, (unknown ? "Merchant: " : "Warp: ") + selected.warp(), 59, p);
             line(g, (selected.side().equals("BUY") ? "They buy · " : "They sell · ") + offerPrice(selected), 71, p);
             String details = "SHULKER".equals(selected.unit()) ? selected.fishPerUnit()+" fish per shulker"
                 : selected.quantity()+" fish per trade";

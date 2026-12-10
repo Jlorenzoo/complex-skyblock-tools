@@ -23,6 +23,7 @@ public final class PlayerWarpShopTrackerTest {
         var warp = verifiesArrival();
         verifiesListings(warp);
         verifiesRankedMerchant(warp);
+        verifiesShopAfterRestart();
         verifiesPublicOfferPayload(warp);
         System.out.println("PASS: confirmed /pw context, real contents, exact merchant action and unit prices");
     }
@@ -160,6 +161,37 @@ public final class PlayerWarpShopTrackerTest {
             "a ranked action still needs the correct total");
         check(PlayerWarpShopTracker.offers(List.of("✦ Buying: 64x for $8,000/each",
             "✧ Buying: 64x for $8K/each"), owner, 64).isEmpty(), "styled malformed duplicates don't pollute prices");
+    }
+
+    private static void verifiesShopAfterRestart() {
+        String owner = PlayerWarpShopTracker.owner("[Pharaoh+] FermentedTime's Shop");
+        var cod = new ItemStack(Items.COOKED_COD, 64);
+        lore(cod, "❖ Buying: 64x for $8,000/each", "❖ Market: $6.85K/ea avg (7d, 12179 sales)",
+                "➜ Left Click to give 64x Cooked Cod",
+                "to [Pharaoh+] FermentedTime for $512,000",
+                "➜ Shift Click to view price history.");
+        var rows = PlayerWarpShopTracker.read(null, owner, cod);
+        check(rows.size()==1 && rows.getFirst().priceEach()==8_000 && rows.getFirst().owner().equals("FermentedTime"),
+              "screenshot offer records after restart without a fresh /pw pair");
+        var record = rows.getFirst();
+        check(record.island().equals(PlayerWarpShopTracker.UNKNOWN_LOCATION)
+                && record.warp().equals("FermentedTime's Shop") && record.warpCommand().isBlank(),
+              "unknown warp does not borrow a previous island or fabricate a copyable command");
+
+        var service = new PwarpObservations(java.net.URI.create("https://example.invalid"));
+        service.collect(record);
+        var local = service.localRecent();
+        check(local.size() == 1 && local.getFirst().priceEach() == 8_000,
+              "capture becomes visible locally before HTTP can run");
+        var wire = PwarpObservations.parse(PwarpObservations.payload(
+                List.of(new PwarpObservations.Report(record, local.getFirst().observedAt(), 0))));
+        check(PwarpObservations.combined(wire, local).size()==1, "local and synchronized views deduplicate");
+
+        lore(cod, "◆ Buying: 64x for $8,000/each", "Market: $6.85K/ea avg (7d, 12179 sales)");
+        check(PlayerWarpShopTracker.read(null, owner, cod).isEmpty(), "unconfirmed warp requires corroborating action");
+        lore(cod, "◆ Buying: 64x for $8,000/each",
+              "➜ Left Click to give 64x Cooked Cod", "to [Pharaoh+] SomeoneElse for $512,000");
+        check(PlayerWarpShopTracker.read(null, owner, cod).isEmpty(), "split action with inconsistent owner rejected");
     }
 
     private static void verifiesPublicOfferPayload(PlayerWarpShopTracker.Warp warp) {
