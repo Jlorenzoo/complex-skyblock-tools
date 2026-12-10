@@ -42,8 +42,29 @@ final class MarketOfferBook {
     }
 
     private record Key(IslandShop shop, String warp, String species, String side) {}
+    private record BuyerKey(IslandShop shop, String warp, int fishTab) {}
 
     private MarketOfferBook() {}
+
+    static int fishTab(String species) {
+        return switch (species) {
+            case "cod", "cooked_cod" -> 0;
+            case "salmon", "cooked_salmon" -> 1;
+            case "pufferfish" -> 2;
+            default -> 3;
+        };
+    }
+
+    static List<List<Quote>> buyerShops(List<PwarpObservations.Seen> observations) {
+        var shops = new LinkedHashMap<BuyerKey, List<Quote>>();
+        for (var quote : latest(observations)) {
+            var row = quote.location();
+            if (!row.side().equals("BUY")) continue;
+            var key = new BuyerKey(new IslandShop(row), normalize(row.warp()), fishTab(row.species()));
+            shops.computeIfAbsent(key, k -> new ArrayList<>()).add(quote);
+        }
+        return shops.values().stream().map(List::copyOf).toList();
+    }
 
     static List<Quote> latest(List<PwarpObservations.Seen> observations) {
         Set<Trade> knownTrades = observations.stream().filter(MarketOfferBook::hasIsland)

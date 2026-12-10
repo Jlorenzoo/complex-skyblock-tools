@@ -36,21 +36,22 @@ final class PlayerWarpOffersScreen extends Screen {
 
     private record MarketRow(int fish, Listing offer, String rank) {}
 
-    private record Listing(int manualIndex, PlayerWarpOffers.Offer manual, MarketOfferBook.Quote quote) {
+    private record Listing(int manualIndex, PlayerWarpOffers.Offer manual, MarketOfferBook.Quote quote, List<MarketOfferBook.Quote> variants) {
         PwarpObservations.Seen observed() { return quote == null ? null : quote.location(); }
         double equivalent() {
             if (quote != null) return quote.equivalent();
             return Math.max(PlayerWarpOffers.igm(manual.box()), PlayerWarpOffers.igm(manual.stack()) * (SHULKER / STACK));
         }
 
-        boolean selling() { return quote != null && observed().side().equals("SELL"); }
-
         boolean canEstimate() {
-            return !selling() && (quote == null || ObservedPwarpScreen.hasIsland(observed()) || !warpCommand().isBlank());
+            return quote == null || ObservedPwarpScreen.hasIsland(observed()) || !warpCommand().isBlank();
         }
 
         String warpCommand() {
-            if (quote != null && !observed().warpCommand().isBlank()) return observed().warpCommand();
+            for (var variant : variants) {
+                String command = variant.location().warpCommand();
+                if (!command.isBlank()) return command;
+            }
             return manual == null || manual.warp().isBlank() ? "" : "/pw " + manual.warp();
         }
 
@@ -135,10 +136,9 @@ final class PlayerWarpOffersScreen extends Screen {
         for (int i = 0; i < PlayerWarpOffers.FISH.size(); i++) {
             rows.add(new MarketRow(i, null, ""));
             if (expanded == i) {
-                int buyers = 0, sellers = 0;
+                int buyers = 0;
                 for (var offer : listings.get(i)) {
-                    String rank = offer.selling() ? "Sell #" + (++sellers)
-                        : ++buyers == 1 && offer.canEstimate() ? "Best" : "#" + buyers;
+                    String rank = ++buyers == 1 && offer.canEstimate() ? "Best" : "#" + buyers;
                     rows.add(new MarketRow(i, offer, rank));
                 }
             }
@@ -195,8 +195,8 @@ final class PlayerWarpOffersScreen extends Screen {
         String name = observation == null
             ? (offer.warpCommand().isBlank() ? "Unnamed warp" : offer.warpCommand())
             : (ObservedPwarpScreen.hasIsland(observation) ? observation.island() : observation.owner())
-                + " · " + ObservedPwarpScreen.species(observation.species());
-        String value = observation == null ? price(offer.manual()) : quotePrice(offer.quote());
+                + " · " + (offer.variants().size() == 1 ? ObservedPwarpScreen.species(observation.species()) : PlayerWarpOffers.FISH.get(index));
+        String value = observation == null ? price(offer.manual()) : ObservedPwarpScreen.rateLine(offer.quote());
         boolean editManual = observation != null && offer.manualIndex() >= 0;
         int commandWidth = 31, gap = 4;
         int available = width - 9;
@@ -207,7 +207,7 @@ final class PlayerWarpOffersScreen extends Screen {
             if (observation == null) {
                 fish = index;
                 begin(offer.manualIndex());
-            } else Minecraft.getInstance().setScreenAndShow(new ObservedPwarpScreen(this, observations, observation, offer.quote()));
+            } else Minecraft.getInstance().setScreenAndShow(new ObservedPwarpScreen(this, observations, observation, offer.variants()));
         }, x + 9, y, available));
         String owner = observation == null ? offer.manual().buyer() : observation.owner();
         row.setTooltip(Tooltip.create(Component.literal(name + "\n" + owner + " · " + value)));
@@ -242,23 +242,20 @@ final class PlayerWarpOffersScreen extends Screen {
     private List<List<Listing>> marketListings() {
         var rows = new ArrayList<List<Listing>>();
         for (int i = 0; i < PlayerWarpOffers.FISH.size(); i++) rows.add(new ArrayList<>());
-        var quotes = MarketOfferBook.latest(PwarpObservations.combined(remoteObserved, observations.localRecent()));
-        for (var quote : quotes) {
-            int index = switch (quote.location().species()) {
-                case "cod", "cooked_cod" -> 0;
-                case "salmon", "cooked_salmon" -> 1;
-                case "pufferfish" -> 2;
-                default -> 3;
-            };
+        var shops = MarketOfferBook.buyerShops(PwarpObservations.combined(remoteObserved, observations.localRecent()));
+        for (var variants : shops) {
+            var quote = variants.stream().max(Comparator.comparingDouble(MarketOfferBook.Quote::equivalent)).orElseThrow();
+            int index = MarketOfferBook.fishTab(quote.location().species());
             var manual = snapshot == null ? List.<PlayerWarpOffers.Offer>of() : snapshot.fish().get(index).offers();
             int match = -1;
             for (int i = 0; i < manual.size(); i++) {
-                if (quote.matches(manual.get(i))) {
+                var offer = manual.get(i);
+                if (variants.stream().anyMatch(variant -> variant.matches(offer))) {
                     match = i;
                     break;
                 }
             }
-            rows.get(index).add(new Listing(match, match < 0 ? null : manual.get(match), quote));
+            rows.get(index).add(new Listing(match, match < 0 ? null : manual.get(match), quote, variants));
         }
         if (snapshot != null) {
             for (int index = 0; index < rows.size(); index++) {
@@ -267,13 +264,12 @@ final class PlayerWarpOffersScreen extends Screen {
                 for (int i = 0; i < manual.size(); i++) {
                     int candidate = i;
                     if (row.stream().noneMatch(entry -> entry.manualIndex() == candidate))
-                        row.add(new Listing(candidate, manual.get(candidate), null));
+                        row.add(new Listing(candidate, manual.get(candidate), null, List.of()));
                 }
             }
         }
-        for (var row : rows) row.sort(Comparator.comparing(Listing::selling)
-            .thenComparing(Comparator.comparing(Listing::canEstimate).reversed())
-            .thenComparingDouble(offer -> offer.selling() ? offer.equivalent() : -offer.equivalent()));
+        for (var row : rows) row.sort(Comparator.comparing(Listing::canEstimate).reversed()
+            .thenComparing(Comparator.comparingDouble(Listing::equivalent).reversed()));
         return rows;
     }
 
@@ -282,11 +278,6 @@ final class PlayerWarpOffersScreen extends Screen {
             if (offer.canEstimate() && offer.equivalent() > 0) return offer;
         }
         return null;
-    }
-
-    private static String quotePrice(MarketOfferBook.Quote quote) {
-        if (quote.fish() == null || quote.shulker() == null) return ObservedPwarpScreen.offerPrice(quote.strongest());
-        return ObservedPwarpScreen.offerPrice(quote.fish()) + " · " + ObservedPwarpScreen.offerPrice(quote.shulker());
     }
 
     private String statusText() {

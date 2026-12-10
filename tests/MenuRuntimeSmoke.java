@@ -3616,6 +3616,10 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                             &&b.getMessage().getString().startsWith("Best · Fermented'sShop")
                             &&b.getMessage().getString().contains("$8K / fish · $12M / shulker")),
                         "A single ranked warp shows its latest unit prices with K/M abbreviations");
+                    check(mc.gui.screen().children().stream().filter(w->w instanceof Button b
+                            &&b.getMessage().getString().contains("Fermented'sShop")).count()==1
+                            &&mc.gui.screen().children().stream().noneMatch(w->w instanceof Button b
+                            &&b.getMessage().getString().contains("Memes2k21")), "The buyer list groups fish variants and excludes seller-only shops");
                     check(mc.gui.screen().children().stream().noneMatch(w->w instanceof EditBox),"The offers screen has no inventory fields");
                     assertControls(mc);
                 }
@@ -3727,9 +3731,14 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                         "cooked_cod",PlayerWarpShopTracker.Side.BUY,PlayerWarpShopTracker.Unit.SHULKER,1,1728,12_000_000);
                     var oldBox=new PlayerWarpShopTracker.Observation("FermentedTime's Shop","Fermented'sShop","FermentedTime","",
                         "cooked_cod",PlayerWarpShopTracker.Side.BUY,PlayerWarpShopTracker.Unit.SHULKER,2,1728,20_000_000);
+                    var raw=new PlayerWarpShopTracker.Observation("FermentedTime's Shop","Fermented'sShop","FermentedTime","",
+                        "cod",PlayerWarpShopTracker.Side.BUY,PlayerWarpShopTracker.Unit.FISH,64,1,6500);
+                    var seller=new PlayerWarpShopTracker.Observation("Fishies+","Memes2k21's Island","Memes2k21","/pw fishies",
+                        "cooked_cod",PlayerWarpShopTracker.Side.SELL,PlayerWarpShopTracker.Unit.FISH,64,1,6000);
                     long now=System.currentTimeMillis();
                     var reports=java.util.List.of(new PwarpObservations.Report(row,now,0),
-                        new PwarpObservations.Report(box,now,0),new PwarpObservations.Report(oldBox,now-1000,0));
+                        new PwarpObservations.Report(box,now,0),new PwarpObservations.Report(oldBox,now-1000,0),
+                        new PwarpObservations.Report(raw,now,0),new PwarpObservations.Report(seller,now,0));
                     var body=PwarpObservations.payload(reports).getBytes(java.nio.charset.StandardCharsets.UTF_8);
                     request.sendResponseHeaders(200,body.length);
                     request.getResponseBody().write(body);

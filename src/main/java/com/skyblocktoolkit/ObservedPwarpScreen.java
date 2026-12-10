@@ -17,7 +17,7 @@ final class ObservedPwarpScreen extends Screen {
     private final Screen parent;
     private final PwarpObservations observations;
     private final boolean detailOnly;
-    private final MarketOfferBook.Quote quote;
+    private final List<MarketOfferBook.Quote> variants;
     private List<PwarpObservations.Seen> all = List.of();
     private List<PwarpObservations.Seen> remote = List.of();
     private CompletableFuture<List<PwarpObservations.Seen>> pending;
@@ -31,15 +31,15 @@ final class ObservedPwarpScreen extends Screen {
     }
 
     ObservedPwarpScreen(Screen parent, PwarpObservations observations) {
-        this(parent, observations, null, null);
+        this(parent, observations, null, List.of());
     }
 
-    ObservedPwarpScreen(Screen parent, PwarpObservations observations, PwarpObservations.Seen selected, MarketOfferBook.Quote quote) {
+    ObservedPwarpScreen(Screen parent, PwarpObservations observations, PwarpObservations.Seen selected, List<MarketOfferBook.Quote> variants) {
         super(Component.literal("Observed player shops"));
         this.parent = parent;
         this.observations = observations;
         this.selected = selected;
-        this.quote = quote;
+        this.variants = variants;
         this.detailOnly = selected != null;
         if (detailOnly) status = "";
     }
@@ -134,14 +134,22 @@ final class ObservedPwarpScreen extends Screen {
         g.fill(0,0,width,height,p.scrim());
         ToolkitTheme.shadow(g,x,y,w,h,7);
         ToolkitTheme.card(g,x,y,w,h,7,p.panel(),p.border());
-        String title = selected == null ? "Observed player shops" : species(selected.species()) + " · " + selected.owner();
+        String title = selected == null ? "Observed player shops"
+            : (variants.size() > 1 ? PlayerWarpOffers.FISH.get(MarketOfferBook.fishTab(selected.species()))
+            : species(selected.species())) + " · " + selected.owner();
         ToolkitTheme.drawBoldText(g,font,ToolkitTheme.clipText(font,Component.literal(title),w-20),x+10,y+9,p.text(),.98f,false);
         ToolkitTheme.hint(g,font,status,x+10,y+26,w-20);
         if (selected != null) {
             line(g, hasIsland(selected) ? "Island: " + selected.island() : "Island: unconfirmed", 47, p);
             line(g, selected.warp().equals(PlayerWarpShopTracker.shopName(selected.owner()))
                 ? "Merchant: " + selected.owner() : "Warp: " + selected.warp(), 59, p);
-            if (quote != null && quote.fish() != null && quote.shulker() != null) {
+            var quote = variants.isEmpty() ? null : variants.getFirst();
+            if (variants.size() > 1) {
+                for (int i = 0; i < variants.size(); i++) {
+                    var variant = variants.get(i);
+                    line(g, species(variant.location().species()) + " · " + rateLine(variant), 71 + 12 * i, p);
+                }
+            } else if (quote != null && quote.fish() != null && quote.shulker() != null) {
                 line(g, offerPrice(quote.fish()) + " · " + quote.fish().quantity() + " per trade", 71, p);
                 line(g, offerPrice(quote.shulker()) + " · " + quote.shulker().fishPerUnit() + " fish per box", 83, p);
                 line(g, "Best rate " + offerPrice(quote.strongest()), 95, p);
@@ -162,6 +170,11 @@ final class ObservedPwarpScreen extends Screen {
 
     static String offerPrice(PwarpObservations.Seen row) {
         return "$" + CompactMoney.price(row.priceEach()) + " / " + ("SHULKER".equals(row.unit()) ? "shulker" : "fish");
+    }
+
+    static String rateLine(MarketOfferBook.Quote quote) {
+        return quote.fish() == null || quote.shulker() == null ? offerPrice(quote.strongest())
+            : offerPrice(quote.fish()) + " · " + offerPrice(quote.shulker());
     }
 
     private static String compactOfferPrice(PwarpObservations.Seen row) {

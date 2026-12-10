@@ -255,6 +255,14 @@ public final class PlayerWarpShopTrackerTest {
         check(rows.getFirst().strongest().equals(fish) && rows.getFirst().equivalent()==13_824_000
             && rows.getFirst().matches(PlayerWarpOffers.input("GoldRush", "FermentedTime", "460k", "")),
             "rank on the better current unit rate and match the previously entered warp");
+        var raw = new PwarpObservations.Seen("GoldRush", "Island", "FermentedTime", "/pw GoldRush",
+            "cod", "BUY", "FISH", 64, 1, 6500, 100);
+        var seller = new PwarpObservations.Seen("Fishies+", "Another island", "Memes2k21", "/pw fishies",
+            "cooked_cod", "SELL", "FISH", 64, 1, 6000, 105);
+        var buyers = MarketOfferBook.buyerShops(List.of(old, box, fish, raw, seller));
+        check(buyers.size()==1 && buyers.getFirst().size()==2
+            && buyers.getFirst().stream().anyMatch(quote -> quote.location().species().equals("cod")),
+            "raw and cooked rates share one warp row, and seller-only shops never enter the buyer ranking");
     }
 
     private static void verifiesDurableUpload(PlayerWarpShopTracker.Warp warp) throws Exception {
