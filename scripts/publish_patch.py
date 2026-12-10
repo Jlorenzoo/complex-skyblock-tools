@@ -46,6 +46,7 @@ def publish(minecraft):
     checksum.write_text(''.join(f'{hashlib.sha256(asset.read_bytes()).hexdigest()}  {asset.name}\n' for asset in assets),
                         encoding='utf-8')
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
+    subject = subprocess.check_output(['git', 'show', '-s', '--format=%s', commit], cwd=root, text=True).strip()
     tag = f'v{version}-mc{minecraft}'
     existing = subprocess.run(['gh', 'release', 'view', tag, '--json', 'isDraft'], cwd=root, capture_output=True, text=True)
     if existing.returncode == 0:
@@ -54,7 +55,7 @@ def publish(minecraft):
     else:
         subprocess.run(['gh', 'release', 'create', tag, '--draft', '--target', commit,
                         '--title', f'Complexify {version} (Minecraft {minecraft})',
-                        '--notes', f'Automatic patch for Minecraft {minecraft}.\n\nSource commit: {commit}\n\n'
+                        '--notes', f'Automatic patch for Minecraft {minecraft}.\n\nChange: {subject}\n\nSource commit: {commit}\n\n'
                         'Includes all Complexify changes in this commit. Use the in-game update button, then restart Minecraft. '
                         'Player settings and history are preserved.' + lunar_notes], cwd=root, check=True)
     subprocess.run(['gh', 'release', 'upload', tag, *map(str, assets), str(checksum), '--clobber'], cwd=root, check=True)

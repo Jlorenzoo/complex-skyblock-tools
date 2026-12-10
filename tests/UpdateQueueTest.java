@@ -24,6 +24,7 @@ public final class UpdateQueueTest {
     private static final String GH = "https://github.com/Jlorenzoo/complex-skyblock-tools/releases/download/v";
     public static void main(String[] args) throws Exception {
         checkFeed();
+        checkQueueNotice();
         Path mods = Files.createTempDirectory("complexify-queue-test-");
         try {
             var active = fixture(mods.resolve(UpdateChannel.jarName("2.0.282", MC)), "2.0.282", MC, "skyblocktoolkit");
@@ -74,6 +75,29 @@ public final class UpdateQueueTest {
         check(UpdateFeed.newest(body, "2.0.282", "2.0.284", MC) == null, "Never fetch a stale fallback for an updated queue");
         check(UpdateFeed.newest(body, "2.0.282", null, "26.2").version().equals("2.0.285"),
                 "Other Minecraft targets remain independent");
+    }
+
+    private static void checkQueueNotice() {
+        var listed = List.of(
+                new UpdateFeed.Release("2.0.290", "unused", "Still downloading"),
+                new UpdateFeed.Release("2.0.289", "unused", "Fix the event menu"),
+                new UpdateFeed.Release("2.0.288", "unused", ""),
+                new UpdateFeed.Release("2.0.288", "unused", "Fish menu cleanup"),
+                new UpdateFeed.Release("2.0.287", "unused", "Already loaded"));
+        var notice = UpdateFeed.notice("2.0.287", "2.0.289", listed, null);
+        check(notice.count() == 2 && notice.target().equals("2.0.289")
+                && notice.included().stream().map(UpdateFeed.Included::version).toList().equals(List.of("2.0.289","2.0.288")),
+                "Badge counts only unique compatible releases in the verified queue");
+        check(notice.tooltip(10).contains("v2.0.288 · Fish menu cleanup")
+                && notice.tooltip(1).contains("+1 more compatible patch"),
+                "Hover lists known changes and shows when an overflowing list is shortened");
+        var advanced = UpdateFeed.notice("2.0.287", "2.0.290", List.of(listed.getFirst()), notice);
+        check(advanced.count() == 3 && advanced.included().getFirst().version().equals("2.0.290"),
+                "Replacing a queued jar retains earlier changes even if the feed rolls forward");
+        String raw = release("2.0.288", MC, false, false, GH);
+        raw = "{\"body\":\"Published patch\\nChange: Group fish settings\\n\"," + raw.substring(1);
+        check(UpdateFeed.compatible("[" + raw + "]", "2.0.287", MC).getFirst().summary().equals("Group fish settings"),
+                "A release's change title can be displayed instead of only its version");
     }
 
     private static String release(String version, String minecraft, boolean pre, boolean draft, String prefix) {

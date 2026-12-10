@@ -320,12 +320,15 @@ public final class ToolkitScreen extends Screen {
         showPlace(target == null ? new MenuPlace(2, null, null, 0) : target, true);
     }
 
+    private FooterUpdateButton footerUpdateButton;
+
     @Override protected void init() {
         appearance = ToolkitAppearance.menu();
         dropdown = null; draggingScrollbar = false;
         layout = ToolkitLayout.hub(width, height, appearance);
         topicBack = null; haulResetButton = null; bankNewGroupField = null; bankRenameField = null; subTabButtons.clear(); navButtons.clear(); sidebarLabels.clear();
         controls.clear(); statsItemTooltips.clear(); labels.clear(); dividers.clear(); haulAmounts.clear(); panels.clear(); contentStages.clear(); settingFields.clear(); stylePreview = null; contentHeight = 0;
+        footerUpdateButton = null;
         if (page == 5) return;
         int x = layout.x(), y = layout.y(), w = layout.width();
         var cfg = ToolkitConfig.get();
@@ -336,15 +339,10 @@ public final class ToolkitScreen extends Screen {
         int editX = layout.compact() ? x + 12 : x + 10, closeX = x + w - (layout.compact() ? 12 : 18) - closeW;
         addRenderableWidget(ToolkitButton.action(appearance.editHudLabel(), layout.compact() ? null : "edit_hud", b -> go(5), editX, layout.footerY(), editW, 20));
         addRenderableWidget(ToolkitButton.action(appearance.closeLabel(), b -> onClose(), closeX, layout.footerY(), closeW, 20));
-        if (UpdateManager.isUpdateAvailable()) {
-            int ux = layout.compact() ? editX + editW + 6 : layout.bodyX(), availW = closeX - 6 - ux;
-            if (availW >= 52) {
-                var st = UpdateManager.getState();
-                String ut = st == UpdateManager.State.DOWNLOADING ? (availW < 84 ? "Updating..." : "Downloading...")
-                    : st == UpdateManager.State.READY_RESTART ? (availW < 84 ? "Queued" : "Update queued")
-                    : (availW < 84 ? "Update" : "Update v" + UpdateManager.getLatestVersion());
-                addRenderableWidget(ToolkitButton.primaryAction(ut, b -> UpdateManager.triggerUpdateFromCommand(), ux, layout.footerY(), Math.min(availW, 114), 20));
-            }
+        int ux = layout.compact() ? editX + editW + 6 : layout.bodyX(), availW = closeX - 6 - ux;
+        if (availW >= 40) {
+            footerUpdateButton = addRenderableWidget(new FooterUpdateButton(ux, layout.footerY(), Math.min(availW, 114)));
+            footerUpdateButton.sync();
         }
         initSearch();
         buildBody();
@@ -2031,6 +2029,7 @@ public final class ToolkitScreen extends Screen {
 
     @Override public void tick() {
         super.tick();
+        if (footerUpdateButton != null) footerUpdateButton.sync();
         if (page != 5 && dropdown == null && !isDragging()) {
             if (pricingRevision != PricingSync.revision() && !editingSetting()) { pricingRevision = PricingSync.revision(); boolean sf = getFocused() == searchBox; rebuildWidgets(); if (sf) setFocused(searchBox); }
             if (!ToolkitAppearance.menu().equals(appearance) && bindingTarget == 0 && (!(getFocused() instanceof EditBox) || getFocused() == searchBox)) { boolean sf = getFocused() == searchBox; rebuildWidgets(); if (sf) setFocused(searchBox); }
@@ -2067,6 +2066,7 @@ public final class ToolkitScreen extends Screen {
 
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float tick) {
         if (page == 5) { renderLayout(g, mx, my, tick); return; }
+        if (footerUpdateButton != null) footerUpdateButton.sync();
         int x = layout.x(), y = layout.y(), w = layout.width(), h = layout.height(), rad = appearance.radius();
         var p = ToolkitTheme.palette();
         g.fill(0, 0, width, height, p.scrim());
@@ -2588,6 +2588,57 @@ public final class ToolkitScreen extends Screen {
     }
 
     // --- Inner button widgets & formatters ---
+
+    private final class FooterUpdateButton extends Button {
+        private UpdateFeed.QueueNotice notice;
+
+        FooterUpdateButton(int x, int y, int w) {
+            super(x, y, w, 20, Component.literal("Update"), button -> {
+                if (UpdateManager.queueNotice() == null && UpdateManager.getState() == UpdateManager.State.UPDATE_AVAILABLE)
+                    UpdateManager.triggerUpdateFromCommand();
+            }, DEFAULT_NARRATION);
+        }
+
+        void sync() {
+            var next = UpdateManager.queueNotice();
+            var state = UpdateManager.getState();
+            visible = next != null || state == UpdateManager.State.UPDATE_AVAILABLE || state == UpdateManager.State.DOWNLOADING;
+            active = next == null && state == UpdateManager.State.UPDATE_AVAILABLE;
+            if (!java.util.Objects.equals(notice, next)) {
+                notice = next;
+                int rowHeight = ToolkitScreen.this.width < 380 ? 18 : 10;
+                int limit = Math.clamp((ToolkitScreen.this.height - 44) / rowHeight, 2, 10);
+                setTooltip(next == null ? null : Tooltip.create(Component.literal(String.join("\n", next.tooltip(limit)))));
+            }
+            String label = notice != null ? notice.count() + (notice.count() == 1 ? " update queued" : " updates queued")
+                    : state == UpdateManager.State.DOWNLOADING ? (getWidth() < 84 ? "Updating…" : "Downloading…")
+                    : getWidth() < 84 ? "Update" : "Update v" + UpdateManager.getLatestVersion();
+            if (!getMessage().getString().equals(label)) setMessage(Component.literal(label));
+        }
+
+        @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float tick) {
+            var p = ToolkitTheme.palette();
+            int x = getX(), y = getY(), w = getWidth(), h = getHeight();
+            if (notice == null) {
+                ToolkitTheme.card(g, x, y, w, h, 5, active ? (isHoveredOrFocused() ? p.accent() : p.accentTrack()) : p.surface(),
+                        isFocused() ? p.text() : active ? p.accent() : p.border());
+                String label = ToolkitTheme.clipText(font, getMessage(), w - 12);
+                ToolkitTheme.text(g, font, label, x + (w - ToolkitTheme.textWidth(font, label)) / 2, y + 6,
+                        active ? p.onAccent() : p.muted());
+                return;
+            }
+
+            // Inactive on purpose: this indicates state and exposes a native hover tooltip, never restarts.
+            ToolkitTheme.card(g, x, y, w, h, 5, isHovered() ? p.hover() : p.surface(), p.border());
+            String label = (w >= 75 ? "Queued " : "") + notice.count();
+            int textWidth = ToolkitTheme.textWidth(font, label);
+            int start = x + (w - textWidth - 13) / 2, cx = start + 3;
+            int color = p.muted(), top = y + 5;
+            for (int i = 0; i < 4; i++) g.fill(cx - i, top + i, cx + i + 1, top + i + 1, color);
+            g.fill(cx - 1, top + 4, cx + 2, top + 9, color);
+            ToolkitTheme.text(g, font, label, start + 13, y + 6, color);
+        }
+    }
 
     private final class EventEditTile extends Button {
         private final ToolkitConfig cfg;
