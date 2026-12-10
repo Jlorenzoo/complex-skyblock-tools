@@ -199,7 +199,7 @@
 
 All item and currency settings are under **Right Shift → Prices** (`Farming & GC`, `Fish (/pw)`, `Fish (/sell)`, `Shared`):
 
-- **Live `/pw` Fish Market:** Pulls current player-shop fish prices and buyer warps automatically, or toggle off to type manual prices.
+- **Live `/pw` Fish Market:** Pulls current player-shop fish prices and buyer warps automatically. Edit shared offers in **Prices → Fish (/pw)**, or turn off live estimates to use manual values.
 - **`/shop 5` Fish Shop Reader:** Click **Open Fish Shop** to scan current `/sell` raw and cooked fish prices (plus optional background daily refresh).
 - **Shared Price List:** Syncs community item prices and GC rates (`80M` default) automatically, with per-item toggles between **IGM / GC**, **piece / stack (64) / shulker (1,728)**, and **100K / 1M crops**.
 

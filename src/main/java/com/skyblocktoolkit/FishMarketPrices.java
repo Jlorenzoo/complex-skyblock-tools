@@ -18,9 +18,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
 final class FishMarketPrices {
-    static final FishMarketPrices INSTANCE = new FishMarketPrices(
-            URI.create("https://skyblock-fish-market.jlorenzoo.chatgpt.site/api/market"), System::nanoTime);
-    private static final long REFRESH_INTERVAL = TimeUnit.HOURS.toNanos(12);
+    static final URI ENDPOINT = URI.create("https://skyblock-fish-market.jlorenzoo.chatgpt.site/api/market");
+    static final FishMarketPrices INSTANCE = new FishMarketPrices(ENDPOINT, System::nanoTime);
+    private static final long REFRESH_INTERVAL = TimeUnit.MINUTES.toNanos(1);
     private static final int MAX_RESPONSE_BYTES = 256 * 1024;
     private static final int STACKS_PER_SHULKER = PriceSettings.ItemUnit.SHULKER.count / PriceSettings.ItemUnit.STACK.count;
     // The website's fish array uses this order.
@@ -67,6 +67,13 @@ final class FishMarketPrices {
         if (!openingMenu && now - lastAttempt < REFRESH_INTERVAL) return;
         lastAttempt = now;
         refresh = CompletableFuture.supplyAsync(this::fetch);
+    }
+
+    void acceptEditorSnapshot(PlayerWarpOffers.Snapshot snapshot) {
+        // Detach any older in-flight read so it can't overwrite a confirmed save.
+        refresh = null;
+        lastAttempt = nanoTime.getAsLong();
+        state = new State(snapshot.best(), false, wallTime.getAsLong());
     }
 
     private Map<Item, Quote> fetch() {

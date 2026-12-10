@@ -1277,7 +1277,8 @@ public final class ToolkitScreen extends Screen {
             label(() -> "Weighted value / fish: " + BoosterStatsManager.formatMoney(ToolkitMod.FISHING.settings().averageFishPrice()), 40, ToolkitTheme.palette().muted(), 1);
             label("Cod and salmon rates cover raw and cooked fish.", 54);
             toggle("Use Fish Market prices", 68, () -> cfg.liveFishPrices, () -> { cfg.liveFishPrices = !cfg.liveFishPrices; if (cfg.liveFishPrices) FishMarketPrices.INSTANCE.refresh(true); clearBody(); buildBody(); });
-            int y = cfg.liveFishPrices ? 106 : 94, sp = cfg.liveFishPrices ? 28 : 24;
+            button("Edit shared player-shop offers", cfg.liveFishPrices ? 108 : 94, () -> openPlayerWarpOffers(0));
+            int y = cfg.liveFishPrices ? 136 : 122, sp = cfg.liveFishPrices ? 28 : 24;
             if (cfg.liveFishPrices) hintFor("Use Fish Market prices", ToolkitScreen::fishMarketStatus, 92);
             fishPriceRow("Cod · 60%", PriceSettings.Item.COD, y, () -> cfg.codPrice, v -> cfg.codPrice = v);
             fishPriceRow("Salmon · 25%", PriceSettings.Item.SALMON, y + sp, () -> cfg.salmonPrice, v -> cfg.salmonPrice = v);
@@ -1780,6 +1781,10 @@ public final class ToolkitScreen extends Screen {
         contentHeight = Math.max(contentHeight, rt + 30);
     }
 
+    private void openPlayerWarpOffers(int fish) {
+        Minecraft.getInstance().setScreenAndShow(new PlayerWarpOffersScreen(this, fish));
+    }
+
     private void fishPriceRow(String name, PriceSettings.Item item, int top, DoubleSupplier read, DoubleConsumer write) {
         var cfg = ToolkitConfig.get();
         if (!cfg.liveFishPrices) { priceRow(name, item, top, read, write); return; }
@@ -1789,8 +1794,10 @@ public final class ToolkitScreen extends Screen {
             if (m.hasSnapshot()) { var q = m.quotes().get(item); return q == null ? "No offer" : CompactMoney.price(q.shulkerIgm()) + " IGM / shulker"; }
             double sv = cfg.prices.inIgm(item, read.getAsDouble());
             return sv > 0 ? CompactMoney.batchPrice(sv, PriceSettings.ItemUnit.SHULKER.count) + " IGM / shulker" : "No price";
-        }, b -> {}, layout.bodyX(), layout.bodyY(), layout.bodyWidth()));
-        row.active = false; controls.add(new Control(row, rt, 20));
+        }, b -> openPlayerWarpOffers(switch (item) { case SALMON -> 1; case PUFFERFISH -> 2; case TROPICAL_FISH -> 3; default -> 0; }),
+            layout.bodyX(), layout.bodyY(), layout.bodyWidth()));
+        row.setTooltip(Tooltip.create(Component.literal("Edit offers shared with the Fish Market site")));
+        controls.add(new Control(row, rt, 20));
         labels.add(new Label(() -> { var m = FishMarketPrices.INSTANCE.state(); var q = m.hasSnapshot() ? m.quotes().get(item) : null; return q == null ? "" : "/pw " + q.warp(); }, rt + 17, ToolkitTheme.palette().muted(), .85f, 6));
         contentHeight = Math.max(contentHeight, rt + 26);
     }
@@ -2458,7 +2465,7 @@ public final class ToolkitScreen extends Screen {
     private static String statsRate(ItemStatsHistory.Totals t, double v) { return BoosterStatsManager.formatMoney(t.hourly(v)) + "/h"; }
     private static String statsRate(ItemStatsHistory.Totals t) { return statsRate(t, statsIncome(t)); }
     private static String timerStatus(BoosterTimers.Type t) { long now = System.currentTimeMillis(); var tm = BoosterManager.timers; var c = tm.clock(t); return t.label + ": " + (c.active(now) ? "+" + tm.percentage(t) + "% · " + BoosterTimers.formatTime(c.remaining(now), c.hasTimer(now)) : "Inactive"); }
-    private static String fishMarketStatus() { var m = FishMarketPrices.INSTANCE.state(); return m.unavailable() ? (m.hasSnapshot() ? "Offline · last market prices" : "Offline · saved manual prices") : m.hasSnapshot() ? "Live · refreshes on open and every 12h" : "Connecting · saved manual prices"; }
+    private static String fishMarketStatus() { var m = FishMarketPrices.INSTANCE.state(); return m.unavailable() ? (m.hasSnapshot() ? "Offline · last market prices" : "Offline · saved manual prices") : m.hasSnapshot() ? "Live · refreshes on open and every minute" : "Connecting · saved manual prices"; }
     private static String updateStatusText() { return switch (UpdateManager.getState()) { case IDLE -> "Status: Idle"; case CHECKING -> "Status: Checking for updates..."; case UPDATE_AVAILABLE -> "Update available: v" + UpdateManager.getLatestVersion(); case UP_TO_DATE -> "Status: Up to date"; case DOWNLOADING -> "Status: Downloading v" + UpdateManager.getLatestVersion() + "..."; case READY_RESTART -> "Update ready — restart Minecraft to apply"; case ERROR -> "Error: " + (UpdateManager.getLastError().isEmpty() ? "Update check failed" : UpdateManager.getLastError()); }; }
     private static String updateButtonText() { return switch (UpdateManager.getState()) { case CHECKING -> "Checking for updates..."; case UPDATE_AVAILABLE -> "Update to v" + UpdateManager.getLatestVersion(); case DOWNLOADING -> "Downloading..."; case READY_RESTART -> "Restart Game"; default -> "Check for updates"; }; }
 
