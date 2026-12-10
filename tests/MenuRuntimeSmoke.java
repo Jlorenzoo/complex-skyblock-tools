@@ -3826,6 +3826,24 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         check(config.shopQuote(ShopFishPrices.COD).current()==2020
                 &&config.shopQuote(ShopFishPrices.SALMON).current()==4010,
                 "One shop scan saves multiple pre-bonus prices without hovering");
+        var completeItems=java.util.List.of(Items.COOKED_COD,Items.COOKED_SALMON,Items.PUFFERFISH,Items.TROPICAL_FISH);
+        for(int i=0;i<completeItems.size();i++) {
+            var item=new ItemStack(completeItems.get(i));
+            item.set(DataComponents.LORE,new ItemLore(java.util.List.of(
+                Component.literal("SELL"),Component.literal("$"+(3000+i*1000)+"/ea"))));
+            chest.getSlot(i+2).set(item);
+        }
+        long scanAt=Math.max(System.currentTimeMillis(),config.lastFishShopCheck())+1;
+        ShopFishTracker.readListings(list,inventory,scanAt);
+        check(config.shopQuote(ShopFishPrices.COOKED_COD).observedAt()==scanAt,
+            "The first complete listing stamps all quotes despite an earlier partial read");
+        ShopFishTracker.readListings(list,inventory,scanAt+1);
+        check(config.shopQuote(ShopFishPrices.COOKED_COD).observedAt()==scanAt,
+            "An unchanged open screen does not generate repeated scans");
+        var reopened=new ContainerScreen(chest,inventory,Component.literal("Shop ➜ Farming & Food"));
+        ShopFishTracker.readListings(reopened,inventory,scanAt+2);
+        for(var fish:java.util.List.of(ShopFishPrices.COOKED_COD,ShopFishPrices.COOKED_SALMON,ShopFishPrices.PUFFERFISH,ShopFishPrices.TROPICAL_FISH))
+            check(config.shopQuote(fish).observedAt()==scanAt+2,"A reopened shop publishes a complete unchanged basket");
     }
 
     private static void checkBackgroundFishShop(Minecraft mc,ToolkitConfig config) throws Exception {

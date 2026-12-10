@@ -20,6 +20,7 @@ public final class ShopFishTracker {
     private static Object connection;
     private static long nextScan;
     private static AbstractContainerScreen<?> checkedScreen;
+    private static AbstractContainerScreen<?> completeListingScreen;
     private record SavedSale(AbstractContainerScreen<?> screen, Slot slot, ItemStack stack,
                              ShopFishPrices fish, ShopFishPrices.SellOne sale) {}
     private static SavedSale savedSale;
@@ -42,6 +43,7 @@ public final class ShopFishTracker {
             connection = mc.getConnection();
             savedSale = null;
             checkedScreen = null;
+            completeListingScreen = null;
             nextScan = 0;
         }
         long now = System.currentTimeMillis();
@@ -50,6 +52,7 @@ public final class ShopFishTracker {
         var screen = mc.gui.screen();
         if (savedSale != null && savedSale.screen() != screen) savedSale = null;
         if (checkedScreen != screen) checkedScreen = null;
+        if (completeListingScreen != screen) completeListingScreen = null;
         if (!(screen instanceof AbstractContainerScreen<?> container)) return;
         var inventory = mc.player.getInventory();
         if (!readSellOne(container, inventory, now)) readListings(container, inventory, now);
@@ -63,8 +66,15 @@ public final class ShopFishTracker {
             if (slot.container != inventory) items.add(slot.getItem());
         }
         var quotes = listingQuotes(items, now);
-        if (FishPriceHistory.completeBasket(quotes)) FishPriceHistory.get().observe(quotes, now);
-        if (!quotes.isEmpty()) saveManualCheck(config, screen, now, saveQuotes(config, quotes));
+        boolean firstComplete = false;
+        if (FishPriceHistory.completeBasket(quotes)) {
+            FishPriceHistory.get().observe(quotes, now);
+            // A newly opened shop is a real check even if every price is unchanged.
+            // Re-reading the same open screen every tick must not restamp the quotes.
+            firstComplete = completeListingScreen != screen;
+            completeListingScreen = screen;
+        }
+        if (!quotes.isEmpty()) saveManualCheck(config, screen, now, saveQuotes(config, quotes, firstComplete));
     }
 
     static Map<ShopFishPrices, ShopFishPrices.Quote> listingQuotes(Iterable<ItemStack> items, long now) {
