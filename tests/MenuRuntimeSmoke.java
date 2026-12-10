@@ -3629,6 +3629,25 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         mc.getWindow().setWindowed(layout>=2?850:1280,layout>=2?650:800);
         mc.options.guiScale().set(layout>=2?3:2);mc.resizeGui();
         var inventory=new Inventory(null,null);
+        if(layout==0){
+            var fermentedChest=ChestMenu.threeRows(2,inventory);
+            var rank=Component.literal("[Pharaoh➕]").withStyle(ChatFormatting.GOLD);
+            var title=Component.empty().append(rank).append(" FermentedTime's Shop");
+            var shop=new ContainerScreen(fermentedChest,inventory,title);
+            var listing=new ItemStack(Items.COOKED_COD,64);
+            listing.set(DataComponents.LORE,new ItemLore(java.util.List.of(
+                Component.literal("✦ Buying: 64x for ").append(Component.literal("$8,000").withStyle(ChatFormatting.GREEN)).append("/each"),
+                Component.literal("✦ Market: $6.85K/ea avg (7d, 12180 sales)"),
+                Component.literal("→ Left Click to give 64x Cooked Cod"),
+                Component.literal("to ").append(rank).append(" FermentedTime for $512,000"))));
+            fermentedChest.getSlot(10).set(listing);
+            var observed=new java.util.ArrayList<PlayerWarpShopTracker.Observation>();
+            String owner=PlayerWarpShopTracker.owner(shop.getTitle().getString());
+            PlayerWarpShopTracker.readListings(fermentedChest,null,owner,observed::add);
+            check(observed.size()==1&&observed.getFirst().owner().equals("FermentedTime")
+                &&observed.getFirst().species().equals("cooked_cod")&&observed.getFirst().priceEach()==8000
+                &&observed.getFirst().quantity()==64,"The live Pharaoh rank glyph in the title and action records $8,000 per cooked cod");
+        }
         var chest=ChestMenu.threeRows(1,inventory);
         var cod=new ItemStack(Items.BROWN_SHULKER_BOX);
         var contents=java.util.stream.IntStream.range(0,27).mapToObj(i->new ItemStack(Items.COOKED_COD,64)).toList();

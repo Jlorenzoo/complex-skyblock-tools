@@ -35,9 +35,8 @@ final class PlayerWarpShopTracker {
     private static final Pattern PW_COMMAND = Pattern.compile("^/?(?:pw|pwarp) ([A-Za-z0-9_][A-Za-z0-9_ -]{0,48})$", Pattern.CASE_INSENSITIVE);
     private static final Pattern TRAVEL_COMMAND = Pattern.compile(
         "^/?(?:pw|pwarp|is|island|warp|spawn|home|back|hub|server|realm|tomb)(?: .*)?$", Pattern.CASE_INSENSITIVE);
-    // Complex prefixes some account names with ranks, e.g. [Pharaoh+] FermentedTime.
-    // They are decoration; only the real account name is associated with a public offer.
-    private static final String RANKS = "(?:\\[[\\p{L}\\p{N}_ +＋✦✧★☆.!-]{1,28}\\] *){0,3}";
+    // Complex sends the Pharaoh rank as [Pharaoh➕]. Rank glyphs are separate from the account.
+    private static final String RANKS = "(?:\\[[\\p{L}\\p{N}\\p{So}\\p{Co}_ +＋.!-]{1,28}\\] *){0,3}";
     private static final String ACCOUNT = "([A-Za-z0-9_]{3,16})";
     private static final Pattern SHOP = Pattern.compile("^" + RANKS + ACCOUNT + "'s Shop$");
     private static final String AMOUNT = "(?:[0-9]{1,15}|[0-9]{1,3}(?:,[0-9]{3}){1,4})(?:\\.[0-9]{1,2})?";

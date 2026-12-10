@@ -143,6 +143,7 @@ public final class PlayerWarpShopTrackerTest {
         String owner = PlayerWarpShopTracker.owner("§7[§6Pharaoh+§7] §fFermentedTime's Shop");
         check("FermentedTime".equals(owner)
             && "FermentedTime".equals(PlayerWarpShopTracker.owner("[Pharaoh+]FermentedTime's Shop"))
+            && "FermentedTime".equals(PlayerWarpShopTracker.owner("[Pharaoh➕] FermentedTime's Shop"))
             && PlayerWarpShopTracker.owner("[Pharaoh+] Fish Shop") == null
             && PlayerWarpShopTracker.owner("Random [Pharaoh+] FermentedTime's Shop") == null,
             "rank tags are not part of the owner; unrelated menus still do not masquerade as shops");
@@ -166,11 +167,11 @@ public final class PlayerWarpShopTrackerTest {
     }
 
     private static void verifiesShopAfterRestart() {
-        String owner = PlayerWarpShopTracker.owner("[Pharaoh+] FermentedTime's Shop");
+        String owner = PlayerWarpShopTracker.owner("[Pharaoh➕] FermentedTime's Shop");
         var cod = new ItemStack(Items.COOKED_COD, 64);
         lore(cod, "❖ Buying: 64x for $8,000/each", "❖ Market: $6.85K/ea avg (7d, 12179 sales)",
                 "➜ Left Click to give 64x Cooked Cod",
-                "to [Pharaoh+] FermentedTime for $512,000",
+                "to [Pharaoh➕] FermentedTime for $512,000",
                 "➜ Shift Click to view price history.");
         var rows = PlayerWarpShopTracker.read(null, owner, cod);
         check(rows.size()==1 && rows.getFirst().priceEach()==8_000 && rows.getFirst().owner().equals("FermentedTime"),
@@ -192,7 +193,7 @@ public final class PlayerWarpShopTrackerTest {
         lore(cod, "◆ Buying: 64x for $8,000/each", "Market: $6.85K/ea avg (7d, 12179 sales)");
         check(PlayerWarpShopTracker.read(null, owner, cod).isEmpty(), "unconfirmed warp requires corroborating action");
         lore(cod, "◆ Buying: 64x for $8,000/each",
-              "➜ Left Click to give 64x Cooked Cod", "to [Pharaoh+] SomeoneElse for $512,000");
+              "➜ Left Click to give 64x Cooked Cod", "to [Pharaoh➕] SomeoneElse for $512,000");
         check(PlayerWarpShopTracker.read(null, owner, cod).isEmpty(), "split action with inconsistent owner rejected");
     }
 
