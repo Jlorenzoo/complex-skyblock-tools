@@ -38,7 +38,7 @@ public abstract class ChestHaulMixin implements ChestHaul.ContainerAccess {
     private void toolkit$renderHaul(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float tick, CallbackInfo ci) {
         var screen = (AbstractContainerScreen<?>) (Object) this;
         AuctionSlotOverlay.render(graphics, screen, leftPos, topPos);
-        if (toolkit$haul != null) toolkit$haul.render(graphics, mouseX, mouseY, tick);
+        if (toolkit$haul != null) toolkit$haul.render(graphics, mouseX, mouseY, tick, leftPos, topPos, imageWidth, imageHeight);
         if (!BlackoutManager.isActive() && VisualAlertOverlay.isActive()) {
             VisualAlertOverlay.render(graphics, screen.width, screen.height);
         }
