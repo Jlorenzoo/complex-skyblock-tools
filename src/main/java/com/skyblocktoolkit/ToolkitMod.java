@@ -172,6 +172,9 @@ public final class ToolkitMod implements ClientModInitializer {
                 if(!BlackoutManager.isActive())
                     com.moneybooster.BoosterHudOverlay.renderPendingDetails(g,net.minecraft.client.Minecraft.getInstance());
             });
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+            net.minecraft.resources.Identifier.fromNamespaceAndPath("skyblocktoolkit","inventory_haul"),
+            (g,delta)->ChestHaul.renderInventoryHud(g,net.minecraft.client.Minecraft.getInstance()));
         ClientTickEvents.END_CLIENT_TICK.register(mc->{
             ToolkitAppearance.tick(appearanceFile);
             optimizeOptions(mc);

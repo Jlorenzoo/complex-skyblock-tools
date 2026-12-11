@@ -1,7 +1,17 @@
 package com.skyblocktoolkit;
 
+import java.util.List;
+import net.minecraft.SharedConstants;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemContainerContents;
+
 public final class ChestHaulLayoutTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         for (int chestHeight : new int[] {166, 222}) {
             int chestTop = (480 - chestHeight) / 2;
             var layout = ChestHaulLayout.at(339, chestTop, 176, chestHeight, 854, 480);
@@ -57,6 +67,17 @@ public final class ChestHaulLayoutTest {
         var clippedFrame = ChestHaulLayout.at(112, -5, 176, 166, 400, 240, true);
         check(!clippedFrame.left().visible() && !clippedFrame.right().visible(),
             "do not draw a frame over the content of a vertically clipped chest");
+        var inventoryCard = ChestHaulLayout.inventoryCard(640, 400, 232, 117, 176, 166);
+        check(inventoryCard.x() > 408 && inventoryCard.width() == ChestHaulLayout.INVENTORY_CARD_W,
+                "inventory card docks beside the slots on a wide layout");
+        var compactCard = ChestHaulLayout.inventoryCard(320, 240, 72, 37, 176, 166);
+        check(compactCard.x() > 248 && compactCard.x() + compactCard.width() <= 317,
+                "compact inventory card remains inside the viewport and off the slots");
+        check(ChestHaulLayout.inventoryCard(400, 240, 176, 37, 176, 166) == null,
+                "don't cover a docked recipe book when the remaining right margin is too narrow");
+        var bottomCard = ChestHaulLayout.inventoryCard(250, 360, 37, 40, 176, 166);
+        check(bottomCard.y() > 206, "narrow, tall inventory places the overlay below the slots");
+        checkInventoryScan();
         var config = ToolkitConfig.get();
         for (var bonus : CurrentHaul.SellBonus.values()) config.setHaulSellBonus(bonus, false);
         config.setHaulSellBonus(CurrentHaul.SellBonus.MISSION, true);
@@ -75,6 +96,35 @@ public final class ChestHaulLayoutTest {
         check(estimate.percent() == 320, "the current sale and profit card match with the booster on");
         check(estimate.netBoostedGross() == 5_980_000_000.0, "net updates when the GC rate changes");
         System.out.println("PASS: chest layout and boosted profit match the configured haul scenario");
+    }
+
+    private static void checkInventoryScan() throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        PlayerWarpShopTrackerTest.bindFixtureComponents();
+        var inventory = new Inventory(null, null);
+        inventory.setItem(0, new ItemStack(Items.COD, 5));
+        inventory.setItem(9, new ItemStack(Items.COOKED_SALMON, 6));
+        inventory.setItem(10, new ItemStack(Items.DIAMOND, 42));
+        var shulker = new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(
+                net.minecraft.resources.Identifier.withDefaultNamespace("yellow_shulker_box")));
+        shulker.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(
+                new ItemStack(Items.PUFFERFISH, 8), new ItemStack(Items.TROPICAL_FISH, 9))));
+        inventory.setItem(11, shulker);
+        inventory.setItem(12, new ItemStack(Items.SHULKER_BOX));
+        var offhand = new ItemStack(Items.COOKED_COD, 3);
+
+        var carried = ChestHaul.scanInventory(inventory, offhand);
+        check(carried.fish() == 31 && carried.cookedCod() == 3 && carried.cookedSalmon() == 6
+                && carried.cod() == 5 && carried.pufferfish() == 8 && carried.tropicalFish() == 9
+                && carried.unknownBoxes() == 1, "inventory scans hotbar, storage, offhand and readable shulkers exactly once");
+        inventory.setItem(0, ItemStack.EMPTY);
+        check(ChestHaul.scanInventory(inventory, offhand).fish() == 26, "a new preview sees inventory changes");
+        var chest = ChestMenu.threeRows(1, inventory);
+        chest.getSlot(0).set(new ItemStack(Items.SALMON, 4));
+        var stored = ChestHaul.scan(chest);
+        check(stored.fish() == 4 && stored.salmon() == 4 && stored.unknownBoxes() == 0,
+                "a chest scan still ignores the player inventory");
     }
 
     private static void check(boolean valid, String description) {

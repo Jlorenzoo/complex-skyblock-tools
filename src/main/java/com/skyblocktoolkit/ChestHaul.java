@@ -7,6 +7,9 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.*;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Util;
@@ -49,6 +52,9 @@ public final class ChestHaul {
     private final AbstractContainerScreen<?> screen;
     private Button addButton, resetButton;
     private ChestHaulLayout.Panels panels;
+    private static Player hudPlayer;
+    private static CurrentHaul.Contents hudPreview;
+    private static long nextHudScan;
     private Style registeredStyle;
     private long nextPreviewScan;
     private CurrentHaul.Contents preview;
@@ -61,16 +67,18 @@ public final class ChestHaul {
         addButton = resetButton = null;
         capturedClick = held = confirmingReset = resetFailed = false;
         String title = screen.getTitle().getString();
-        if (storageSlots(screen.getMenu()) == 0 || ShopFishTracker.isServerShop(title) || ShopFishPrices.fromShopTitle(title) != null || AuctionSlotOverlay.isAuctionOrBidWars(title)) return;
+        boolean inventory = screen instanceof InventoryScreen;
+        if (!inventory && (storageSlots(screen.getMenu()) == 0 || ShopFishTracker.isServerShop(title)
+                || ShopFishPrices.fromShopTitle(title) != null || AuctionSlotOverlay.isAuctionOrBidWars(title))) return;
 
         registeredStyle = ToolkitConfig.get().haulOverlayStyle;
         panels = ChestHaulLayout.at(left, top, width, height, screenWidth, screenHeight, registeredStyle == Style.CARD);
-        if (panels.reset() != null) {
+        if (!inventory && panels.reset() != null) {
             var reset = panels.reset();
             resetButton = action("Reset", this::resetHaul, reset, false);
             resetButton.setTooltip(Tooltip.create(Component.literal("Clear all saved scans from Current Haul")));
         }
-        if (panels.add() != null) {
+        if (!inventory && panels.add() != null) {
             var add = panels.add();
             addButton = action("Add to Haul", this::capture, add, true);
             addButton.setTooltip(Tooltip.create(Component.literal("Scan chest & shulkers into Current Haul")));
@@ -78,12 +86,16 @@ public final class ChestHaul {
         ScreenKeyboardEvents.allowKeyPress(screen).register((cur, key) -> {
             if (screen.getFocused() instanceof EditBox || !ToolkitMod.earningsDetailsKey.matches(key)) return true;
             if (!held) { feedback = ""; nextPreviewScan = 0; resetFailed = false; }
-            held = true; return false;
+            held = true;
+            return inventory; // Don't consume keys that may be used in the vanilla recipe book.
         });
         ScreenKeyboardEvents.allowKeyRelease(screen).register((cur, key) -> {
             if (!held || !ToolkitMod.earningsDetailsKey.matches(key)) return true;
-            held = confirmingReset = false; return false;
+            held = confirmingReset = false;
+            return inventory;
         });
+        ScreenEvents.remove(screen).register(cur -> held = confirmingReset = false);
+        if (inventory) return; // A live inventory preview, never a saved container.
         ScreenMouseEvents.allowMouseClick(screen).register((cur, click) -> {
             if (!visible(client) || click.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return true;
             Button target = null;
@@ -101,7 +113,6 @@ public final class ChestHaul {
             if (!capturedClick || click.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return true;
             capturedClick = false; return false;
         });
-        ScreenEvents.remove(screen).register(cur -> held = confirmingReset = false);
     }
 
     private Button action(String title, Runnable click, ActionBounds bounds, boolean add) {
@@ -122,10 +133,20 @@ public final class ChestHaul {
         return v;
     }
 
-    public void render(GuiGraphicsExtractor g, int mouseX, int mouseY, float tick) {
+    public void render(GuiGraphicsExtractor g, int mouseX, int mouseY, float tick, int left, int top, int width, int height) {
         var client = Minecraft.getInstance();
         if (!visible(client)) return;
         long now = Util.getMillis();
+        if (screen instanceof InventoryScreen) {
+            if (client.player == null) return;
+            if (now >= nextPreviewScan || preview == null) {
+                preview = scanInventory(client.player.getInventory(), client.player.getOffhandItem());
+                nextPreviewScan = now + 200;
+            }
+            var bounds = inventoryCard(screen.width, screen.height, left, top, width, height);
+            if (bounds != null) renderInventoryCard(g, client.font, preview, bounds);
+            return;
+        }
         var haul = CurrentHaul.get(); var cfg = ToolkitConfig.get();
         var market = FishMarketPrices.INSTANCE.state();
         if (now >= nextPreviewScan || preview == null) {
@@ -165,6 +186,69 @@ public final class ChestHaul {
             resetButton.setMessage(Component.literal(confirmingReset ? "Confirm" : resetFailed ? "Failed" : "Reset"));
             resetButton.extractRenderState(g, mouseX, mouseY, tick);
         }
+    }
+
+    public static void renderInventoryHud(GuiGraphicsExtractor g, Minecraft client) {
+        if (client.player == null || !client.isWindowActive() || client.gui.hud.isHidden()
+                || !ToolkitMod.earningsDetailsHeld(client)) {
+            hudPlayer = null;
+            hudPreview = null;
+            return;
+        }
+        long now = Util.getMillis();
+        if (hudPlayer != client.player || hudPreview == null || now >= nextHudScan) {
+            hudPlayer = client.player;
+            hudPreview = scanInventory(client.player.getInventory(), client.player.getOffhandItem());
+            nextHudScan = now + 200;
+        }
+        // Keep the shared shortcut quiet while playing if there is nothing to appraise.
+        if (hudPreview.fish() == 0 && hudPreview.unknownBoxes() == 0) return;
+        int w = Math.min(INVENTORY_CARD_W, g.guiWidth() - 8);
+        int y = g.guiHeight() - 54 - INVENTORY_CARD_H;
+        if (w >= 70 && y >= 4) {
+            int x = y > g.guiHeight() / 2 + 5 ? (g.guiWidth() - w) / 2 : g.guiWidth() - w - 4;
+            renderInventoryCard(g, client.font, hudPreview, new InventoryCard(x, y, w));
+        }
+    }
+
+    private static void renderInventoryCard(GuiGraphicsExtractor g, Font f, CurrentHaul.Contents contents, InventoryCard card) {
+        var cfg = ToolkitConfig.get();
+        var colors = ToolkitTheme.palette();
+        var sale = stats(contents, cfg, FishMarketPrices.INSTANCE.state());
+        int x = card.x(), y = card.y(), w = card.width();
+        ToolkitTheme.fillRound(g, x, y, w, INVENTORY_CARD_H, 5, colors.panel());
+        ToolkitTheme.outlineRound(g, x, y, w, INVENTORY_CARD_H, 5, colors.divider());
+        drawFit(g, f, "Your inventory", x + 7, y + 7, w - 14, colors.text(), .93f, false);
+        drawFit(g, f, contents.fish() + " fish" + (contents.unknownBoxes() == 0 ? "" : " · " + contents.unknownBoxes() + " hidden"),
+                x + 7, y + 19, w - 14, colors.muted(), .80f, false);
+        g.fill(x + 6, y + 29, x + w - 6, y + 30, colors.divider());
+
+        for (int i = 0; i < sale.metrics().length; i++) {
+            var metric = sale.metrics()[i];
+            inventoryRow(g, f, card, y + 33 + i * 11, metric.label(), metric.value(), metric.best() ? colors.moneyText() : colors.text());
+        }
+        if (contents.fish() != 0 || contents.unknownBoxes() != 0) {
+            var value = sale.value();
+            double net = sale.estimate().netBoostedGross();
+            boolean unpriced = value.partial() && value.igm() == 0;
+            inventoryRow(g, f, card, y + 70, "Profit",
+                    unpriced ? "Unpriced" : fmtIgm(net, value.partial()),
+                    unpriced ? colors.muted() : net < 0 ? colors.error() : colors.moneyText());
+        }
+    }
+
+    private static void inventoryRow(GuiGraphicsExtractor g, Font f, InventoryCard card, int y, String label, String value, int tone) {
+        int left = card.x() + 7, right = card.x() + card.width() - 7;
+        if (card.width() < 90) {
+            if (label.equals("Base /sell")) label = "Shop";
+            else if (label.startsWith("/sell · ")) label = label.substring("/sell · ".length()) + " sell";
+            else if (label.equals("Player shops")) label = "Players";
+        }
+        int split = left + (right - left) * 51 / 100;
+        String display = card.width() < 115 && value.endsWith(" IGM") ? value.substring(0, value.length() - 4) : value;
+        float scale = Math.min(.85f, (float) (right - split) / Math.max(1, f.width(display)));
+        drawFit(g, f, label, left, y, split - left - 3, ToolkitTheme.palette().muted(), .82f, false);
+        drawFit(g, f, display, right - (int) Math.ceil(f.width(display) * scale), y, right - split, tone, scale, false);
     }
 
     public static void renderStylePreview(GuiGraphicsExtractor g, Minecraft mc, Style style, int x, int y, int w, int h, boolean icons) {
@@ -408,23 +492,38 @@ public final class ChestHaul {
 
     static CurrentHaul.Contents scan(AbstractContainerMenu menu) {
         var counts = new FishCounts();
-        for (int slot = 0; slot < storageSlots(menu); slot++) {
-            var stack = menu.getSlot(slot).getItem();
-            if (!(stack.getItem() instanceof BlockItem b) || !(b.getBlock() instanceof ShulkerBoxBlock)) { counts.add(stack, stack.getCount()); continue; }
-            var contents = stack.get(DataComponents.CONTAINER);
-            var tip = stack.getOrDefault(DataComponents.TOOLTIP_DISPLAY, TooltipDisplay.DEFAULT);
-            if (contents == null || !tip.shows(DataComponents.CONTAINER)) { counts.unknownBoxes += stack.getCount(); continue; }
-            var it = contents.nonEmptyItemCopyStream().iterator();
-            if (!it.hasNext()) counts.unknownBoxes += stack.getCount();
-            while (it.hasNext()) { var item = it.next(); counts.add(item, (long) item.getCount() * stack.getCount()); }
-        }
-        return new CurrentHaul.Contents(counts.cod, counts.salmon, counts.pufferfish, counts.tropicalFish,
-            counts.cookedCod, counts.cookedSalmon, counts.unknownBoxes, CurrentHaul.artisanCounts(counts.artisan));
+        for (int slot = 0; slot < storageSlots(menu); slot++) counts.scanStack(menu.getSlot(slot).getItem());
+        return counts.contents();
+    }
+
+    static CurrentHaul.Contents scanInventory(Inventory inventory, ItemStack offhand) {
+        var counts = new FishCounts();
+        // These are the main storage and hotbar; offhand is a separate equipment slot.
+        for (var stack : inventory.getNonEquipmentItems()) counts.scanStack(stack);
+        counts.scanStack(offhand);
+        return counts.contents();
     }
 
     private static final class FishCounts {
         long cod, salmon, pufferfish, tropicalFish, cookedCod, cookedSalmon, unknownBoxes;
         final LinkedHashMap<ArtisanFish.Variant, Long> artisan = new LinkedHashMap<>();
+        CurrentHaul.Contents contents() {
+            return new CurrentHaul.Contents(cod, salmon, pufferfish, tropicalFish, cookedCod, cookedSalmon,
+                    unknownBoxes, CurrentHaul.artisanCounts(artisan));
+        }
+        void scanStack(ItemStack stack) {
+            if (stack.isEmpty()) return;
+            if (!(stack.getItem() instanceof BlockItem b) || !(b.getBlock() instanceof ShulkerBoxBlock)) {
+                add(stack, stack.getCount());
+                return;
+            }
+            var contents = stack.get(DataComponents.CONTAINER);
+            var tip = stack.getOrDefault(DataComponents.TOOLTIP_DISPLAY, TooltipDisplay.DEFAULT);
+            if (contents == null || !tip.shows(DataComponents.CONTAINER)) { unknownBoxes += stack.getCount(); return; }
+            var it = contents.nonEmptyItemCopyStream().iterator();
+            if (!it.hasNext()) unknownBoxes += stack.getCount();
+            while (it.hasNext()) { var item = it.next(); add(item, (long) item.getCount() * stack.getCount()); }
+        }
         void add(ItemStack stack, long count) {
             var fish = CurrentHaul.Fish.of(stack.getItem());
             if (fish == null) { if (stack.getItem() instanceof BlockItem b && b.getBlock() instanceof ShulkerBoxBlock) unknownBoxes += count; return; }

@@ -21,6 +21,29 @@ final class ChestHaulLayout {
         int rowY(int row) { return metricsY + (summaryY - GAP - metricsY) * row / 3; }
     }
 
+    static final int INVENTORY_CARD_W = 132, INVENTORY_CARD_H = 84;
+    record InventoryCard(int x, int y, int width) {}
+
+    static InventoryCard inventoryCard(int screenWidth, int screenHeight, int left, int top, int width, int height) {
+        int right = left + width, bottom = top + height;
+        if (screenHeight < INVENTORY_CARD_H + 2 * EDGE) return null;
+        int y = Math.clamp(top, EDGE, screenHeight - INVENTORY_CARD_H - EDGE);
+        int rightSpace = screenWidth - right - GAP - EDGE;
+        if (rightSpace >= 62) return new InventoryCard(right + GAP, y, Math.min(INVENTORY_CARD_W, rightSpace));
+        if (screenWidth >= INVENTORY_CARD_W + 2 * EDGE) {
+            int x = Math.clamp(left + (width - INVENTORY_CARD_W) / 2, EDGE, screenWidth - INVENTORY_CARD_W - EDGE);
+            if (bottom + GAP + INVENTORY_CARD_H <= screenHeight - EDGE) return new InventoryCard(x, bottom + GAP, INVENTORY_CARD_W);
+            if (top - GAP - INVENTORY_CARD_H >= EDGE) return new InventoryCard(x, top - GAP - INVENTORY_CARD_H, INVENTORY_CARD_W);
+        }
+        // A shifted inventory may have the recipe book on its left. Never obscure its recipes.
+        int leftSpace = left - GAP - EDGE;
+        if (left <= (screenWidth - width) / 2 + 2 && leftSpace >= 62) {
+            int w = Math.min(INVENTORY_CARD_W, leftSpace);
+            return new InventoryCard(left - GAP - w, y, w);
+        }
+        return null;
+    }
+
     private ChestHaulLayout() {}
 
     static Panels at(int chestLeft, int chestTop, int chestWidth, int chestHeight, int screenWidth, int screenHeight) {
