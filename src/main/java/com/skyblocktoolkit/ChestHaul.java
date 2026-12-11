@@ -86,11 +86,13 @@ public final class ChestHaul {
         ScreenKeyboardEvents.allowKeyPress(screen).register((cur, key) -> {
             if (screen.getFocused() instanceof EditBox || !ToolkitMod.earningsDetailsKey.matches(key)) return true;
             if (!held) { feedback = ""; nextPreviewScan = 0; resetFailed = false; }
-            held = true; return false;
+            held = true;
+            return inventory; // Don't consume keys that may be used in the vanilla recipe book.
         });
         ScreenKeyboardEvents.allowKeyRelease(screen).register((cur, key) -> {
             if (!held || !ToolkitMod.earningsDetailsKey.matches(key)) return true;
-            held = confirmingReset = false; return false;
+            held = confirmingReset = false;
+            return inventory;
         });
         ScreenEvents.remove(screen).register(cur -> held = confirmingReset = false);
         if (inventory) return; // A live inventory preview, never a saved container.
@@ -204,7 +206,8 @@ public final class ChestHaul {
         int w = Math.min(INVENTORY_CARD_W, g.guiWidth() - 8);
         int y = g.guiHeight() - 54 - INVENTORY_CARD_H;
         if (w >= 70 && y >= 4) {
-            renderInventoryCard(g, client.font, hudPreview, new InventoryCard((g.guiWidth() - w) / 2, y, w));
+            int x = y > g.guiHeight() / 2 + 5 ? (g.guiWidth() - w) / 2 : g.guiWidth() - w - 4;
+            renderInventoryCard(g, client.font, hudPreview, new InventoryCard(x, y, w));
         }
     }
 

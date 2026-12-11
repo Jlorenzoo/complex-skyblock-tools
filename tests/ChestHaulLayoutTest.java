@@ -105,11 +105,11 @@ public final class ChestHaulLayoutTest {
         inventory.setItem(0, new ItemStack(Items.COD, 5));
         inventory.setItem(9, new ItemStack(Items.COOKED_SALMON, 6));
         inventory.setItem(10, new ItemStack(Items.DIAMOND, 42));
-        var shulker = new ItemStack(Items.YELLOW_SHULKER_BOX);
+        var shulker = new ItemStack(Items.SHULKER_BOX);
         shulker.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(
                 new ItemStack(Items.PUFFERFISH, 8), new ItemStack(Items.TROPICAL_FISH, 9))));
         inventory.setItem(11, shulker);
-        inventory.setItem(12, new ItemStack(Items.RED_SHULKER_BOX));
+        inventory.setItem(12, new ItemStack(Items.SHULKER_BOX));
         var offhand = new ItemStack(Items.COOKED_COD, 3);
 
         var carried = ChestHaul.scanInventory(inventory, offhand);
