@@ -11,7 +11,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
 
 public final class ChestHaulLayoutTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         for (int chestHeight : new int[] {166, 222}) {
             int chestTop = (480 - chestHeight) / 2;
             var layout = ChestHaulLayout.at(339, chestTop, 176, chestHeight, 854, 480);
@@ -98,14 +98,16 @@ public final class ChestHaulLayoutTest {
         System.out.println("PASS: chest layout and boosted profit match the configured haul scenario");
     }
 
-    private static void checkInventoryScan() {
+    private static void checkInventoryScan() throws Exception {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+        PlayerWarpShopTrackerTest.bindFixtureComponents();
         var inventory = new Inventory(null, null);
         inventory.setItem(0, new ItemStack(Items.COD, 5));
         inventory.setItem(9, new ItemStack(Items.COOKED_SALMON, 6));
         inventory.setItem(10, new ItemStack(Items.DIAMOND, 42));
-        var shulker = new ItemStack(Items.SHULKER_BOX);
+        var shulker = new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(
+                net.minecraft.resources.Identifier.withDefaultNamespace("yellow_shulker_box")));
         shulker.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(
                 new ItemStack(Items.PUFFERFISH, 8), new ItemStack(Items.TROPICAL_FISH, 9))));
         inventory.setItem(11, shulker);

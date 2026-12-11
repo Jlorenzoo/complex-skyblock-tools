@@ -31,7 +31,7 @@ public final class PlayerWarpShopTrackerTest {
         System.out.println("PASS: confirmed /pw context, real contents, exact merchant action and unit prices");
     }
 
-    private static void bindFixtureComponents() throws Exception {
+    static void bindFixtureComponents() throws Exception {
         // 26.2 binds default item components during resource loading, after its registry bootstrap.
         // On 1.21.11 they are already attached to the item.
         java.lang.reflect.Method bound, bind;
