@@ -187,12 +187,14 @@ final class CurrentHaul {
         double profit = boosted - cost - Math.max(unboosted, players.igm());
         boolean boosterEnabled = config.haulSellBonusEnabled(SellBonus.BOOSTER);
         return new SellEstimate(boosterEnabled ? boostedPercent : unboostedPercent,
-                boosterEnabled ? boosted : unboosted, cost, profit, boostedPercent, boosted);
+                boosterEnabled ? boosted : unboosted, cost, profit, boostedPercent, boosted,
+                players.igm(), !sell.partial() && !players.partial());
     }
 
     record SellEstimate(int percent, double gross, double boosterCost, double boosterProfit,
-                        int boostedPercent, double boostedGross) {
+                        int boostedPercent, double boostedGross, double playerShopGross, boolean comparisonComplete) {
         double netBoostedGross() { return boostedGross - boosterCost; }
+        double profitVsPlayerShops() { return netBoostedGross() - playerShopGross; }
     }
 
     record FishLine(Fish fish, String label, long count, double unitPrice, int color) {

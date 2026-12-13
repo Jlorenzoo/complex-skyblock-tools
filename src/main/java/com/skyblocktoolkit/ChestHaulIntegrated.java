@@ -118,8 +118,8 @@ final class ChestHaulIntegrated {
     static void profit(GuiGraphicsExtractor g, Font f, Rail rail, int y, String value, String cost, int sign) {
         int x = rail.x() + 8, end = rail.x() + rail.width() - 8, w = end - x;
         g.fill(rail.x() + 2, y, rail.x() + rail.width() - 1, y + 1, DIVIDER);
-        fit(g, f, "Profit", x, y + 5, w / 3, TEXT, .92f, true);
-        right(g, f, value, end - 4, y + 5, w * 2 / 3 - 5, sign < 0 ? NEGATIVE : sign > 0 ? POSITIVE : MUTED, 1f, true);
+        fit(g, f, "Profit vs shops", x, y + 5, w / 2 - 4, TEXT, .92f, true);
+        right(g, f, value, end - 4, y + 5, w - w / 2 - 4, sign < 0 ? NEGATIVE : sign > 0 ? POSITIVE : MUTED, 1f, true);
         fit(g, f, cost, x, y + 20, w, MUTED, .72f);
     }
 

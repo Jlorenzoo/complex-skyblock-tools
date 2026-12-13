@@ -228,12 +228,11 @@ public final class ChestHaul {
             inventoryRow(g, f, card, y + 33 + i * 11, metric.label(), metric.value(), metric.best() ? colors.moneyText() : colors.text());
         }
         if (contents.fish() != 0 || contents.unknownBoxes() != 0) {
-            var value = sale.value();
-            double net = sale.estimate().netBoostedGross();
-            boolean unpriced = value.partial() && value.igm() == 0;
-            inventoryRow(g, f, card, y + 70, "Profit",
-                    unpriced ? "Unpriced" : fmtIgm(net, value.partial()),
-                    unpriced ? colors.muted() : net < 0 ? colors.error() : colors.moneyText());
+            double net = sale.estimate().profitVsPlayerShops();
+            boolean unpriced = !sale.estimate().comparisonComplete();
+            inventoryRow(g, f, card, y + 70, "Profit vs shops",
+                    unpriced ? "Prices missing" : fmtIgm(net, false),
+                    unpriced || net == 0 ? colors.muted() : net < 0 ? colors.error() : colors.moneyText());
         }
     }
 
@@ -429,10 +428,10 @@ public final class ChestHaul {
         var rail = p.right();
         int y = p.summaryY(), h = p.summaryHeight();
         boolean empty = total.fish() == 0 && !sale.value().partial();
-        boolean unpriced = sale.value().partial() && sale.value().igm() == 0;
-        double net = sale.estimate().netBoostedGross();
+        boolean unpriced = !sale.estimate().comparisonComplete();
+        double net = sale.estimate().profitVsPlayerShops();
         if (style == Style.CARD) {
-            String amount = empty ? "No haul yet" : unpriced ? "Unpriced" : fmtIgm(net, sale.value().partial());
+            String amount = empty ? "No haul yet" : unpriced ? "Prices missing" : fmtIgm(net, false);
             String cost = CurrentHaul.SELL_BOOSTER_GC + " GC / " + CompactMoney.display(sale.estimate().boosterCost()) + " IGM booster";
             ChestHaulIntegrated.profit(g, f, rail, y, amount, cost, empty || unpriced || net == 0 ? 0 : net < 0 ? -1 : 1);
             return;
@@ -442,8 +441,8 @@ public final class ChestHaul {
             int start = y + (h - 30) / 2;
             int tone = empty || unpriced || net == 0 ? ChestHaulSkin.MUTED : net < 0 ? ChestHaulSkin.LOSS : ChestHaulSkin.PROFIT;
             ChestHaulSkin.inset(g, x, y, width, h);
-            ChestHaulSkin.text(g, f, "Net /sell profit", x + 6, start, width - 12, ChestHaulSkin.MUTED, 0.78f);
-            ChestHaulSkin.text(g, f, empty ? "No haul yet" : unpriced ? "Unpriced" : fmtIgm(net, sale.value().partial()),
+            ChestHaulSkin.text(g, f, "Profit vs shops", x + 6, start, width - 12, ChestHaulSkin.MUTED, 0.78f);
+            ChestHaulSkin.text(g, f, empty ? "No haul yet" : unpriced ? "Prices missing" : fmtIgm(net, false),
                 x + 6, start + 10, width - 12, tone, 1.12f);
             ChestHaulSkin.text(g, f, CurrentHaul.SELL_BOOSTER_GC + " GC · " + CompactMoney.display(sale.estimate().boosterCost()) + " IGM",
                 x + 6, start + 23, width - 12, ChestHaulSkin.MUTED, 0.69f);
@@ -453,10 +452,10 @@ public final class ChestHaul {
         inset(g, rail, y, h, colors.surface());
         g.fill(rail.x() + PAD + 2, y + 5, rail.x() + PAD + 4, y + h - 5, accent);
         int tx = rail.x() + PAD + 8, tw = rail.width() - 2 * PAD - 12;
-        String label = rail.width() >= 108 ? "Net /sell profit · " + sale.estimate().boostedPercent() + "%" : "Net /sell profit";
+        String label = rail.width() >= 108 ? "Profit vs shops · " + sale.estimate().boostedPercent() + "%" : "Profit vs shops";
         int start = y + (h - 29) / 2;
         drawFit(g, f, label, tx, start, tw, colors.muted(), 0.74f, false);
-        drawFit(g, f, empty ? "No haul yet" : unpriced ? "Unpriced" : fmtIgm(net, sale.value().partial()),
+        drawFit(g, f, empty ? "No haul yet" : unpriced ? "Prices missing" : fmtIgm(net, false),
             tx, start + 10, tw, accent, 1.14f, false);
         String cost = CurrentHaul.SELL_BOOSTER_GC + " GC · " + CompactMoney.display(sale.estimate().boosterCost()) + " IGM";
         drawFit(g, f, cost, tx, start + 23, tw, colors.muted(), 0.67f, false);

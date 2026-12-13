@@ -90,6 +90,12 @@ public final class ChestHaulLayoutTest {
         check(estimate.boostedPercent() == 320, "net card still shows the 320% sale scenario");
         check(estimate.boosterCost() == 1_125_000_000.0, "cost is 15 GC at the saved rate");
         check(estimate.netBoostedGross() == 6_055_000_000.0, "net does not subtract the player-shop alternative");
+        check(estimate.comparisonComplete() && estimate.profitVsPlayerShops() == 2_805_000_000.0,
+            "haul profit subtracts both the 15 GC potion and player-shop price");
+        check(CurrentHaul.estimateSell(sell, new CurrentHaul.Value(7_000_000_000.0, 0, 0), config)
+            .profitVsPlayerShops() == -945_000_000.0, "a better player offer shows a loss");
+        check(!CurrentHaul.estimateSell(sell, new CurrentHaul.Value(3_250_000_000.0, 1, 0), config)
+            .comparisonComplete(), "partial player offers cannot give a complete comparison");
         config.prices.setCashPerGc(80_000_000.0);
         config.setHaulSellBonus(CurrentHaul.SellBonus.BOOSTER, true);
         estimate = CurrentHaul.estimateSell(sell, players, config);

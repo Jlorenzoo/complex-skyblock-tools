@@ -1284,10 +1284,11 @@ public final class ToolkitScreen extends Screen {
             addHaulAmount(top, players.partial() ? "Player shops · partial" : "Player shops (best)", st, colors.text(), colors.accent()); top += 14;
             addPanel(pTop, top - pTop); top += 6;
             int profTop = top; top += 2;
-            double prof = sale.boosterProfit(); boolean complete = !value.partial() && !players.partial();
-            String verdict = !complete ? "Prices missing" : prof > 0 ? "Worth it" : prof < 0 ? "Skip booster" : "Break even";
-            addHaulAmount(top, "Booster profit", complete ? (prof > 0 ? "+" : "") + CompactMoney.display(prof) + " IGM" : "—", colors.text(), complete ? (prof > 0 ? colors.moneyText() : prof < 0 ? colors.error() : colors.text()) : colors.text()); top += HAUL_ROW_STEP;
-            addHaulAmount(top, verdict, "Cost " + CurrentHaul.SELL_BOOSTER_GC + " GC · " + CompactMoney.display(sale.boosterCost()) + " IGM", complete ? (prof > 0 ? colors.moneyText() : prof < 0 ? colors.error() : colors.muted()) : colors.muted(), colors.muted()); top += 15;
+            double prof = sale.profitVsPlayerShops(); boolean complete = sale.comparisonComplete();
+            double vsBest = sale.boosterProfit();
+            String verdict = !complete ? "Prices missing" : vsBest > 0 ? "Worth it" : vsBest == 0 ? "Break even" : prof > 0 ? "Unboosted /sell pays more" : "Skip booster";
+            addHaulAmount(top, "Profit vs player shops", complete ? (prof > 0 ? "+" : "") + CompactMoney.display(prof) + " IGM" : "—", colors.text(), complete ? (prof > 0 ? colors.moneyText() : prof < 0 ? colors.error() : colors.text()) : colors.text()); top += HAUL_ROW_STEP;
+            addHaulAmount(top, verdict, "Cost " + CurrentHaul.SELL_BOOSTER_GC + " GC · " + CompactMoney.display(sale.boosterCost()) + " IGM", complete ? (vsBest > 0 ? colors.moneyText() : vsBest < 0 ? colors.error() : colors.muted()) : colors.muted(), colors.muted()); top += 15;
             addPanel(profTop, top - profTop); top += 7;
         } else top = emptyCard(top, "No fish scanned yet.", "Scans calculate /sell bonuses and player-shop profit.");
 
