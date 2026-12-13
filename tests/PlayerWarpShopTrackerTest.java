@@ -23,6 +23,7 @@ public final class PlayerWarpShopTrackerTest {
         var warp = verifiesArrival();
         verifiesListings(warp);
         verifiesRankedMerchant(warp);
+        verifiesOwnChestshop(warp);
         verifiesShopAfterRestart();
         verifiesTransferAndSidebar();
         verifiesPublicOfferPayload(warp);
@@ -138,6 +139,38 @@ public final class PlayerWarpShopTrackerTest {
             "◆ Buying: 32x for $8,000/each"), OWNER, 64).isEmpty(), "contradictory offer lines rejected");
         check(PlayerWarpShopTracker.offers(List.of("◆ Buying: 9999x for $9,000/each",
             "◆ Selling: 1x for $12M/each"), OWNER, 64).isEmpty(), "implausible batch and abbreviated currencies rejected");
+    }
+
+    private static void verifiesOwnChestshop(PlayerWarpShopTracker.Warp warp) {
+        String owner = PlayerWarpShopTracker.owner("Your Chestshop", "JLorenzoo");
+        check("JLorenzoo".equals(owner)
+            && PlayerWarpShopTracker.owner("Your Chestshop", "invalid name") == null
+            && PlayerWarpShopTracker.owner("Private Chestshop", owner) == null,
+            "only the exact owner menu binds to the current account");
+        var box = new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(
+            net.minecraft.resources.Identifier.withDefaultNamespace("pink_shulker_box")));
+        var contents = new ArrayList<ItemStack>();
+        for (int i = 0; i < 27; i++) contents.add(new ItemStack(Items.COOKED_SALMON, 64));
+        box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(contents));
+        lore(box, "Cooked Salmon x64", "and 22 more...", "✦ Buying from players: 1x for $21,000,000/each",
+            "✦ Selling to players: Off", "✦ Market: $42.11K/ea avg (7d, 75 sales)", "✦ In your chest: 0x",
+            "➜ Left Click: Set Buy Price (you pay)", "➜ Right Click: Set Sell Price (they pay)", "➜ Press Q: Stop Trading");
+        var rows = PlayerWarpShopTracker.read(warp, owner, box, true);
+        check(rows.size() == 1, "own fish menu records only the enabled offer");
+        var buy = rows.getFirst();
+        check(buy.owner().equals(owner) && buy.species().equals("cooked_salmon")
+            && buy.unit() == PlayerWarpShopTracker.Unit.SHULKER && buy.fishPerUnit() == 1728
+            && buy.quantity() == 1 && buy.priceEach() == 21_000_000 && buy.side() == PlayerWarpShopTracker.Side.BUY
+            && buy.warpCommand().equals(warp.command()), "own listing records 21m per full cooked salmon shulker");
+        check(PlayerWarpShopTracker.read(warp, owner, box).isEmpty(), "owner tooltip is not accepted in visitor mode");
+        lore(box, "Selling to players: 1x for $22,000,000/each", "Right Click: Set Sell Price (they pay)");
+        var sell = PlayerWarpShopTracker.read(warp, owner, box, true);
+        check(sell.size() == 1 && sell.getFirst().side() == PlayerWarpShopTracker.Side.SELL, "owner selling is distinct from buying");
+        lore(box, "Buying from players: 1x for $21,000,000/each", "Market: $42.11K/ea avg");
+        check(PlayerWarpShopTracker.read(warp, owner, box, true).isEmpty(), "missing owner control fails closed");
+        lore(box, "Buying from players: 1x for $21,000,000/each", "Buying from players: Off",
+            "Left Click: Set Buy Price (you pay)");
+        check(PlayerWarpShopTracker.read(warp, owner, box, true).isEmpty(), "disabled offer cannot be published");
     }
 
     private static void verifiesRankedMerchant(PlayerWarpShopTracker.Warp warp) {

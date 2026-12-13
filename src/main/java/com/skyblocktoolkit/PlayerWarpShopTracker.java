@@ -41,6 +41,9 @@ final class PlayerWarpShopTracker {
     private static final String AMOUNT = "(?:[0-9]{1,15}|[0-9]{1,3}(?:,[0-9]{3}){1,4})(?:\\.[0-9]{1,2})?";
     private static final Pattern BULLET = Pattern.compile("^[\\p{So}\\p{Co}➜➤➡→➔▶»+•]{1,4} *");
     private static final Pattern OFFER = Pattern.compile("^(Buying|Selling): ([1-9][0-9]{0,3})x for \\$(" + AMOUNT + ")/each$");
+    private static final Pattern ACCOUNT_NAME = Pattern.compile("^" + ACCOUNT + "$");
+    private static final Pattern OWN_OFFER = Pattern.compile(
+        "^(Buying from players|Selling to players): ([1-9][0-9]{0,3})x for \\$" + "(" + AMOUNT + ")/each$");
     private static final Pattern ACTION = Pattern.compile(
         "^(?:Left|Right) Click to (give|buy|sell) ([1-9][0-9]{0,3})x (.{1,80}?) (?:to|from) "
             + RANKS + ACCOUNT + " for \\$(" + AMOUNT + ")\\.?$");
@@ -100,7 +103,9 @@ final class PlayerWarpShopTracker {
             menu = null;
             return;
         }
-        String owner = owner(screen.getTitle().getString());
+        String title = screen.getTitle().getString();
+        boolean own = ownShop(title);
+        String owner = owner(title, mc.player.getName().getString());
         if (owner == null) return;
         if (menu != chest) {
             menu = chest;
@@ -114,7 +119,7 @@ final class PlayerWarpShopTracker {
         String island = ChefTimerState.parseSidebarIsland(ChefTimerTracker.sidebarLines(mc), false);
         Warp warp = SESSION.shopLocation(owner, island, now);
         var current = new LinkedHashSet<Observation>();
-        readListings(chest, warp, owner, current::add);
+        readListings(chest, warp, owner, own, current::add);
         if (!current.isEmpty()) {
             lastShopStatus = "Read fish offers from " + owner + "'s shop.";
             for (var observation : current) {
@@ -125,9 +130,13 @@ final class PlayerWarpShopTracker {
     }
 
     static void readListings(ChestMenu chest, Warp warp, String owner, Consumer<Observation> sink) {
+        readListings(chest, warp, owner, false, sink);
+    }
+
+    private static void readListings(ChestMenu chest, Warp warp, String owner, boolean own, Consumer<Observation> sink) {
         for (int i = 0; i < chest.getRowCount() * 9; i++) {
             var slot = chest.getSlot(i);
-            read(warp, owner, slot.getItem()).forEach(sink);
+            read(warp, owner, slot.getItem(), own).forEach(sink);
         }
     }
 
@@ -138,7 +147,18 @@ final class PlayerWarpShopTracker {
         return match.matches() ? match.group(1) : null;
     }
 
+    private static boolean ownShop(String title) { return "Your Chestshop".equals(clean(title)); }
+
+    static String owner(String title, String account) {
+        if (!ownShop(title)) return owner(title);
+        return account != null && ACCOUNT_NAME.matcher(account).matches() ? account : null;
+    }
+
     static List<Observation> read(Warp warp, String owner, ItemStack stack) {
+        return read(warp, owner, stack, false);
+    }
+
+    static List<Observation> read(Warp warp, String owner, ItemStack stack, boolean own) {
         if (owner == null || stack.isEmpty()) return List.of();
         var lore = stack.get(DataComponents.LORE);
         if (lore == null) return List.of();
@@ -147,7 +167,8 @@ final class PlayerWarpShopTracker {
         var lines = lore.lines().stream().flatMap(line -> line.getString().lines()).toList();
         // A sidebar identifies the island only. Without a confirmed warp, require the trade
         // instruction to corroborate the owner, quantity and unit price.
-        var offers = offers(lines, owner, goods.maxBatch(), warp == null || warp.title().equals(shopName(owner)));
+        var offers = own ? ownOffers(lines, goods.maxBatch())
+            : offers(lines, owner, goods.maxBatch(), warp == null || warp.title().equals(shopName(owner)));
         if (warp == null) warp = new Warp(shopName(owner), UNKNOWN_LOCATION);
         var observations = new ArrayList<Observation>(offers.size());
         for (var offer : offers) observations.add(new Observation(warp.title(), warp.island(), owner, warp.command(), goods.species(),
@@ -189,6 +210,34 @@ final class PlayerWarpShopTracker {
             case PUFFERFISH -> "pufferfish";
             case TROPICAL_FISH -> "tropical_fish";
         };
+    }
+
+    private static List<Offer> ownOffers(List<String> lore, int maxBatch) {
+        var offers = new java.util.EnumMap<Side, Offer>(Side.class);
+        var invalid = java.util.EnumSet.noneOf(Side.class);
+        var controls = java.util.EnumSet.noneOf(Side.class);
+        var off = java.util.EnumSet.noneOf(Side.class);
+        for (String line : lore) {
+            String text = BULLET.matcher(clean(line)).replaceFirst("");
+            if (text.equals("Left Click: Set Buy Price (you pay)")) controls.add(Side.BUY);
+            if (text.equals("Right Click: Set Sell Price (they pay)")) controls.add(Side.SELL);
+            Side side = text.startsWith("Buying from players:") ? Side.BUY
+                : text.startsWith("Selling to players:") ? Side.SELL : null;
+            if (side == null) continue;
+            if (text.endsWith(": Off")) { off.add(side); continue; }
+            var match = OWN_OFFER.matcher(text);
+            if (!match.matches()) { invalid.add(side); continue; }
+            int quantity = Integer.parseInt(match.group(2));
+            double price = money(match.group(3));
+            if (quantity > maxBatch || price <= 0 || price > 1e12) { invalid.add(side); continue; }
+            var value = new Offer(side, quantity, price);
+            var prior = offers.putIfAbsent(side, value);
+            if (prior != null && !prior.equals(value)) invalid.add(side);
+        }
+        offers.keySet().retainAll(controls);
+        for (var side : invalid) offers.remove(side);
+        for (var side : off) offers.remove(side);
+        return List.copyOf(offers.values());
     }
 
     static List<Offer> offers(List<String> lore, String owner, int maxBatch) {
