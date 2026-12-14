@@ -157,7 +157,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 var click = chest.haulClick();
                 var reset = chest.haulResetClick();
                 var clicks = ScreenMouseEvents.allowMouseClick(chest).invoker();
-                check(haul.capture("Earlier chest", new CurrentHaul.Contents(1728, 0, 0, 0, 0, 0, 0)),
+                check(haul.capture("Earlier chest", new CurrentHaul.Contents(1728, 0, 0, 0, 0, 187946, 1)),
                         "Set up a saved haul distinct from the open chest");
                 check(clicks.allowMouseClick(chest, click), "The chest action is hidden until the details key is held");
                 check(clicks.allowMouseClick(chest, reset), "The reset action is hidden until the details key is held");
@@ -339,7 +339,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 var config = ToolkitConfig.get();
                 config.codPrice = 7187.5;
                 config.setShopFishPrice(PriceSettings.Item.COOKED_COD, 4040.91);
-                check(haul.capture("Cooked cod shulker", new CurrentHaul.Contents(0, 0, 0, 0, 1728, 0, 0)),
+                check(haul.capture("Cooked cod shulker", new CurrentHaul.Contents(0, 0, 0, 0, 1728, 0, 1)),
                         "Save a full shulker of cooked cod");
                 mc.setScreenAndShow(new ToolkitScreen(null, 3));
                 press(mc, compact ? "Haul" : "Current Haul");

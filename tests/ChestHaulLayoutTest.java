@@ -90,17 +90,37 @@ public final class ChestHaulLayoutTest {
         check(estimate.boostedPercent() == 320, "net card still shows the 320% sale scenario");
         check(estimate.boosterCost() == 1_125_000_000.0, "cost is 15 GC at the saved rate");
         check(estimate.netBoostedGross() == 6_055_000_000.0, "net does not subtract the player-shop alternative");
-        check(estimate.comparisonComplete() && estimate.profitVsPlayerShops() == 2_805_000_000.0,
+        check(!estimate.pricesMissing() && estimate.profitVsPlayerShops() == 2_805_000_000.0,
             "haul profit subtracts both the 15 GC potion and player-shop price");
         check(CurrentHaul.estimateSell(sell, new CurrentHaul.Value(7_000_000_000.0, 0, 0), config)
             .profitVsPlayerShops() == -945_000_000.0, "a better player offer shows a loss");
-        check(!CurrentHaul.estimateSell(sell, new CurrentHaul.Value(3_250_000_000.0, 1, 0), config)
-            .comparisonComplete(), "partial player offers cannot give a complete comparison");
+        check(CurrentHaul.estimateSell(sell, new CurrentHaul.Value(3_250_000_000.0, 1, 0), config)
+            .pricesMissing(), "partial player offers cannot give a complete comparison");
         config.prices.setCashPerGc(80_000_000.0);
         config.setHaulSellBonus(CurrentHaul.SellBonus.BOOSTER, true);
         estimate = CurrentHaul.estimateSell(sell, players, config);
         check(estimate.percent() == 320, "the current sale and profit card match with the booster on");
         check(estimate.netBoostedGross() == 5_980_000_000.0, "net updates when the GC rate changes");
+        var counted = new CurrentHaul.Contents(189674, 0, 0, 0, 0, 0, 1);
+        var base = new CurrentHaul.Value(1_256_250_000, 0, 1);
+        var shops = new CurrentHaul.Value(2_450_000_000.0, 0, 1);
+        var partial = CurrentHaul.estimateSell(base, shops, config);
+        check(base.partial() && shops.partial() && !partial.pricesMissing()
+                && partial.profitDisplay(counted).equals(new CurrentHaul.Profit("~+370M IGM", 1))
+                && counted.countLabel().equals("189674 fish · 1 box skipped"),
+                "skipped shulkers still permit estimated profit on counted fish");
+        check(CurrentHaul.estimateSell(base, new CurrentHaul.Value(2_820_000_000.0, 0, 1), config)
+                .profitDisplay(counted).equals(new CurrentHaul.Profit("~0 IGM", 0)), "estimated break-even is priced");
+        check(CurrentHaul.estimateSell(base, players, config).profitDisplay(counted)
+                .equals(new CurrentHaul.Profit("~-430M IGM", -1)), "estimated loss keeps its sign");
+        var missing = new CurrentHaul.Value(100, 1, 1);
+        check(CurrentHaul.estimateSell(missing, shops, config).profitDisplay(counted).text().equals("Prices missing")
+                && CurrentHaul.estimateSell(base, missing, config).profitDisplay(counted).text().equals("Prices missing"),
+                "missing rates on either side prevent a misleading comparison");
+        var onlyBoxes = new CurrentHaul.Contents(0, 0, 0, 0, 0, 0, 2);
+        var unread = new CurrentHaul.Value(0, 0, 2);
+        check(CurrentHaul.estimateSell(unread, unread, config).profitDisplay(onlyBoxes)
+                .equals(new CurrentHaul.Profit("No visible fish", 0)), "never charge a booster for unreadable boxes alone");
         System.out.println("PASS: chest layout and boosted profit match the configured haul scenario");
     }
 

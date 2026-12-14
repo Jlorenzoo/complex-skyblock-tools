@@ -83,6 +83,11 @@ final class CurrentHaul {
                     + artisan.stream().mapToLong(ArtisanCount::count).sum();
         }
 
+        String countLabel() {
+            return fish() + " fish" + (unknownBoxes == 0 ? "" : " · " + unknownBoxes
+                    + (unknownBoxes == 1 ? " box skipped" : " boxes skipped"));
+        }
+
         long count(Fish fish) {
             return switch (fish) {
                 case COD -> cod;
@@ -188,13 +193,25 @@ final class CurrentHaul {
         boolean boosterEnabled = config.haulSellBonusEnabled(SellBonus.BOOSTER);
         return new SellEstimate(boosterEnabled ? boostedPercent : unboostedPercent,
                 boosterEnabled ? boosted : unboosted, cost, profit, boostedPercent, boosted,
-                players.igm(), !sell.partial() && !players.partial());
+                players.igm(), sell.unpricedFish() > 0 || players.unpricedFish() > 0);
     }
 
+    record Profit(String text, int sign) {}
+
     record SellEstimate(int percent, double gross, double boosterCost, double boosterProfit,
-                        int boostedPercent, double boostedGross, double playerShopGross, boolean comparisonComplete) {
+                        int boostedPercent, double boostedGross, double playerShopGross, boolean pricesMissing) {
         double netBoostedGross() { return boostedGross - boosterCost; }
         double profitVsPlayerShops() { return netBoostedGross() - playerShopGross; }
+
+        Profit profitDisplay(Contents contents) {
+            if (contents.fish() == 0)
+                return new Profit(contents.unknownBoxes() == 0 ? "No haul yet" : "No visible fish", 0);
+            if (pricesMissing) return new Profit("Prices missing", 0);
+            // Both offers cover the same counted fish. Skipped boxes affect coverage, not prices.
+            double net = profitVsPlayerShops();
+            String prefix = (contents.unknownBoxes() > 0 ? "~" : "") + (net > 0 ? "+" : "");
+            return new Profit(prefix + CompactMoney.display(net) + " IGM", (int) Math.signum(net));
+        }
     }
 
     record FishLine(Fish fish, String label, long count, double unitPrice, int color) {

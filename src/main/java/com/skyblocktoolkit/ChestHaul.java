@@ -165,15 +165,18 @@ public final class ChestHaul {
         if (panels.left().visible()) {
             renderRail(g, client.font, panels, panels.left(), false,
                 shulker ? "This shulker" : "This chest", shulker ? shulkerIcon() : chestIcon(),
-                preview.fish() + " fish" + (preview.unknownBoxes() == 0 ? "" : " · " + preview.unknownBoxes() + " hidden"),
+                preview.countLabel(),
                 stats(preview, cfg, market).metrics(), style, icons, shulker);
             renderPriceChecks(g, client.font, panels.left(), panels.summaryY(), panels.summaryHeight(),
                 sellChecked, marketChecked, colors, style);
         }
         if (panels.right().visible()) {
             var sale = stats(total, cfg, market);
-            renderRail(g, client.font, panels, panels.right(), true, "Current Haul", haulIcon(),
-                total.fish() + " fish · " + haul.entries().size() + " saved", sale.metrics(), style, icons, shulker);
+            int savedCount = haul.entries().size();
+            boolean skipped = total.unknownBoxes() > 0;
+            renderRail(g, client.font, panels, panels.right(), true,
+                skipped ? "Current Haul (" + savedCount + ")" : "Current Haul", haulIcon(),
+                total.countLabel() + (skipped ? "" : " · " + savedCount + " saved"), sale.metrics(), style, icons, shulker);
             renderProfit(g, client.font, panels, total, sale, style);
         }
         renderGcRate(g, client.font, screen.width, cfg.prices.cashPerGc(), colors, style == Style.VANILLA, shulker);
@@ -219,7 +222,7 @@ public final class ChestHaul {
         ToolkitTheme.fillRound(g, x, y, w, INVENTORY_CARD_H, 5, colors.panel());
         ToolkitTheme.outlineRound(g, x, y, w, INVENTORY_CARD_H, 5, colors.divider());
         drawFit(g, f, "Your inventory", x + 7, y + 7, w - 14, colors.text(), .93f, false);
-        drawFit(g, f, contents.fish() + " fish" + (contents.unknownBoxes() == 0 ? "" : " · " + contents.unknownBoxes() + " hidden"),
+        drawFit(g, f, contents.countLabel(),
                 x + 7, y + 19, w - 14, colors.muted(), .80f, false);
         g.fill(x + 6, y + 29, x + w - 6, y + 30, colors.divider());
 
@@ -228,11 +231,9 @@ public final class ChestHaul {
             inventoryRow(g, f, card, y + 33 + i * 11, metric.label(), metric.value(), metric.best() ? colors.moneyText() : colors.text());
         }
         if (contents.fish() != 0 || contents.unknownBoxes() != 0) {
-            double net = sale.estimate().profitVsPlayerShops();
-            boolean unpriced = !sale.estimate().comparisonComplete();
-            inventoryRow(g, f, card, y + 70, "Profit vs shops",
-                    unpriced ? "Prices missing" : fmtIgm(net, false),
-                    unpriced || net == 0 ? colors.muted() : net < 0 ? colors.error() : colors.moneyText());
+            var profit = sale.estimate().profitDisplay(contents);
+            inventoryRow(g, f, card, y + 70, "Profit vs shops", profit.text(),
+                    profit.sign() == 0 ? colors.muted() : profit.sign() < 0 ? colors.error() : colors.moneyText());
         }
     }
 
@@ -281,16 +282,16 @@ public final class ChestHaul {
             });
     }
 
-    private record Sale(CurrentHaul.Value value, CurrentHaul.SellEstimate estimate, Metric[] metrics) {}
+    private record Sale(CurrentHaul.SellEstimate estimate, Metric[] metrics) {}
 
     private static Sale stats(CurrentHaul.Contents c, ToolkitConfig cfg, FishMarketPrices.State market) {
         var sell = c.value(cfg);
         var players = c.playerShops(cfg, market);
         var est = CurrentHaul.estimateSell(sell, players, cfg);
-        return new Sale(sell, est, new Metric[] {
-            new Metric("Base /sell", fmtIgm(sell.igm(), sell.partial()), COLOR_BASE, baseIcon(), sell.partial(), false),
-            new Metric("/sell · " + est.percent() + "%", fmtIgm(est.gross(), sell.partial()), COLOR_BOOSTED, boostedIcon(), sell.partial(), est.gross() > 0 && est.gross() >= players.igm()),
-            new Metric("Player shops", fmtIgm(players.igm(), players.partial()), COLOR_SHOPS, shopIcon(), players.partial(), players.igm() > 0 && players.igm() > est.gross())
+        return new Sale(est, new Metric[] {
+            new Metric("Base /sell", fmtIgm(sell.igm(), sell), COLOR_BASE, baseIcon(), sell.partial(), false),
+            new Metric("/sell · " + est.percent() + "%", fmtIgm(est.gross(), sell), COLOR_BOOSTED, boostedIcon(), sell.partial(), est.gross() > 0 && est.gross() >= players.igm()),
+            new Metric("Player shops", fmtIgm(players.igm(), players), COLOR_SHOPS, shopIcon(), players.partial(), players.igm() > 0 && players.igm() > est.gross())
         });
     }
 
@@ -427,42 +428,40 @@ public final class ChestHaul {
         var colors = ToolkitTheme.palette();
         var rail = p.right();
         int y = p.summaryY(), h = p.summaryHeight();
-        boolean empty = total.fish() == 0 && !sale.value().partial();
-        boolean unpriced = !sale.estimate().comparisonComplete();
-        double net = sale.estimate().profitVsPlayerShops();
+        var profit = sale.estimate().profitDisplay(total);
         if (style == Style.CARD) {
-            String amount = empty ? "No haul yet" : unpriced ? "Prices missing" : fmtIgm(net, false);
             String cost = CurrentHaul.SELL_BOOSTER_GC + " GC / " + CompactMoney.display(sale.estimate().boosterCost()) + " IGM booster";
-            ChestHaulIntegrated.profit(g, f, rail, y, amount, cost, empty || unpriced || net == 0 ? 0 : net < 0 ? -1 : 1);
+            ChestHaulIntegrated.profit(g, f, rail, y, profit.text(), cost, profit.sign());
             return;
         }
         if (style == Style.VANILLA) {
             int x = rail.x() + PAD, width = rail.width() - 2 * PAD;
             int start = y + (h - 30) / 2;
-            int tone = empty || unpriced || net == 0 ? ChestHaulSkin.MUTED : net < 0 ? ChestHaulSkin.LOSS : ChestHaulSkin.PROFIT;
+            int tone = profit.sign() == 0 ? ChestHaulSkin.MUTED : profit.sign() < 0 ? ChestHaulSkin.LOSS : ChestHaulSkin.PROFIT;
             ChestHaulSkin.inset(g, x, y, width, h);
             ChestHaulSkin.text(g, f, "Profit vs shops", x + 6, start, width - 12, ChestHaulSkin.MUTED, 0.78f);
-            ChestHaulSkin.text(g, f, empty ? "No haul yet" : unpriced ? "Prices missing" : fmtIgm(net, false),
+            ChestHaulSkin.text(g, f, profit.text(),
                 x + 6, start + 10, width - 12, tone, 1.12f);
             ChestHaulSkin.text(g, f, CurrentHaul.SELL_BOOSTER_GC + " GC · " + CompactMoney.display(sale.estimate().boosterCost()) + " IGM",
                 x + 6, start + 23, width - 12, ChestHaulSkin.MUTED, 0.69f);
             return;
         }
-        int accent = empty || unpriced || net == 0 ? colors.muted() : net < 0 ? colors.error() : colors.moneyText();
+        int accent = profit.sign() == 0 ? colors.muted() : profit.sign() < 0 ? colors.error() : colors.moneyText();
         inset(g, rail, y, h, colors.surface());
         g.fill(rail.x() + PAD + 2, y + 5, rail.x() + PAD + 4, y + h - 5, accent);
         int tx = rail.x() + PAD + 8, tw = rail.width() - 2 * PAD - 12;
         String label = rail.width() >= 108 ? "Profit vs shops · " + sale.estimate().boostedPercent() + "%" : "Profit vs shops";
         int start = y + (h - 29) / 2;
         drawFit(g, f, label, tx, start, tw, colors.muted(), 0.74f, false);
-        drawFit(g, f, empty ? "No haul yet" : unpriced ? "Prices missing" : fmtIgm(net, false),
+        drawFit(g, f, profit.text(),
             tx, start + 10, tw, accent, 1.14f, false);
         String cost = CurrentHaul.SELL_BOOSTER_GC + " GC · " + CompactMoney.display(sale.estimate().boosterCost()) + " IGM";
         drawFit(g, f, cost, tx, start + 23, tw, colors.muted(), 0.67f, false);
     }
 
-    private static String fmtIgm(double igm, boolean partial) {
-        return partial && igm == 0 ? "Unpriced" : (partial ? "~" : "") + CompactMoney.display(igm) + " IGM";
+    private static String fmtIgm(double igm, CurrentHaul.Value value) {
+        if (value.partial() && igm == 0) return value.unpricedFish() > 0 ? "Unpriced" : "—";
+        return (value.partial() ? "~" : "") + CompactMoney.display(igm) + " IGM";
     }
 
     private static void drawFit(GuiGraphicsExtractor g, Font f, String text, int x, int y, int maxW, int color, float baseScale, boolean shadow) {
