@@ -47,6 +47,7 @@ def main():
     parser = argparse.ArgumentParser(description="Render and exercise the 1.21.11 menus in an isolated Linux client")
     parser.add_argument('--profile', type=Path, help='Copy the configured pack into the disposable offline client')
     preview = parser.add_mutually_exclusive_group()
+    preview.add_argument('--overview', action='store_true', help='Exercise pinned cards and search across themes and layouts')
     preview.add_argument('--haul', action='store_true', help='Exercise Current Haul and capture its four layouts')
     preview.add_argument('--appearance', action='store_true', help='Exercise live menu and HUD appearance reloads')
     preview.add_argument('--rune-hud', action='store_true', help='Exercise rune cooldown cards in both themes and GUI sizes')
@@ -179,6 +180,7 @@ def main():
                 pack_fixture(downloads, '94d5e0e0-fd5c-4547-ad4c-d706e79bb261', 'Cached Complex pack', True)
             replacement = pack_fixture(downloads, '190783e0-cfac-4272-9070-b002d047a860', 'Updated Complex pack', False)
         args = ["-Xmx1G", "-Dtoolkit.preview=" + str(output), "-Dfabric.log.disableAnsi=true",
+                "-Dtoolkit.overviewPreviewOnly=" + str(cli.overview).lower(),
                 "-Dtoolkit.haulPreviewOnly=" + str(cli.haul).lower(),
                 "-Dtoolkit.appearancePreviewOnly=" + str(cli.appearance).lower(),
                 "-Dtoolkit.runeHudPreviewOnly=" + str(cli.rune_hud).lower(),

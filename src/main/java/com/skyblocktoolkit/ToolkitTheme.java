@@ -117,6 +117,18 @@ public final class ToolkitTheme {
         return Math.round(font.width(uiText(text)) * scale);
     }
 
+    static String ellipsize(Font font, Component styled, int width, float scale) {
+        if (width <= 0) return "";
+        int available = (int) (width / scale);
+        if (font.width(styled) * scale <= width) return styled.getString();
+        int remaining = available - font.width(Component.literal("…").withStyle(styled.getStyle()));
+        return remaining < 0 ? "" : font.substrByWidth(styled, remaining).getString() + "…";
+    }
+
+    static void boldLabel(GuiGraphicsExtractor g, Font font, String text, int x, int y, int width, int color, float scale) {
+        drawBoldText(g, font, ellipsize(font, uiBoldText(text), width, scale), x, y, color, scale, false);
+    }
+
     public static String clipText(Font font, Component text, int width) {
         if (width <= 0) return "";
         Component styled = Component.literal(text.getString()).withStyle(MENU_FONT);

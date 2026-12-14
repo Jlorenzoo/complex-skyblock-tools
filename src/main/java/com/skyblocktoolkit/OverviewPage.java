@@ -20,14 +20,40 @@ final class OverviewPage {
             new PinOption(OverviewPins.TREASURE, "Treasure chests", "Show the next spawn and recent discoveries."));
 
     record PinOption(String id, String label, String description) {}
-    record Row(String label, String value, boolean warning, boolean positive) {}
+    record Row(String label, String value, boolean warning, boolean positive, float fill) {
+        Row(String label, String value, boolean warning, boolean positive) {
+            this(label, value, warning, positive, -1);
+        }
+    }
     private record Card(String kicker, String title, String value, String footer,
                         ItemStack icon, List<Row> rows, boolean warning, boolean positive) {
         int height() { return cardHeight(rows.size()); }
     }
     record Grid(List<Integer> topOffsets, int height) {}
 
-    private OverviewPage() {}
+    private static final float ROW_SCALE = .72f;
+
+    private record MeasuredCard(Card card, int valueWidth) {
+        MeasuredCard(Card card, Font font) {
+            this(card, card.rows().stream().mapToInt(row -> OverviewPage.valueWidth(font, row.value())).max().orElse(0));
+        }
+    }
+
+    static int valueWidth(Font font, String value) {
+        return (int) Math.ceil(font.width(ToolkitTheme.uiText(value)) * ROW_SCALE);
+    }
+
+    private final List<MeasuredCard> cards;
+    private final Grid grid;
+
+    // One snapshot supplies both the scroll bounds and every frame until the next refresh.
+    OverviewPage(ToolkitConfig cfg, Font font, int width, long now) {
+        cards = pinOptions().stream().filter(pin -> isPinned(cfg, pin.id()))
+                .map(pin -> new MeasuredCard(card(cfg, pin, now), font)).toList();
+        grid = grid(cards.stream().map(c -> c.card().height()).toList(), width);
+    }
+
+    int height() { return grid.height(); }
 
     static List<PinOption> pinOptions() {
         var result = new ArrayList<>(DEFAULT_OPTIONS);
@@ -63,24 +89,9 @@ final class OverviewPage {
         return new Grid(List.copyOf(topOffsets), y - GAP);
     }
 
-    private static List<Card> cards(ToolkitConfig cfg) {
-        long now = System.currentTimeMillis();
-        return pinned(cfg).stream().map(pin -> card(cfg, pin, now)).toList();
-    }
-
-    private static Grid cardGrid(List<Card> cards, int width) {
-        return grid(cards.stream().map(Card::height).toList(), width);
-    }
-
-    static int height(ToolkitConfig cfg, int width) {
-        return cardGrid(cards(cfg), width).height();
-    }
-
-    static void render(GuiGraphicsExtractor g, Minecraft mc, ToolkitConfig cfg, int x, int y, int width, int clipTop, int clipBottom) {
+    void render(GuiGraphicsExtractor g, Minecraft mc, int x, int y, int width, int clipTop, int clipBottom) {
         if (width < 45) return;
         var colors = ToolkitTheme.palette();
-        var cards = cards(cfg);
-        var grid = cardGrid(cards, width);
         if (cards.isEmpty()) {
             ToolkitTheme.rounded(g, x, y, width, grid.height(), 5, colors.surface());
             text(g, mc.font, "Nothing pinned yet", x + 10, y + 9, width - 20, colors.text(), .9f);
@@ -90,18 +101,15 @@ final class OverviewPage {
         int columns = columns(width);
         int columnWidth = (width - (columns - 1) * GAP) / columns;
         for (int i = 0; i < cards.size(); i++) {
-            var card = cards.get(i);
+            var measured = cards.get(i);
+            var card = measured.card();
             int top = y + grid.topOffsets().get(i);
             if (top >= clipBottom || top + card.height() <= clipTop) continue;
             int col = i % columns;
             int edge = x + col * (columnWidth + GAP);
             int w = col + 1 == columns ? x + width - edge : columnWidth;
-            renderCard(g, mc.font, card, edge, top, w, colors, clipTop, clipBottom);
+            renderCard(g, mc.font, measured, edge, top, w, colors, clipTop, clipBottom);
         }
-    }
-
-    private static List<PinOption> pinned(ToolkitConfig cfg) {
-        return pinOptions().stream().filter(option -> isPinned(cfg, option.id())).toList();
     }
 
     private static Card card(ToolkitConfig cfg, PinOption pin, long now) {
@@ -133,7 +141,8 @@ final class OverviewPage {
         // Keep the familiar low-balance-first order, but make every tracked bank reachable.
         return banks.stream().sorted(Comparator.comparingInt(BankTrackerState.Bank::balance)
                         .thenComparing(BankTrackerState.Bank::island, String.CASE_INSENSITIVE_ORDER))
-                .map(b -> new Row(b.island(), b.balance() + "/" + b.capacity(), b.balance() < threshold, false)).toList();
+                .map(b -> new Row(b.island(), b.balance() + "/" + b.capacity(), b.balance() < threshold, false,
+                        b.capacity() > 0 ? Math.clamp((float) b.balance() / b.capacity(), 0f, 1f) : -1f)).toList();
     }
 
     private static Card chefCard(ToolkitConfig cfg, long now) {
@@ -153,11 +162,6 @@ final class OverviewPage {
     }
 
     record TreasureSummary(String value, String footer, boolean spawned, List<Row> rows) {}
-
-    static int treasureCardHeight(ToolkitConfig cfg, long now) {
-        return cfg.isOverviewPinned(OverviewPins.TREASURE)
-                ? cardHeight(TreasureChestTracker.STATE.discoveryCount(now, cfg.treasureDetailsSeconds)) : 0;
-    }
 
     private static Card treasureCard(ToolkitConfig cfg, long now) {
         var summary = treasureSummary(TreasureChestTracker.STATE, now, cfg.treasureDetailsSeconds,
@@ -209,25 +213,41 @@ final class OverviewPage {
 
     private static String count(int n, String word) { return n + " " + word + (n == 1 ? "" : "s"); }
 
-    private static void renderCard(GuiGraphicsExtractor g, Font f, Card c, int x, int y, int w, ToolkitPalette colors, int clipTop, int clipBottom) {
+    private static void renderCard(GuiGraphicsExtractor g, Font f, MeasuredCard measured, int x, int y, int w, ToolkitPalette colors, int clipTop, int clipBottom) {
+        var c = measured.card();
         int height = c.height();
-        ToolkitTheme.rounded(g, x, y, w, height, 5, colors.border());
-        ToolkitTheme.rounded(g, x + 1, y + 1, w - 2, height - 2, 4, colors.surface());
-        ToolkitTheme.rounded(g, x + 7, y + 7, 17, 17, 4, colors.recessed());
-        ToolkitTheme.drawItem(g, c.icon(), x + 9, y + 9, 13);
-        text(g, f, c.kicker(), x + 29, y + 5, w - 36, colors.muted(), .65f);
-        text(g, f, c.title(), x + 29, y + 14, w - 36, colors.text(), .88f);
-        text(g, f, c.value(), x + 8, y + 29, w - 16, c.warning() ? colors.error() : c.positive() ? colors.moneyText() : colors.accent(), 1.03f);
+        int accent = c.warning() ? colors.error() : c.positive() ? colors.moneyText() : colors.accent();
+        ToolkitTheme.card(g, x, y, w, height, 6, colors.surface(), colors.border());
+        ToolkitTheme.fillRound(g, x + 7, y + 6, 19, 19, 5, colors.recessed());
+        ToolkitTheme.drawItem(g, c.icon(), x + 9, y + 8, 15);
+        ToolkitTheme.boldLabel(g, f, c.title(), x + 31, y + 6, w - 38, colors.text(), .88f);
+        text(g, f, c.kicker(), x + 31, y + 17, w - 38, colors.muted(), .68f);
+
+        if (c.rows().isEmpty()) {
+            ToolkitTheme.fillRound(g, x + 7, y + 31, w - 14, height - 38, 5, colors.recessed());
+            ToolkitTheme.boldLabel(g, f, c.value(), x + 14, y + 43, w - 28, accent, 1.15f);
+            text(g, f, c.footer(), x + 14, y + 62, w - 28, colors.muted(), .75f);
+            return;
+        }
+
+        ToolkitTheme.boldLabel(g, f, c.value(), x + 8, y + 29, w - 16, accent, 1.06f);
         g.fill(x + 8, y + 44, x + w - 8, y + 45, colors.divider());
+        int valueWidth = Math.min((w - 16) / 2, measured.valueWidth());
         for (int i = 0; i < c.rows().size(); i++) {
-            var row = c.rows().get(i);
-            int right = x + w - 8;
-            float scale = .72f;
-            int n = Math.min((w - 16) / 2, ToolkitTheme.uiWidth(f, row.value(), scale));
             int rowY = y + 49 + i * ROW_HEIGHT;
             if (rowY + ROW_HEIGHT <= clipTop || rowY >= clipBottom) continue;
-            text(g, f, row.label(), x + 8, rowY, w - n - 20, colors.text(), scale);
-            text(g, f, row.value(), right - n, rowY, n, row.warning() ? colors.error() : row.positive() ? colors.moneyText() : colors.muted(), scale);
+            var row = c.rows().get(i);
+            int right = x + w - 8;
+            int n = Math.min(valueWidth, valueWidth(f, row.value()));
+            int labelWidth = w - valueWidth - 20;
+            if (row.fill() >= 0 && labelWidth >= 64) {
+                int barWidth = Math.min(42, labelWidth / 3);
+                ToolkitTheme.progressBar(g, right - valueWidth - 4 - barWidth, rowY + 2, barWidth, 3, 1,
+                        row.fill(), colors.track(), row.warning() ? colors.error() : colors.moneyText());
+                labelWidth -= barWidth + 4;
+            }
+            text(g, f, row.label(), x + 8, rowY, labelWidth, colors.text(), ROW_SCALE);
+            text(g, f, row.value(), right - n, rowY, n, row.warning() ? colors.error() : row.positive() ? colors.moneyText() : colors.muted(), ROW_SCALE);
         }
         text(g, f, c.footer(), x + 8, y + height - 11, w - 16, colors.muted(), .68f);
     }
@@ -235,13 +255,7 @@ final class OverviewPage {
     private static void text(GuiGraphicsExtractor g, Font f, String value, int x, int y,
                              int maxWidth, int color, float scale) {
         if (maxWidth < 5 || value.isBlank()) return;
-        if (ToolkitTheme.uiWidth(f, value, scale) > maxWidth) {
-            String cut = value;
-            while (!cut.isEmpty() && ToolkitTheme.uiWidth(f, cut + "…", scale) > maxWidth) {
-                cut = cut.substring(0, cut.offsetByCodePoints(cut.length(), -1));
-            }
-            value = cut + "…";
-        }
-        ToolkitTheme.drawText(g, f, value, x, y, color, scale, false);
+        ToolkitTheme.drawText(g, f, ToolkitTheme.ellipsize(f, ToolkitTheme.uiText(value), maxWidth, scale),
+                x, y, color, scale, false);
     }
 }

@@ -23,13 +23,13 @@ public final class EarningsHudStackTest {
         check(movedDown.equals(List.of(Row.HARVEST, Row.MONEY, Row.XP)), "Moving MONEY down swaps with HARVEST");
 
         // Active rows pack tightly without gaps in the configured order.
-        var activeFarming = EarningsHudStack.activeRows(movedDown, true, false, true);
+        var activeFarming = movedDown.stream().filter(row -> EarningsHudStack.visible(row, true, false, true)).toList();
         check(activeFarming.equals(List.of(Row.HARVEST, Row.MONEY)),
                 "Only active rows appear in configured order without gaps");
-        var activeFishing = EarningsHudStack.activeRows(movedDown, true, true, false);
+        var activeFishing = movedDown.stream().filter(row -> EarningsHudStack.visible(row, true, true, false)).toList();
         check(activeFishing.equals(List.of(Row.MONEY, Row.XP)),
                 "Fishing + XP stacks directly under each other when Harvest is inactive");
-        check(EarningsHudStack.activeRows(movedDown, false, false, false).isEmpty(),
+        check(movedDown.stream().filter(row -> EarningsHudStack.visible(row, false, false, false)).toList().isEmpty(),
                 "No active rows returns empty stack");
 
         // Geometry & bottom clamping.

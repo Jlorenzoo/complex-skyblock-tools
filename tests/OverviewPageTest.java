@@ -46,6 +46,8 @@ public final class OverviewPageTest {
                 "No bank vanishes below the old three-row cutoff");
         check(banks.get(2).warning() && !banks.get(3).warning() && banks.get(7).value().equals("1800/2500"),
                 "Every line keeps its own balance and threshold marker");
+        check(banks.getFirst().fill() == 1100f / 2500 && banks.getLast().fill() == 1800f / 2500,
+                "Meters follow the sorted banks and use their actual capacity");
         var treasure = new TreasureChestState();
         long now = 1_000_000;
         var unsynced = OverviewPage.treasureSummary(treasure, now, 120, true, false);

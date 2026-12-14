@@ -123,8 +123,11 @@ public final class EarningsHud {
     }
 
     public static int baseHeight(List<StatRow> rows, Style style) {
-        if (rows.isEmpty()) return 0;
-        int n = rows.size();
+        return baseHeight(rows.size(), style);
+    }
+
+    private static int baseHeight(int n, Style style) {
+        if (n == 0) return 0;
         return switch (style) {
             case CLEAN -> n * 14 - 2;
             case PANEL -> 6 + n * 13 - 2;
@@ -137,7 +140,10 @@ public final class EarningsHud {
     public static int scaledWidth(Font font, List<StatRow> rows, Style s, boolean icons, float sc) { return (int) Math.ceil(baseWidth(font, rows, s, icons) * sc); }
     public static int scaledHeight(List<StatRow> rows, Style s, float sc) { return (int) Math.ceil(baseHeight(rows, s) * sc); }
     public static int editorWidth(Minecraft mc) { var c = ToolkitConfig.get(); return scaledWidth(mc.font, previewRowsForEditor(), c.earningsHudStyle, c.earningsShowIcons, scale()); }
-    public static int editorHeight() { return scaledHeight(previewRowsForEditor(), ToolkitConfig.get().earningsHudStyle, scale()); }
+    public static int editorHeight() {
+        var c = ToolkitConfig.get();
+        return (int) Math.ceil(baseHeight(c.earningsHudOrder().size(), c.earningsHudStyle) * scale());
+    }
     public static int editorX(Minecraft mc, int vw) {
         var mc2 = ModConfig.getInstance(); int ew = editorWidth(mc);
         return HudAnchor.resolveX(ToolkitConfig.get().hudAnchor("earnings"), mc2.averageX(), mc2.averageY(), mc2.averageX(), ew, ew, vw, 2, 12);
@@ -160,9 +166,14 @@ public final class EarningsHud {
         var c = ToolkitConfig.get();
         float s = scale();
         int w = scaledWidth(mc.font, rows, c.earningsHudStyle, c.earningsShowIcons, s), h = scaledHeight(rows, c.earningsHudStyle, s);
-        var mc2 = ModConfig.getInstance(); var pin = c.hudAnchor("earnings");
-        int x = HudAnchor.resolveX(pin, mc2.averageX(), mc2.averageY(), mc2.averageX(), w, editorWidth(mc), g.guiWidth(), 2, 12);
-        int y = HudAnchor.resolveY(pin, mc2.averageX(), mc2.averageY(), mc2.averageY(), h, editorHeight(), g.guiHeight(), 2, 2);
+        var position = ModConfig.getInstance();
+        var pin = c.hudAnchor("earnings");
+        int savedX = position.averageX(), savedY = position.averageY();
+        // Only legacy absolute coordinates infer alignment from the full editor preview.
+        boolean pinned = pin != null && pin.matches(savedX, savedY);
+        int previewW = pinned || savedX < 0 ? w : editorWidth(mc);
+        int x = HudAnchor.resolveX(pin, savedX, savedY, savedX, w, previewW, g.guiWidth(), 2, 12);
+        int y = HudAnchor.resolveY(pin, savedX, savedY, savedY, h, pinned ? h : editorHeight(), g.guiHeight(), 2, 2);
         renderRowsAt(g, mc.font, rows, c.earningsHudStyle, c.earningsShowIcons, x, y, s);
         return new ScreenRectangle(x, y, w, h);
     }

@@ -1,80 +1,136 @@
 package com.skyblocktoolkit;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
-import java.util.function.*;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+
 /** Native keyboard/narration behavior, with themed actions, switches and navigation. */
 public final class ToolkitButton extends Button {
-    private final int kind;
+    private enum Kind {
+        ACTION, PRIMARY, NAV, SUB_TAB, PILL, TOGGLE, THEME, SETTING, SEASONAL, BREADCRUMB,
+        STAT, SESSION, TRASH, CLOSE
+    }
+
+    private final Kind kind;
     private final boolean selected;
     private final BooleanSupplier state;
-    private final String label,description,iconId;
+    private final String label, description, iconId;
     private ItemStack icon;
     private Supplier<String> value;
-    private String detailValue,lastSettingValue;
+    private String detailValue, lastSettingValue;
     private Boolean lastToggleState;
     private boolean dropdown;
     private BooleanSupplier dropdownOpen;
-    private ToolkitButton(int x,int y,int w,int h,String label,OnPress press,int kind,boolean selected,BooleanSupplier state,ItemStack icon,String description,String iconId){
-        super(x,y,w,h,Component.literal(label),press,DEFAULT_NARRATION);this.kind=kind;this.selected=selected;this.state=state;this.icon=icon;this.description=description;this.label=label;this.iconId=iconId;
+
+    private ToolkitButton(int x, int y, int w, int h, String label, OnPress press, Kind kind,
+                          boolean selected, BooleanSupplier state, ItemStack icon, String description, String iconId) {
+        super(x, y, w, h, Component.literal(label), press, DEFAULT_NARRATION);
+        this.kind = kind;
+        this.selected = selected;
+        this.state = state;
+        this.icon = icon;
+        this.description = description;
+        this.label = label;
+        this.iconId = iconId;
     }
-    public static ToolkitButton action(String label,OnPress press,int x,int y,int w,int h){return new ToolkitButton(x,y,w,h,label,press,0,false,null,null,null,null);}
-    public static ToolkitButton action(String label,String iconId,OnPress press,int x,int y,int w,int h){return new ToolkitButton(x,y,w,h,label,press,0,false,null,null,null,iconId);}
-    public static ToolkitButton primaryAction(String label,OnPress press,int x,int y,int w,int h){return new ToolkitButton(x,y,w,h,label,press,17,true,null,null,null,null);}
-    public static ToolkitButton pill(String label,OnPress press,int x,int y,int w,int h,boolean selected){return new ToolkitButton(x,y,w,h,label,press,15,selected,null,null,null,null);}
-    public static ToolkitButton subTab(String label,OnPress press,int x,int y,int w,int h,boolean selected){return new ToolkitButton(x,y,w,h,label,press,16,selected,null,null,null,null);}
-    public static ToolkitButton trashAction(String label,OnPress press,int x,int y,int w){
-        return new ToolkitButton(x,y,w,20,label,press,13,false,null,null,null,null);
+
+    public static ToolkitButton action(String label, OnPress press, int x, int y, int w, int h) {
+        return action(label, null, press, x, y, w, h);
     }
-    public static ToolkitButton closeAction(String label,OnPress press,int x,int y,int size){
-        return new ToolkitButton(x,y,size,size,label,press,14,false,null,null,null,null);
+
+    public static ToolkitButton action(String label, String iconId, OnPress press, int x, int y, int w, int h) {
+        return new ToolkitButton(x, y, w, h, label, press, Kind.ACTION, false, null, null, null, iconId);
     }
-    public static ToolkitButton nav(String label,OnPress press,int x,int y,int w,int h,boolean selected){return nav(label,null,press,x,y,w,h,selected);}
-    public static ToolkitButton nav(String label,String iconId,OnPress press,int x,int y,int w,int h,boolean selected){return new ToolkitButton(x,y,w,h,label,press,1,selected,null,null,null,iconId);}
+
+    public static ToolkitButton primaryAction(String label, OnPress press, int x, int y, int w, int h) {
+        return new ToolkitButton(x, y, w, h, label, press, Kind.PRIMARY, true, null, null, null, null);
+    }
+
+    public static ToolkitButton pill(String label, OnPress press, int x, int y, int w, int h, boolean selected) {
+        return new ToolkitButton(x, y, w, h, label, press, Kind.PILL, selected, null, null, null, null);
+    }
+
+    public static ToolkitButton subTab(String label, OnPress press, int x, int y, int w, int h, boolean selected) {
+        return new ToolkitButton(x, y, w, h, label, press, Kind.SUB_TAB, selected, null, null, null, null);
+    }
+
+    public static ToolkitButton trashAction(String label, OnPress press, int x, int y, int w) {
+        return new ToolkitButton(x, y, w, 20, label, press, Kind.TRASH, false, null, null, null, null);
+    }
+
+    public static ToolkitButton closeAction(String label, OnPress press, int x, int y, int size) {
+        return new ToolkitButton(x, y, size, size, label, press, Kind.CLOSE, false, null, null, null, null);
+    }
+
+    public static ToolkitButton nav(String label, OnPress press, int x, int y, int w, int h, boolean selected) {
+        return nav(label, null, press, x, y, w, h, selected);
+    }
+
+    public static ToolkitButton nav(String label, String iconId, OnPress press, int x, int y, int w, int h, boolean selected) {
+        return new ToolkitButton(x, y, w, h, label, press, Kind.NAV, selected, null, null, null, iconId);
+    }
+
     public static ToolkitButton toggle(String label, String description, OnPress press, int x, int y, int w, int h, BooleanSupplier state) {
-        return new ToolkitButton(x, y, w, h, label, press, 2, false, state, null, description, null);
+        return new ToolkitButton(x, y, w, h, label, press, Kind.TOGGLE, false, state, null, description, null);
     }
-    public static ToolkitButton themeSwitch(OnPress press,int x,int y,boolean lightMode){return new ToolkitButton(x,y,56,20,lightMode?"Light mode":"Dark mode",press,4,lightMode,null,null,null,null);}
-    public static ToolkitButton sessionCard(String date,String duration,String rate,OnPress press,int x,int y,int w){
-        var button=new ToolkitButton(x,y,w,26,date,press,12,false,null,null,duration,null);
-        button.detailValue=rate;
-        button.setMessage(Component.literal(date+" · "+duration+" · "+rate));
+
+    public static ToolkitButton themeSwitch(OnPress press, int x, int y, boolean lightMode) {
+        return new ToolkitButton(x, y, 56, 20, lightMode ? "Light mode" : "Dark mode", press, Kind.THEME, lightMode, null, null, null, null);
+    }
+
+    public static ToolkitButton sessionCard(String date, String duration, String rate, OnPress press, int x, int y, int w) {
+        var button = new ToolkitButton(x, y, w, 26, date, press, Kind.SESSION, false, null, null, duration, null);
+        button.detailValue = rate;
+        button.setMessage(Component.literal(date + " · " + duration + " · " + rate));
         return button;
     }
-    public static ToolkitButton statCard(String label,String value,String details,ItemStack icon,boolean summary,int x,int y,int w){
-        var button=new ToolkitButton(x,y,w,summary?40:32,label,b->{},11,summary,null,icon,details,null);
-        button.detailValue=value;
-        button.active=false;
-        button.setMessage(Component.literal(label+" · "+value+" · "+details));
+
+    public static ToolkitButton statCard(String label, String value, String details, ItemStack icon, boolean summary, int x, int y, int w) {
+        var button = new ToolkitButton(x, y, w, summary ? 40 : 32, label, b -> {}, Kind.STAT, summary, null, icon, details, null);
+        button.detailValue = value;
+        button.active = false;
+        button.setMessage(Component.literal(label + " · " + value + " · " + details));
         return button;
     }
-    public static ToolkitButton seasonalCard(String name,String subtitle,ItemStack icon,boolean expanded,OnPress press,int x,int y,int w){
-        return new ToolkitButton(x,y,w,32,name,press,6,expanded,null,icon,subtitle,null);
+
+    public static ToolkitButton seasonalCard(String name, String subtitle, ItemStack icon, boolean expanded, OnPress press, int x, int y, int w) {
+        return new ToolkitButton(x, y, w, 32, name, press, Kind.SEASONAL, expanded, null, icon, subtitle, null);
     }
+
     public static ToolkitButton breadcrumb(String back, String current, OnPress press, int x, int y, int w) {
-        var button = new ToolkitButton(x, y, w, 20, back, press, 9, false, null, null, current, null);
+        var button = new ToolkitButton(x, y, w, 20, back, press, Kind.BREADCRUMB, false, null, null, current, null);
         button.setMessage(Component.literal(back + " / " + current));
         return button;
     }
-    public static ToolkitButton setting(String label,Supplier<String> value,OnPress press,int x,int y,int w){
-        var button=new ToolkitButton(x,y,w,20,label+": "+value.get(),press,5,false,null,null,label,null);
-        button.value=value;button.lastSettingValue=value.get();return button;
-    }
-    public static ToolkitButton dropdown(String label,Supplier<String> value,OnPress press,int x,int y,int w){
-        var button=setting(label,value,press,x,y,w);
-        button.dropdown=true;
+
+    public static ToolkitButton setting(String label, Supplier<String> value, OnPress press, int x, int y, int w) {
+        String current = value.get();
+        var button = new ToolkitButton(x, y, w, 20, label + ": " + current, press, Kind.SETTING, false, null, null, label, null);
+        button.value = value;
+        button.lastSettingValue = current;
         return button;
     }
-    public ToolkitButton expanded(BooleanSupplier expanded){
-        this.dropdownOpen=expanded;
+
+    public static ToolkitButton dropdown(String label, Supplier<String> value, OnPress press, int x, int y, int w) {
+        var button = setting(label, value, press, x, y, w);
+        button.dropdown = true;
+        return button;
+    }
+
+    public ToolkitButton expanded(BooleanSupplier expanded) {
+        this.dropdownOpen = expanded;
         return this;
     }
-    public ToolkitButton sprite(ItemStack stack){
-        this.icon=stack;
+
+    public ToolkitButton sprite(ItemStack stack) {
+        this.icon = stack;
         return this;
     }
+
     private static void renderBreadcrumb(GuiGraphicsExtractor g,net.minecraft.client.gui.Font font,int x,int y,int w,int h,boolean hover,boolean focused,boolean active,String backLabel,String currentLabel){
         var palette=ToolkitTheme.palette();
         boolean hot=hover&&active;
@@ -93,11 +149,11 @@ public final class ToolkitButton extends Button {
         var palette=ToolkitTheme.palette();
         int x=getX(),y=getY(),w=getWidth(),h=getHeight();
         int borderColor=isFocused()?palette.accent():hover?palette.accentTrack():palette.border();
-        if(kind==9){
+        if (kind == Kind.BREADCRUMB) {
             renderBreadcrumb(g,font,x,y,w,h,isHoveredOrFocused(),isFocused(),active,label,description);
             return;
         }
-        if(kind==16){
+        if (kind == Kind.SUB_TAB) {
             if(selected){
                 g.fill(x+4,y+h-2,x+w-4,y+h,palette.brand());
             }else if(hover){
@@ -105,12 +161,12 @@ public final class ToolkitButton extends Button {
             }
             if(isFocused())ToolkitTheme.outlineRound(g,x,y,w,h-2,4,palette.accent());
             String clipped=ToolkitTheme.clipText(font,Component.literal(label),Math.max(0,w-8));
-            int color=selected?palette.text():hover?palette.text():palette.muted();
+            int color=selected || hover ? palette.text() : palette.muted();
             if(selected)ToolkitTheme.drawBoldText(g,font,clipped,x+(w-ToolkitTheme.boldWidth(font,clipped,ToolkitTheme.MENU_TEXT_SCALE))/2f,y+(h-10)/2f,color,ToolkitTheme.MENU_TEXT_SCALE,false);
             else ToolkitTheme.text(g,font,clipped,x+(w-ToolkitTheme.textWidth(font,clipped))/2,y+(h-10)/2,color);
             return;
         }
-        if(kind==17){
+        if (kind == Kind.PRIMARY) {
             int fill=active?(hover?palette.accent():palette.accentTrack()):palette.surface();
             int outline=isFocused()?palette.text():active?palette.accent():palette.border();
             ToolkitTheme.card(g,x,y,w,h,5,fill,outline);
@@ -118,7 +174,7 @@ public final class ToolkitButton extends Button {
             ToolkitTheme.text(g,font,text,x+(w-ToolkitTheme.textWidth(font,text))/2,y+(h-8)/2,active?palette.onAccent():palette.muted());
             return;
         }
-        if(kind==5){
+        if (kind == Kind.SETTING) {
             String current=value.get();
             if(!current.equals(lastSettingValue)){
                 lastSettingValue=current;
@@ -151,7 +207,7 @@ public final class ToolkitButton extends Button {
             }
             return;
         }
-        if(kind==15){
+        if (kind == Kind.PILL) {
             int fill=selected?(hover?palette.hover():palette.accentSurface()):(hover?palette.hover():palette.surface());
             int pillBorder=isFocused()?palette.accent():selected?(hover?palette.accent():palette.accentTrack()):(hover?palette.accentTrack():palette.border());
             ToolkitTheme.card(g,x,y,w,h,5,fill,pillBorder);
@@ -160,7 +216,7 @@ public final class ToolkitButton extends Button {
             ToolkitTheme.text(g,font,text,x+(w-ToolkitTheme.textWidth(font,text))/2,y+(h-8)/2,textColor);
             return;
         }
-        if(kind==4){
+        if (kind == Kind.THEME) {
             ToolkitTheme.fillRound(g,x,y,w,h,h/2,palette.recessed());
             ToolkitTheme.outlineRound(g,x,y,w,h,h/2,isFocused()?palette.accent():hover?palette.accentTrack():palette.border());
             int segment=(w-4)/2;
@@ -169,7 +225,7 @@ public final class ToolkitButton extends Button {
             ToolkitTheme.navIcon(g,"moon",x+2+segment+(segment-10)/2,y+(h-10)/2,10,selected?palette.muted():palette.onAccent());
             return;
         }
-        if(kind==1){
+        if (kind == Kind.NAV) {
             boolean compactTab=w<72;
             if(compactTab){
                 if(selected){
@@ -190,7 +246,7 @@ public final class ToolkitButton extends Button {
                     ToolkitTheme.fillRound(g,x,y,w,h,5,palette.surface());
                 }
                 if(isFocused())ToolkitTheme.outlineRound(g,x,y,w,h,5,palette.accent());
-                int textColor=selected?palette.text():hover?palette.text():palette.muted();
+                int textColor=selected || hover ? palette.text() : palette.muted();
                 int pad=iconId!=null?24:10;
                 if(iconId!=null){
                     ToolkitTheme.navIcon(g,iconId,x+9,y+(h-10)/2,10,selected?palette.accent():hover?palette.text():palette.muted());
@@ -200,7 +256,7 @@ public final class ToolkitButton extends Button {
             }
             return;
         }
-        if(kind==14){
+        if (kind == Kind.CLOSE) {
             if(hover)ToolkitTheme.fillRound(g,x,y,w,h,4,palette.hover());
             if(isFocused()||hover)ToolkitTheme.outlineRound(g,x,y,w,h,4,isFocused()?palette.accent():palette.border());
             int cx=x+w/2,cy=y+h/2,color=hover?palette.text():palette.muted();
@@ -208,11 +264,11 @@ public final class ToolkitButton extends Button {
             ToolkitTheme.line(g,cx-3,cy+3,cx+3,cy-3,color);
             return;
         }
-        if(kind!=6&&kind!=11&&kind!=12){
-            int radius=kind==2?6:5;
-            ToolkitTheme.card(g,x,y,w,h,radius,hover?palette.hover():palette.surface(),kind==2?(isFocused()?palette.accent():hover?palette.accentTrack():palette.border()):borderColor);
+        if (kind != Kind.SEASONAL && kind != Kind.STAT && kind != Kind.SESSION) {
+            int radius = kind == Kind.TOGGLE ? 6 : 5;
+            ToolkitTheme.card(g,x,y,w,h,radius,hover?palette.hover():palette.surface(),borderColor);
         }
-        if(kind==13){
+        if (kind == Kind.TRASH) {
             int cx=x+w/2,cy=y+h/2,color=hover?palette.error():palette.muted();
             g.fill(cx-1,cy-5,cx+2,cy-4,color);
             g.fill(cx-5,cy-4,cx+6,cy-3,color);
@@ -223,7 +279,7 @@ public final class ToolkitButton extends Button {
             g.fill(cx+1,cy-1,cx+2,cy+3,color);
             return;
         }
-        if(kind==2){
+        if (kind == Kind.TOGGLE) {
             boolean enabled=state.getAsBoolean();
             if(lastToggleState==null||lastToggleState!=enabled){
                 lastToggleState=enabled;
@@ -239,7 +295,7 @@ public final class ToolkitButton extends Button {
             if(!enabled)ToolkitTheme.outlineRound(g,x+w-30,cy-6,24,12,6,palette.border());
             ToolkitTheme.circle(g,x+w-(enabled?16:28),cy-4,8,palette.onAccent());return;
         }
-        if (kind == 6) {
+        if (kind == Kind.SEASONAL) {
             ToolkitTheme.card(g, x, y, w, h, 6, hover ? palette.hover() : palette.surface(),
                 selected && !hover && !isFocused() ? palette.elevatedBorder() : borderColor);
             boolean hasIcon = icon != null && !icon.isEmpty();
@@ -257,14 +313,14 @@ public final class ToolkitButton extends Button {
                 hover ? palette.accent() : palette.muted());
             return;
         }
-        if(kind==11||kind==12){
+        if (kind == Kind.STAT || kind == Kind.SESSION) {
             int fill=selected?palette.accentSurface():hover?palette.hover():palette.surface();
             int outline=isFocused()?palette.accent():selected||hover?palette.accentTrack():palette.border();
             ToolkitTheme.card(g,x,y,w,h,6,fill,outline);
-            if(kind==11&&selected){
+            if (kind == Kind.STAT && selected) {
                 ToolkitTheme.fillRound(g,x+3,y+5,2,h-10,1,palette.brand());
             }
-            if(kind==12){
+            if (kind == Kind.SESSION) {
                 int textY=y+(h-8)/2;
                 int rateWidth=ToolkitTheme.textWidth(font,detailValue);
                 int rateX=x+w-rateWidth-24;
@@ -294,16 +350,5 @@ public final class ToolkitButton extends Button {
             return;
         }
         ToolkitTheme.text(g,font,text,x+(w-tw)/2,y+(h-8)/2,active?palette.text():palette.muted());
-    }
-    private static void sun(GuiGraphicsExtractor g,int cx,int cy,int color){
-        ToolkitTheme.rounded(g,cx-3,cy-3,6,6,3,color);
-        g.fill(cx-1,cy-7,cx+1,cy-5,color);g.fill(cx-1,cy+5,cx+1,cy+7,color);
-        g.fill(cx-7,cy-1,cx-5,cy+1,color);g.fill(cx+5,cy-1,cx+7,cy+1,color);
-        g.fill(cx-5,cy-5,cx-4,cy-4,color);g.fill(cx+4,cy-5,cx+5,cy-4,color);
-        g.fill(cx-5,cy+4,cx-4,cy+5,color);g.fill(cx+4,cy+4,cx+5,cy+5,color);
-    }
-    private static void moon(GuiGraphicsExtractor g,int cx,int cy,int color,int background){
-        ToolkitTheme.rounded(g,cx-5,cy-6,11,12,5,color);
-        ToolkitTheme.rounded(g,cx-1,cy-7,9,10,4,background);
     }
 }

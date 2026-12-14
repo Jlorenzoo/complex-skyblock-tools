@@ -166,11 +166,12 @@ public class BoosterHudOverlay implements HudElement {
 
     private static void renderEarningsStack(GuiGraphicsExtractor g, Minecraft mc, long now, boolean showCropMoney, String fishLabel, boolean showXp, boolean showHarvest, boolean expanded, boolean defer) {
         boolean showMoney = showCropMoney || (fishLabel != null && !fishLabel.isEmpty());
-        var active = EarningsHudStack.activeRows(ToolkitConfig.get().earningsHudOrder(), showMoney, showXp, showHarvest);
-        if (active.isEmpty()) return;
+        if (!showMoney && !showXp && !showHarvest) return;
+        var order = ToolkitConfig.get().earningsHudOrder();
         BoosterStatsManager.CropIncome cropIncome = null;
-        var rows = new ArrayList<EarningsHud.StatRow>(active.size());
-        for (var row : active) {
+        var rows = new ArrayList<EarningsHud.StatRow>(order.size());
+        for (var row : order) {
+            if (!EarningsHudStack.visible(row, showMoney, showXp, showHarvest)) continue;
             switch (row) {
                 case MONEY -> {
                     if (showCropMoney) { cropIncome = BoosterStatsManager.cropIncome(now); rows.add(EarningsHud.cropMoneyRow(cropIncome.label(), cropIncome.cashReady() || cropIncome.realmCrops() > 0, cropIncome.keys() > 0)); }

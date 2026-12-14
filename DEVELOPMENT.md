@@ -174,6 +174,15 @@ checks after one minute. It notifies in chat after entering a world. `/toolkit u
 refreshes a previously up-to-date result; available updates still require clicking
 to download and a restart to activate.
 
+### Overview and search
+
+Run `python3 tests/run_menu_linux.py --overview --profile PATH` with the remapped
+smoke jar. The disposable client checks search headings and captures pinned cards
+at both scroll limits in full and compact layouts and both themes. Overview uses
+one snapshot for card measurements and rendering, refreshed every 200 ms and on
+bank changes. The bank meters use the reported capacity and low-balance threshold.
+Keep search entries static so their normalized text can be indexed once.
+
 ### Live menu and HUD appearance
 
 Edit `config/complexify-appearance.json` in the active Minecraft instance to

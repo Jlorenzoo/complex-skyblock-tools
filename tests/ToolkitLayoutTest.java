@@ -29,6 +29,12 @@ public final class ToolkitLayoutTest {
   Set<Integer> searchPages=ToolkitSearch.ENTRIES.stream().map(ToolkitSearch.Entry::page).collect(Collectors.toSet());
   if(!searchPages.equals(expectedPages.keySet()))
    throw new AssertionError("Expected 9 search pages "+expectedPages.keySet()+" but got "+searchPages);
+  if(!ToolkitSearch.find("earnings hud style").stream().anyMatch(e->e.heading().equals("HUD & Overlays / Earnings HUD")))
+   throw new AssertionError("Search paths omit duplicate category names");
+  if(!ToolkitSearch.find("manage pins").getFirst().heading().equals("Overview"))
+   throw new AssertionError("Sectionless results show just the category");
+  if(!ToolkitSearch.find("cooked cod /sell").stream().anyMatch(e->e.heading().equals("Prices / Fish / Shop")))
+   throw new AssertionError("Fish search results include the pane label");
   for(var entry:ToolkitSearch.ENTRIES){
    if(!expectedPages.get(entry.page()).equals(entry.category()))
     throw new AssertionError("Page/category mismatch for "+entry.title()+": "+entry.page()+" vs "+entry.category());

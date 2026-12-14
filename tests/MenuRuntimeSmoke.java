@@ -51,6 +51,78 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
     private static final String FORMATTED_NAME = "&f✥ Void &5Hoe ✥";
     private static final String FORMATTED_LORE = "&c✦ &#54ACD2&lGreedy &nGreens &r&#54ACD2XVI";
 
+    private void overviewPreview(Minecraft mc, int step) throws Exception {
+        var cfg = ToolkitConfig.get();
+        if (step == 0) {
+            for (var option : OverviewPage.pinOptions()) {
+                boolean standard = !option.id().startsWith(OverviewPins.GROUP_PREFIX);
+                if (cfg.isOverviewPinned(option.id()) != standard) cfg.toggleOverviewPin(option.id());
+            }
+            long now = System.currentTimeMillis();
+            for (String value : java.util.List.of("320/2500", "14:52", "207.36M")) {
+                var styled = ToolkitTheme.uiText(value);
+                int width = OverviewPage.valueWidth(mc.font, value);
+                check(ToolkitTheme.ellipsize(mc.font, styled, width, .72f).equals(value),
+                        "Fractional widths preserve complete Overview values");
+            }
+            cfg.bankThreshold = 500;
+            BankTracker.STATE.clear();
+            BankTracker.STATE.setBank("Orchard", 2061, 2500, now);
+            BankTracker.STATE.setBank("Sunrise Island", 320, 2500, now);
+            BankTracker.STATE.setBank("Northern Isles", 1840, 2500, now);
+            cfg.chefTimerEnabled = true;
+            ChefTimerTracker.STATE.reset();
+            ChefTimerTracker.STATE.setCurrentIsland("Orchard");
+            ChefTimerTracker.STATE.onChatStart("✔ Deposited 10 ingredients.", now - 21_602_000L, true, 21600);
+            ChefTimerTracker.STATE.tickReady(now, true);
+            ChefTimerTracker.STATE.setCurrentIsland("Sunrise Island");
+            ChefTimerTracker.STATE.onChatStart("✔ Deposited 12 ingredients.", now - 20_706_000L, true, 21600);
+            TreasureChestTracker.STATE.reset();
+            TreasureChestTracker.STATE.sync(3337, now);
+            CurrentHaul.get().reset();
+            cfg.setShopFishPrice(PriceSettings.Item.COD, 100000);
+            cfg.setHaulSellBonus(SellBonus.BOOSTER, false);
+            CurrentHaul.get().capture("Reef", new CurrentHaul.Contents(1728, 0, 0, 0, 0, 0, 0));
+        }
+        if (step >= 16) {
+            if (Files.exists(output.resolve("screenshots/search-light-compact.png"))) {
+                Files.writeString(output.resolve("PASS.txt"), "PASS: pinned Overview, scrolling and search in both themes and sizes\n");
+                System.exit(0);
+            }
+            return;
+        }
+        boolean compact = step >= 8, light = step % 8 >= 4;
+        String suffix = (light ? "light" : "dark") + (compact ? "-compact" : "-full");
+        switch (step % 4) {
+            case 0 -> {
+                cfg.lightMode = light;
+                mc.getWindow().setWindowed(compact ? 1000 : 1280, 800);
+                mc.options.guiScale().set(compact ? 3 : 2);
+                mc.resizeGui();
+                mc.setScreenAndShow(new ToolkitScreen(null, ToolkitScreen.OVERVIEW_PAGE));
+            }
+            case 1 -> {
+                assertControls(mc);
+                visibleWidget(mc, "Manage pins");
+                capture(mc, "overview-" + suffix);
+                scrollBottom(mc);
+            }
+            case 2 -> {
+                assertControls(mc);
+                capture(mc, "overview-end-" + suffix);
+                search(mc, "manage pins");
+                visibleWidget(mc, "Manage pins");
+                check(mc.gui.screen().children().stream().noneMatch(widget ->
+                        widget instanceof Button b && b.getMessage().getString().contains(" / null")),
+                        "Sectionless results never display a null path");
+            }
+            case 3 -> {
+                assertControls(mc);
+                capture(mc, "search-" + suffix);
+            }
+        }
+    }
+
     private void haulPreview(Minecraft mc, int step) throws Exception {
         var haul = CurrentHaul.get();
         int sample = step / 14;
@@ -1887,8 +1959,9 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 mc.getWindow().setWindowed(sample >= 2 ? 1000 : 1280, 800);
                 mc.options.guiScale().set(sample >= 2 ? 3 : 2);
                 mc.resizeGui();
-                mc.setScreenAndShow(new ToolkitScreen(null, 4, "Earnings"));
-                pressTopic(mc, "Earnings appearance");
+                mc.setScreenAndShow(new ToolkitScreen(null, 4));
+                search(mc, "earnings hud style");
+                pressTopic(mc, "HUD & Overlays / Earnings HUD");
                 assertControls(mc);
             }
             case 1 -> {
@@ -1920,7 +1993,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     default -> EarningsHud.Style.HORIZONTAL;
                 };
                 selectDropdown(mc, "Earnings HUD style", style.ordinal());
-                pressTopic(mc, "Move earnings HUD");
+                pressTopic(mc, "Edit HUD");
                 var screen = mc.gui.screen();
                 int x = EarningsHud.editorX(mc, screen.width) + 10;
                 int y = EarningsHud.editorY(screen.height) + 6;
@@ -2135,6 +2208,11 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 if(mc.gui.overlay()!=null||++ticks<100)return;
                 if(ticks==100) ToolkitConfig.get().hudGridMode=HudSnapGrid.Mode.FREE;
                 if(ticks%Integer.getInteger("toolkit.menuTickInterval",20)!=0)return;
+                if (Boolean.getBoolean("toolkit.overviewPreviewOnly")) {
+                    mc.setWindowActive(true);
+                    overviewPreview(mc, stage++);
+                    return;
+                }
                 if(Boolean.getBoolean("toolkit.readmeShowcase")) {
                     mc.setWindowActive(true);
                     readmeShowcase(mc, stage++);

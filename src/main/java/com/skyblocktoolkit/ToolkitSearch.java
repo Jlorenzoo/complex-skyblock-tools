@@ -13,12 +13,16 @@ public final class ToolkitSearch {
         public String category() { return ToolkitScreen.categoryTitle(page); }
         public String title() { return category() + " / " + setting; }
 
-        private boolean matches(String[] terms) {
-            String haystack = (title() + " " + (section == null ? "" : section + " " + ToolkitScreen.sectionLabel(page, section)) + (subPage == null ? "" : " " + subPage) + " " + keywords).toLowerCase(Locale.ROOT);
-            for (String term : terms) {
-                if (!haystack.contains(term)) return false;
-            }
-            return true;
+        public String heading() {
+            String category = category();
+            String topic = ToolkitScreen.sectionLabel(page, section);
+            return category + (topic == null || category.equals(topic) ? "" : " / " + topic)
+                    + (subPage == null ? "" : " / " + subPage);
+        }
+
+        private String searchText() {
+            return (title() + " " + (section == null ? "" : section + " " + ToolkitScreen.sectionLabel(page, section))
+                    + (subPage == null ? "" : " " + subPage) + " " + keywords).toLowerCase(Locale.ROOT);
         }
     }
 
@@ -225,9 +229,19 @@ public final class ToolkitSearch {
         new Entry(6,"Updates","Check for updates","mod version update manager download check releases startup")
     );
 
+    private record IndexedEntry(Entry entry, String text) {
+        boolean matches(String[] terms) {
+            for (String term : terms) if (!text.contains(term)) return false;
+            return true;
+        }
+    }
+
+    private static final List<IndexedEntry> INDEX = ENTRIES.stream()
+            .map(entry -> new IndexedEntry(entry, entry.searchText())).toList();
+
     public static List<Entry> find(String query) {
         String[] terms = query.toLowerCase(Locale.ROOT).strip().split("\\s+");
-        return ENTRIES.stream().filter(entry -> entry.matches(terms)).toList();
+        return INDEX.stream().filter(entry -> entry.matches(terms)).map(IndexedEntry::entry).toList();
     }
 
     private ToolkitSearch() {}

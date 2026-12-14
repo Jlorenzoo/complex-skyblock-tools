@@ -42,7 +42,7 @@ public final class ToolkitScreen extends Screen {
     private record SubTab(String label, String compact, String summary) {}
     private record FishPane(String topic, String label, String compact, String summary) {}
     private record SidebarLabel(String text, int y) {}
-    private record SearchTopic(int page, String category, String section, String subPage) {}
+    private record SearchTopic(int page, String heading, String section, String subPage) {}
     private record HaulAmount(int top, String title, String amount, ItemStack icon, int titleColor, int amountColor, int offset, int width, int height) {}
     private record Panel(int top, int height, int offset, int width) {
         Panel(int top, int height) { this(top, height, 0, -1); }
@@ -356,13 +356,14 @@ public final class ToolkitScreen extends Screen {
     }
 
     private FooterUpdateButton footerUpdateButton;
+    private final String versionLabel = "v" + UpdateManager.getCurrentVersion();
 
     @Override protected void init() {
         appearance = ToolkitAppearance.menu();
         dropdown = null; draggingScrollbar = false;
         layout = ToolkitLayout.hub(width, height, appearance);
         topicBack = null; haulResetButton = null; bankNewGroupField = null; bankRenameField = null; subTabButtons.clear(); navButtons.clear(); sidebarLabels.clear();
-        controls.clear(); statsItemTooltips.clear(); labels.clear(); dividers.clear(); haulAmounts.clear(); panels.clear(); contentStages.clear(); settingFields.clear(); stylePreview = null; contentHeight = 0;
+        controls.clear(); statsItemTooltips.clear(); labels.clear(); dividers.clear(); haulAmounts.clear(); panels.clear(); contentStages.clear(); settingFields.clear(); stylePreview = null; overviewSnapshot = null; contentHeight = 0;
         footerUpdateButton = null;
         if (page == 5) return;
         int x = layout.x(), y = layout.y(), w = layout.width();
@@ -401,7 +402,7 @@ public final class ToolkitScreen extends Screen {
         }
         boolean spacious = h >= 350;
         int labelGap = spacious ? 10 : 8, pitch = spacious ? 22 : 19, curY = y + (spacious ? 72 : 67);
-        int[] groupStarts = {1, 3, 7}; String[] groupTitles = {"GAMEPLAY", "ECONOMY", "INTERFACE"}; int gIdx = 0;
+        int[] groupStarts = {1, 4, 7}; String[] groupTitles = {"GAMEPLAY", "ECONOMY", "INTERFACE"}; int gIdx = 0;
         for (int i = 0; i < CATEGORIES.size(); i++) {
             if (gIdx < groupStarts.length && i == groupStarts[gIdx]) {
                 if (i > 0) curY += spacious ? 6 : 3;
@@ -447,7 +448,7 @@ public final class ToolkitScreen extends Screen {
         subTabButtons.forEach(this::removeBodyWidget);
         subTabButtons.clear(); hasSubTabBar = false;
         controls.forEach(c -> removeBodyWidget(c.widget()));
-        controls.clear(); statsItemTooltips.clear(); labels.clear(); dividers.clear(); haulAmounts.clear(); panels.clear(); contentStages.clear(); settingFields.clear(); stylePreview = null; contentHeight = 0;
+        controls.clear(); statsItemTooltips.clear(); labels.clear(); dividers.clear(); haulAmounts.clear(); panels.clear(); contentStages.clear(); settingFields.clear(); stylePreview = null; overviewSnapshot = null; contentHeight = 0;
     }
 
     private void removeBodyWidget(AbstractWidget widget) {
@@ -593,7 +594,7 @@ public final class ToolkitScreen extends Screen {
     private void buildSearchResults() {
         var groups = new LinkedHashMap<SearchTopic, Set<String>>();
         for (var e : ToolkitSearch.find(query)) {
-            groups.computeIfAbsent(new SearchTopic(e.page(), e.category(), e.section(), e.subPage()), k -> new HashSet<>()).add(e.setting());
+            groups.computeIfAbsent(new SearchTopic(e.page(), e.heading(), e.section(), e.subPage()), k -> new HashSet<>()).add(e.setting());
         }
         if (groups.isEmpty()) {
             int top = emptyCard(0, "No settings matching \"" + query.strip() + "\"", "Try a quick suggestion or another keyword:");
@@ -609,9 +610,7 @@ public final class ToolkitScreen extends Screen {
         searchTop = 0;
         for (var entry : groups.entrySet()) {
             var t = entry.getKey();
-            String section = sectionLabel(t.page(), t.section());
-            String heading = t.category() + " / " + section + (t.subPage() == null ? "" : " / " + t.subPage());
-            var header = addRenderableWidget(new SearchHeaderButton(heading, layout.bodyX(), layout.bodyY(), layout.bodyWidth(),
+            var header = addRenderableWidget(new SearchHeaderButton(t.heading(), layout.bodyX(), layout.bodyY(), layout.bodyWidth(),
                 b -> openTarget(t.page(), t.section(), t.subPage())));
             controls.add(new Control(header, searchTop, 16)); contentHeight = Math.max(contentHeight, searchTop + 16); searchTop += 18;
             searchTopic = t; searchSettings = entry.getValue();
@@ -1317,7 +1316,9 @@ public final class ToolkitScreen extends Screen {
         }
     }
 
-    private int overviewTreasureHeight;
+    private static final long OVERVIEW_REFRESH_MS = 200;
+    private OverviewPage overviewSnapshot;
+    private long overviewUpdated;
 
     private void overview() {
         var cfg = ToolkitConfig.get();
@@ -1339,10 +1340,10 @@ public final class ToolkitScreen extends Screen {
         pair(() -> "Manage pins", () -> openTarget(OVERVIEW_PAGE, null, "Manage pins"),
             () -> "Fish price history", () -> openTarget(PRICES_PAGE, FISH_HISTORY, null), 5);
         lastBankRev = BankTracker.STATE.revision();
-        overviewTreasureHeight = OverviewPage.treasureCardHeight(cfg, System.currentTimeMillis());
-        int height = OverviewPage.height(cfg, layout.bodyWidth());
-        addContentStage(30, height, (g, mc, x, y, w, h) ->
-            OverviewPage.render(g, mc, cfg, x, y, w, layout.bodyY(), layout.footerY()));
+        overviewUpdated = System.currentTimeMillis();
+        overviewSnapshot = new OverviewPage(cfg, font, layout.bodyWidth(), overviewUpdated);
+        addContentStage(30, overviewSnapshot.height(), (g, mc, x, y, w, h) ->
+            overviewSnapshot.render(g, mc, x, y, w, layout.bodyY(), layout.bodyY() + layout.viewport()));
     }
 
     private void addContentStage(int top, int height, StageRenderer render) {
@@ -2114,17 +2115,49 @@ public final class ToolkitScreen extends Screen {
             if ((showRate && rateTestWasActive && !actRate) || ((actRate || actItem || actBoost) && now - statsUpdated >= (actRate ? 500 : 1000))) {
                 statsUpdated = now; lastItemStatsRev = iRev; lastBoosterRev = bRev; refreshBody();
             }
-            if (((page == 2 && "Bank tracker".equals(act)) || page == OVERVIEW_PAGE)
-                    && !editingSetting() && !isDragging() && (BankTracker.STATE.revision() != lastBankRev
-                    || page == OVERVIEW_PAGE && overviewTreasureHeight != OverviewPage.treasureCardHeight(ToolkitConfig.get(), now))) {
-                lastBankRev = BankTracker.STATE.revision();
+            boolean bankChanged = BankTracker.STATE.revision() != lastBankRev;
+            if (page == 2 && "Bank tracker".equals(act) && bankChanged && !editingSetting() && !isDragging()) {
                 refreshBody();
+            }
+            if (overviewSnapshot != null && !isDragging() && (bankChanged || now < overviewUpdated || now - overviewUpdated >= OVERVIEW_REFRESH_MS)) {
+                var next = new OverviewPage(ToolkitConfig.get(), font, layout.bodyWidth(), now);
+                if (next.height() != overviewSnapshot.height()) {
+                    refreshBody();
+                } else {
+                    overviewSnapshot = next;
+                    overviewUpdated = now;
+                    lastBankRev = BankTracker.STATE.revision();
+                }
             }
         }
         if (!haulAmounts.isEmpty() && ToolkitConfig.get().liveFishPrices && haulMarket != FishMarketPrices.INSTANCE.state()) refreshBody();
     }
 
     boolean editingSetting() { return getFocused() instanceof EditBox && getFocused() != searchBox; }
+    private static final String SEARCH_SHORTCUT = System.getProperty("os.name", "").startsWith("Mac") ? "Cmd+F" : "Ctrl+F";
+
+    private void renderSearch(GuiGraphicsExtractor g, ToolkitPalette p) {
+        boolean compact = layout.compact(), focused = searchBox.isFocused();
+        int x = searchBox.getX() - 18, y = searchBox.getY() - 3;
+        int w = compact ? layout.bodyWidth() - (clearSearch.visible ? 24 : 0) : 118;
+        int h = compact ? 18 : 19;
+        ToolkitTheme.fillRound(g, x, y, w, h, 5, p.recessed());
+        ToolkitTheme.outlineRound(g, x, y, w, h, 5, focused ? p.accent() : p.border());
+        ToolkitTheme.navIcon(g, "search", x + 6, y + (h - 9) / 2, 9, focused ? p.accent() : p.muted());
+        if (!query.isEmpty() || focused) return;
+
+        String hint = compact ? appearance.compactSearchPlaceholder() : appearance.searchPlaceholder();
+        int keyWidth = ToolkitTheme.uiWidth(font, SEARCH_SHORTCUT, .7f) + 8;
+        boolean showKey = ToolkitTheme.textWidth(font, hint) + keyWidth + 28 <= w;
+        int space = w - 24 - (showKey ? keyWidth + 4 : 0);
+        ToolkitTheme.text(g, font, ToolkitTheme.ellipsize(font, ToolkitTheme.uiText(hint), space, ToolkitTheme.MENU_TEXT_SCALE),
+                searchBox.getX(), y + h - 13, p.muted());
+        if (showKey) {
+            ToolkitTheme.fillRound(g, x + w - keyWidth - 4, y + 3, keyWidth, 12, 3, p.hover());
+            ToolkitTheme.text(g, font, SEARCH_SHORTCUT, x + w - keyWidth, y + 6, p.muted(), .7f);
+        }
+    }
+
     private int scrollbarX() { return layout.x() + layout.width() - 8; }
     private int scrollbarThumb(int track) { return Math.min(track, Math.max(16, (int) ((long) track * track / Math.max(1, contentHeight)))); }
     private int scrollbarThumbY(int track, int thumb, int max) { return layout.bodyY() + (max <= 0 ? 0 : (int) ((long) scroll * (track - thumb) / max)); }
@@ -2148,30 +2181,23 @@ public final class ToolkitScreen extends Screen {
             ToolkitTheme.rounded(g, x, y, 138, h, rad, p.sidebar()); g.fill(x + 128, y, x + 138, y + h, p.sidebar());
             ToolkitTheme.brandFrame(g, x, y, w, h, false);
             g.blit(LOGO, x + 10, y + 8, x + 40, y + 38, 0f, 1f, 0f, 1f);
-            ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(appearance.title()), 84), x + 45, y + 12, p.text());
-            ToolkitTheme.text(g, font, "v" + UpdateManager.getCurrentVersion(), x + 45, y + 24, p.muted());
-            for (var sl : sidebarLabels) ToolkitTheme.text(g, font, sl.text(), x + 14, sl.y(), (0x88 << 24) | (p.muted() & 0x00FFFFFF), 0.68f);
-            ToolkitTheme.text(g, font, cachedHeaderTitle, layout.bodyX(), y + 13, p.text(), 1.05f);
+            ToolkitTheme.boldLabel(g, font, appearance.title(), x + 45, y + 12, 84, p.text(), .94f);
+            ToolkitTheme.text(g, font, versionLabel, x + 45, y + 24, p.muted());
+            for (var sl : sidebarLabels) {
+                ToolkitTheme.drawBoldText(g, font, sl.text(), x + 14, sl.y(), p.muted(), .68f, false);
+                g.fill(x + 66, sl.y() + 3, x + 124, sl.y() + 4, p.border());
+            }
+            ToolkitTheme.fillRound(g, layout.bodyX(), y + 12, 3, 12, 1, p.brand());
+            ToolkitTheme.boldLabel(g, font, cachedHeaderTitle, layout.bodyX() + 8, y + 12, layout.bodyWidth() - 112, p.text(), 1.14f);
             ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(cachedHeaderDesc), layout.bodyWidth() - 104), layout.bodyX(), y + 29, p.muted());
             if (!hasSubTabBar && topicBack == null) g.fill(layout.bodyX(), y + 44, layout.bodyX() + layout.bodyWidth(), y + 45, p.divider());
             g.fill(layout.bodyX(), layout.footerY() - 6, layout.bodyX() + layout.bodyWidth(), layout.footerY() - 5, p.divider());
-            int sx = x + 10, sy = y + 46, sw = 118;
-            ToolkitTheme.fillRound(g, sx, sy, sw, 19, 5, p.recessed());
-            ToolkitTheme.outlineRound(g, sx, sy, sw, 19, 5, searchBox.isFocused() ? p.accent() : p.border());
-            ToolkitTheme.navIcon(g, "search", sx + 6, sy + 5, 9, searchBox.isFocused() ? p.accent() : p.muted());
-            if (query.isEmpty() && !searchBox.isFocused()) {
-                ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(appearance.searchPlaceholder()), searchBox.getWidth()), searchBox.getX(), searchBox.getY() + 3, p.muted());
-            }
         } else {
             ToolkitTheme.brandFrame(g, x, y, w, h, true);
             g.blit(LOGO, x + 8, y + 7, x + 26, y + 25, 0f, 1f, 0f, 1f);
-            ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(appearance.compactTitle()), Math.max(0, w - 112)), x + 30, y + 12, p.text(), 1.0f);
-            int sx = layout.bodyX(), sy = y + 58, sw = layout.bodyWidth() - (clearSearch != null && clearSearch.visible ? 24 : 0);
-            ToolkitTheme.fillRound(g, sx, sy, sw, 18, 5, p.recessed());
-            ToolkitTheme.outlineRound(g, sx, sy, sw, 18, 5, searchBox.isFocused() ? p.accent() : p.border());
-            ToolkitTheme.navIcon(g, "search", sx + 6, sy + 4, 9, searchBox.isFocused() ? p.accent() : p.muted());
-            if (query.isEmpty() && !searchBox.isFocused()) ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(appearance.compactSearchPlaceholder()), searchBox.getWidth()), searchBox.getX(), searchBox.getY() + 2, p.muted());
+            ToolkitTheme.boldLabel(g, font, appearance.compactTitle(), x + 30, y + 11, w - 125, p.text(), 1.05f);
         }
+        renderSearch(g, p);
         if (hasSubTabBar) {
             int by = y + (layout.compact() ? 79 : 44);
             g.fill(layout.bodyX(), by + 21, layout.bodyX() + layout.bodyWidth(), by + 22, p.divider());
@@ -2194,7 +2220,9 @@ public final class ToolkitScreen extends Screen {
         }
         for (int dt : dividers) if (layout.fits(dt, 1, scroll)) g.fill(layout.bodyX() + 6, layout.bodyY() + dt - scroll, layout.bodyX() + layout.bodyWidth() - 6, layout.bodyY() + dt - scroll + 1, p.divider());
         for (var l : labels) {
-            String t = l.text().get(); if (t.isEmpty() || !layout.fits(l.top(), (int) Math.ceil(10 * l.scale()), scroll)) continue;
+            if (!layout.fits(l.top(), (int) Math.ceil(10 * l.scale()), scroll)) continue;
+            String t = l.text().get();
+            if (t.isEmpty()) continue;
             ToolkitTheme.text(g, font, font.substrByWidth(Component.literal(t), (int) ((layout.bodyWidth() - l.offset()) / l.scale())).getString(), layout.bodyX() + l.offset(), layout.bodyY() + l.top() - scroll, l.color(), l.scale());
         }
         renderStylePreview(g, p);

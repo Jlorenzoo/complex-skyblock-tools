@@ -67,18 +67,13 @@ public final class EarningsHudStack {
         return List.copyOf(list);
     }
 
-    public static List<Row> activeRows(List<Row> order, boolean showMoney, boolean showXp, boolean showHarvest) {
-        List<Row> normalized = normalizeOrder(order);
-        List<Row> active = new ArrayList<>(normalized.size());
-        for (Row row : normalized) {
-            boolean visible = switch (row) {
-                case MONEY -> showMoney;
-                case XP -> showXp;
-                case HARVEST -> showHarvest;
-            };
-            if (visible) active.add(row);
-        }
-        return List.copyOf(active);
+    /** Config stores normalized order. Skip hidden rows without copying the list each frame. */
+    public static boolean visible(Row row, boolean money, boolean xp, boolean harvest) {
+        return switch (row) {
+            case MONEY -> money;
+            case XP -> xp;
+            case HARVEST -> harvest;
+        };
     }
 
     public static int stackHeight(int rowCount) {
