@@ -523,6 +523,12 @@ public final class CatchPopupHud {
 
     public static void render(GuiGraphicsExtractor g, Minecraft mc, boolean editorPreview) {
         if (mc == null || mc.font == null) return;
+        long now = System.currentTimeMillis();
+        var active = editorPreview ? java.util.List.<CatchPopupState.PopupEntry>of() : STATE.active(now);
+        if (!editorPreview && active.isEmpty()) {
+            menuPreview = false;
+            return;
+        }
         int sw = g.guiWidth();
         int sh = g.guiHeight();
         int boxX = x(mc);
@@ -543,12 +549,6 @@ public final class CatchPopupHud {
             return;
         }
 
-        long now = System.currentTimeMillis();
-        var active = STATE.active(now);
-        if (active.isEmpty()) {
-            menuPreview = false;
-            return;
-        }
         boolean overScreen = mc.gui != null && mc.gui.screen() != null;
         int anchorBottom = boxY + boxH;
         // Render newest closest to the anchor so incoming catches always land in a predictable spot.

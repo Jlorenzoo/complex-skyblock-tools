@@ -33,8 +33,12 @@ public final class ToolkitScreen extends Screen {
         new FishPane("Fish (/pw)", "Player shops", "/pw", "Fish estimates, market sync & player offers"),
         new FishPane(FISH_HISTORY, "History", "Trend", "Daily server sell prices for four fish"));
     private static final int OPTION_H = 16, RUNE_HUD_ID = 9, CATCH_HUD_ID = 10, CHEF_HUD_ID = 11, EVENTS_HUD_ID = 12, HAUL_ROW_H = 16, HAUL_ROW_STEP = 13, BANK_HUD_ID = 20;
-    private static final int DOCK_PILL_W = 56, DOCK_PILL_H = 18, DOCK_GAP = 6, DOCK_PAD = 4;
-    private static final int DOCK_W = DOCK_PILL_W * 3 + DOCK_GAP * 2 + DOCK_PAD * 2, DOCK_H = DOCK_PILL_H + 6;
+    private enum Dock { RESET, GRID, PREVIOUS, SOLO, NEXT, DONE }
+    private static final Dock[] DOCK = Dock.values();
+    private static final int DOCK_PILL_W = 44, DOCK_PILL_H = 18, DOCK_GAP = 4, DOCK_PAD = 4;
+    private static final int DOCK_W = (DOCK_PILL_W + DOCK_GAP) * DOCK.length - DOCK_GAP + DOCK_PAD * 2;
+    private static final int DOCK_H = DOCK_PILL_H + 6;
+    private boolean soloHud;
 
     private record Dropdown(Button anchor, List<String> labels, int selected, IntConsumer choose, IntConsumer preview) {
         Dropdown(Button anchor, List<String> labels, int selected, IntConsumer choose) { this(anchor, labels, selected, choose, null); }
@@ -336,6 +340,7 @@ public final class ToolkitScreen extends Screen {
             editorReturn = currentPlace();
             layoutResetConfirmUntil = 0;
             selectedHudId = 0;
+            soloHud = false;
             showPlace(new MenuPlace(5, null, null, 0), true);
             return;
         }
@@ -1153,14 +1158,37 @@ public final class ToolkitScreen extends Screen {
         }
     }
 
+    /** Check the loaded pack once per screen build, including rebinds through search. */
+    private void keySetting(String name, int top, KeyMapping mapping, int target) {
+        int row = settingTop(name, top, 20);
+        if (row < 0) return;
+        var shared = new LinkedHashSet<String>();
+        if (!mapping.isUnbound()) {
+            for (var other : Minecraft.getInstance().options.keyMappings) {
+                if (other != mapping && mapping.same(other))
+                    shared.add(Component.translatable(other.getName()).getString());
+            }
+        }
+        String key = mapping.getTranslatedKeyMessage().getString();
+        String value = shared.isEmpty() ? key : key + " · Shared";
+        var button = ToolkitButton.setting(name, () -> value, b -> bindingTarget = target,
+                layout.bodyX(), layout.bodyY() + row - scroll, layout.bodyWidth());
+        if (!shared.isEmpty()) {
+            button.warning();
+            button.setTooltip(Tooltip.create(Component.literal(key + " is also bound to\n" + String.join("\n", shared))));
+        }
+        controls.add(new Control(addRenderableWidget(button), row, 20));
+        contentHeight = Math.max(contentHeight, row + 20);
+    }
+
     private void utilities() {
         var cfg = ToolkitConfig.get(); var opts = Minecraft.getInstance().options;
         if (topic("Keybinds")) {
-            setting("Menu key", 16, () -> ToolkitMod.menuKey.getTranslatedKeyMessage().getString(), () -> bindingTarget = 1);
-            setting("Blackout toggle key", 40, () -> ToolkitMod.blackoutKey.getTranslatedKeyMessage().getString(), () -> bindingTarget = 2);
-            setting("Sell all key", 64, () -> ToolkitMod.sellAllKey.getTranslatedKeyMessage().getString(), () -> bindingTarget = 3);
-            setting("Fullbright key", 88, () -> ToolkitMod.fullBrightKey.getTranslatedKeyMessage().getString(), () -> bindingTarget = 4);
-            setting("Chest scan & details key", 112, () -> ToolkitMod.earningsDetailsKey.getTranslatedKeyMessage().getString(), () -> bindingTarget = 5);
+            keySetting("Menu key", 16, ToolkitMod.menuKey, 1);
+            keySetting("Blackout toggle key", 40, ToolkitMod.blackoutKey, 2);
+            keySetting("Sell all key", 64, ToolkitMod.sellAllKey, 3);
+            keySetting("Fullbright key", 88, ToolkitMod.fullBrightKey, 4);
+            keySetting("Chest scan & details key", 112, ToolkitMod.earningsDetailsKey, 5);
             if (searchTopic == null) {
                 addPanel(140, 34);
                 cardText(() -> "Hold Tab over an item to pin its tooltip · Ctrl+C copies.", 146, ToolkitTheme.palette().text(), 1, 8);
@@ -2376,7 +2404,31 @@ public final class ToolkitScreen extends Screen {
     private static boolean hitBox(double mx, double my, int x, int y, int w, int h) { return mx >= x && mx <= x + w && my >= y && my <= y + h; }
     private static boolean earningsRowVis(EarningsHudStack.Row r) { var c = ToolkitConfig.get(); return r == EarningsHudStack.Row.MONEY ? (c.cropEarningsHud || c.fishEarningsHud) : r == EarningsHudStack.Row.XP ? c.xpEarningsHud : c.cropHarvestHud; }
 
+    private boolean showTimers() { return !soloHud || selectedHudId == 1; }
+
     private List<HudPart> hudParts() {
+        var parts = allHudParts();
+        if (soloHud) parts.removeIf(part -> part.id() != selectedHudId);
+        return parts;
+    }
+
+    private void toggleSolo() {
+        if (selectedHudId == 0) selectedHudId = 2;
+        soloHud = !soloHud;
+    }
+
+    private void stepHud(int delta) {
+        var parts = allHudParts();
+        int index = 0;
+        for (int i = 0; i < parts.size(); i++) {
+            if (parts.get(i).id() == selectedHudId) index = i + 1;
+        }
+        int next = Math.floorMod(index + delta, parts.size() + 1);
+        selectedHudId = next == 0 ? 1 : parts.get(next - 1).id();
+        soloHud = true;
+    }
+
+    private List<HudPart> allHudParts() {
         var mc = Minecraft.getInstance(); var c = ToolkitConfig.get(); String bone = BoneLeggingsTracker.previewLabel();
         var parts = new ArrayList<HudPart>(List.of(
             new HudPart(2, BoosterStatsManager.averageLabel(), EarningsHud.editorX(mc, width), EarningsHud.editorY(height), c.cropEarningsHud || c.fishEarningsHud || c.xpEarningsHud || c.cropHarvestHud),
@@ -2403,7 +2455,7 @@ public final class ToolkitScreen extends Screen {
     private int hoveredHudId(double mx, double my, Minecraft mc, int bx, int by, List<HudPart> parts) {
         if (hitBox(mx, my, dockX(), dockY(), DOCK_W, DOCK_H)) return 0;
         var hud = ToolkitAppearance.hud(); int tx = eyeX(bx, hud.timerWidth());
-        for (var t : BoosterTimers.Type.values()) { int ry = by + t.ordinal() * hud.timerSpacing(); if (hitEye(mx, my, tx, ry - 10) || hitBox(mx, my, bx - 4, ry - 12, hud.timerWidth() + 8, hud.timerHeight() + 17)) return 1; }
+        if (showTimers()) for (var t : BoosterTimers.Type.values()) { int ry = by + t.ordinal() * hud.timerSpacing(); if (hitEye(mx, my, tx, ry - 10) || hitBox(mx, my, bx - 4, ry - 12, hud.timerWidth() + 8, hud.timerHeight() + 17)) return 1; }
         for (var p : parts) {
             int pw = partW(p, mc), ph = partH(p), pad = p.id() >= 6 ? 2 : 3;
             if (p.id() == 2) {
@@ -2428,10 +2480,13 @@ public final class ToolkitScreen extends Screen {
         if (dragging != 0) selectedHudId = dragging; else if (hov != 0) selectedHudId = hov;
         int actId = dragging != 0 ? dragging : hov != 0 ? hov : selectedHudId;
         int tx = eyeX(bx, hud.timerWidth());
-        for (var t : BoosterTimers.Type.values()) {
+        if (showTimers()) for (var t : BoosterTimers.Type.values()) {
             int ry = by + t.ordinal() * hud.timerSpacing(); boolean vis = t == BoosterTimers.Type.MONEY ? cfg.boosterHud : cfg.xpBoosterHud;
             BoosterHudOverlay.renderTimerBar(g, mc, bx, ry, t == BoosterTimers.Type.MONEY ? hud.moneyLabel() + " +39%: §f0m 42s" : hud.xpLabel() + " +150%: §f2m 10s", t == BoosterTimers.Type.MONEY ? .7f : .85f, t, false);
-            BoosterHudOverlay.renderEditFrame(g, font, bx - 4, ry - 12, hud.timerWidth() + 8, hud.timerHeight() + 17, vis, actId == 1, actId == 1 && t.ordinal() == 0 ? "Booster timers" : null);
+            // With no space above the first timer, the frame's fallback badge would cover the XP bar.
+            String label = t.ordinal() == 0 && ry - 12 >= 13 ? "Booster timers" : null;
+            BoosterHudOverlay.renderEditFrame(g, font, bx - 4, ry - 12, hud.timerWidth() + 8,
+                    hud.timerHeight() + 17, vis, actId == 1, label);
             BoosterHudOverlay.renderEyePill(g, tx, ry - 10, vis, hitEye(mx, my, tx, ry - 10));
         }
         for (var p : parts) {
@@ -2453,22 +2508,39 @@ public final class ToolkitScreen extends Screen {
                 int ex = eyeX(p.x(), pw); BoosterHudOverlay.renderEyePill(g, ex, p.y() - 2, p.visible(), hitEye(mx, my, ex, p.y() - 2));
             }
         }
-        int dx = dockX(), dy = dockY(), py = dy + 3, rx = dx + DOCK_PAD, gridX = rx + DOCK_PILL_W + DOCK_GAP, doneX = gridX + DOCK_PILL_W + DOCK_GAP;
         var pal = ToolkitTheme.palette();
-        ToolkitTheme.shadow(g, dx, dy, DOCK_W, DOCK_H, 5); ToolkitTheme.fillRound(g, dx, dy, DOCK_W, DOCK_H, 5, pal.panel()); ToolkitTheme.outlineRound(g, dx, dy, DOCK_W, DOCK_H, 5, pal.border());
+        int dx = dockX(), dy = dockY();
+        ToolkitTheme.shadow(g, dx, dy, DOCK_W, DOCK_H, 5);
+        ToolkitTheme.card(g, dx, dy, DOCK_W, DOCK_H, 5, pal.panel(), pal.border());
         boolean conf = System.currentTimeMillis() < layoutResetConfirmUntil;
-        renderDockPill(g, conf ? "Confirm" : "Reset", rx, py, hitBox(mx, my, rx, py, DOCK_PILL_W, DOCK_PILL_H), conf);
-        renderDockPill(g, cfg.hudGridMode.label, gridX, py, hitBox(mx, my, gridX, py, DOCK_PILL_W, DOCK_PILL_H), cfg.hudGridMode == HudSnapGrid.Mode.SNAP);
-        renderDockPill(g, "Done", doneX, py, hitBox(mx, my, doneX, py, DOCK_PILL_W, DOCK_PILL_H), !conf);
-        String status = dragging != 0 ? "Moving: " + hudName(dragging) + anchorHint(dragging) + (cfg.hudGridMode == HudSnapGrid.Mode.SNAP ? " · Hold Alt to place freely" : " · Free placement")
+        for (var action : DOCK) {
+            String label = switch (action) {
+                case RESET -> conf ? "Confirm" : "Reset";
+                case GRID -> cfg.hudGridMode.label;
+                case PREVIOUS -> "Prev";
+                case SOLO -> soloHud ? "Show all" : "Solo";
+                case NEXT -> "Next";
+                case DONE -> "Done";
+            };
+            boolean active = switch (action) {
+                case RESET -> conf;
+                case GRID -> cfg.hudGridMode == HudSnapGrid.Mode.SNAP;
+                case SOLO -> soloHud;
+                case DONE -> !conf;
+                default -> false;
+            };
+            renderDockPill(g, label, dockLeft(action), dy + 3, dockHit(action, mx, my), active);
+        }
+        String status = dragging != 0 ? "Moving " + hudName(dragging) + anchorHint(dragging) + (cfg.hudGridMode == HudSnapGrid.Mode.SNAP ? " · Hold Alt to place freely" : " · Free placement")
+            : soloHud ? hudName(actId) + " · " + (hudVis(actId) ? "Visible" : "Hidden") + " · [ ] switch · F show all"
             : actId == RUNE_HUD_ID ? (cfg.runeCooldownHudStyle.matchesEarningsSize() ? "Matches earnings size (" + cfg.earningsHudSize + "%) · Drag to move" : cfg.runeCooldownHudSize + "% · Drag to move · Scroll to resize")
             : actId == 2 ? "Earnings (" + cfg.earningsHudSize + "%) · Drag · Scroll to resize · Eye / ^v"
             : hov != 0 ? hudName(hov) + " · " + (hudVis(hov) ? "Visible" : "Hidden") + " · Drag, arrows to nudge, click eye"
-            : selectedHudId != 0 ? hudName(selectedHudId) + " · Arrows to nudge (Shift 5px) · Esc to return" : "G: Grid mode · Hold Alt for free placement · " + hud.editorHint();
-        String st = font.plainSubstrByWidth(status, Math.max(0, width - 16));
-        int sc = dragging != 0 || hov != 0 || selectedHudId != 0 ? ToolkitPalette.DARK.text() : ToolkitPalette.DARK.muted();
-        if (actId == RUNE_HUD_ID) { int sw = font.width(st) + 12; ToolkitTheme.fillRound(g, (width - sw) / 2, height - 15, sw, 14, 4, pal.panel()); sc = pal.text(); }
-        g.centeredText(font, Component.literal(st), width / 2, height - 12, sc);
+            : selectedHudId != 0 ? hudName(selectedHudId) + " · Arrows to nudge (Shift 5px) · Esc to return" : "F Solo · [ ] switch · G grid · " + hud.editorHint();
+        String hint = ToolkitTheme.ellipsize(font, ToolkitTheme.uiText(status), width - 18, ToolkitTheme.MENU_TEXT_SCALE);
+        int hintWidth = ToolkitTheme.textWidth(font, hint) + 12;
+        ToolkitTheme.fillRound(g, (width - hintWidth) / 2, height - 14, hintWidth, 13, 4, pal.panel());
+        ToolkitTheme.text(g, font, hint, (width - hintWidth) / 2 + 6, height - 11, actId == 0 ? pal.muted() : pal.text());
         super.extractRenderState(g, mx, my, tick);
     }
 
@@ -2485,6 +2557,32 @@ public final class ToolkitScreen extends Screen {
         g.fill(inset, height - inset, width - inset, height - inset + 1, 0x2BFFFFFF);
         g.fill(width / 2, inset, width / 2 + 1, height - inset, 0x29FFFFFF);
         g.fill(inset, height / 2, width - inset, height / 2 + 1, 0x29FFFFFF);
+    }
+
+    private int dockLeft(Dock action) {
+        return dockX() + DOCK_PAD + action.ordinal() * (DOCK_PILL_W + DOCK_GAP);
+    }
+
+    private boolean dockHit(Dock action, double x, double y) {
+        return hitBox(x, y, dockLeft(action), dockY() + 3, DOCK_PILL_W, DOCK_PILL_H);
+    }
+
+    private void handleDock(Dock action) {
+        if (action != Dock.RESET) layoutResetConfirmUntil = 0;
+        switch (action) {
+            case RESET -> {
+                long now = System.currentTimeMillis();
+                if (now < layoutResetConfirmUntil) {
+                    resetHudPositions();
+                    layoutResetConfirmUntil = 0;
+                } else layoutResetConfirmUntil = now + 3000L;
+            }
+            case GRID -> cycleHudGrid();
+            case PREVIOUS -> stepHud(-1);
+            case SOLO -> toggleSolo();
+            case NEXT -> stepHud(1);
+            case DONE -> exitEditor();
+        }
     }
 
     private void cycleHudGrid() {
@@ -2578,7 +2676,10 @@ public final class ToolkitScreen extends Screen {
             if (e.key() != GLFW.GLFW_KEY_ESCAPE) {
                 int k = e.key() == GLFW.GLFW_KEY_DELETE || e.key() == GLFW.GLFW_KEY_BACKSPACE ? GLFW.GLFW_KEY_UNKNOWN : e.key();
                 KeyMapping t = switch (bindingTarget) { case 1 -> ToolkitMod.menuKey; case 2 -> ToolkitMod.blackoutKey; case 4 -> ToolkitMod.fullBrightKey; case 5 -> ToolkitMod.earningsDetailsKey; default -> ToolkitMod.sellAllKey; };
-                t.setKey(InputConstants.Type.KEYSYM.getOrCreate(k)); KeyMapping.resetMapping(); Minecraft.getInstance().options.save();
+                t.setKey(InputConstants.Type.KEYSYM.getOrCreate(k));
+                KeyMapping.resetMapping();
+                Minecraft.getInstance().options.save();
+                refreshBody();
             }
             bindingTarget = 0; return true;
         }
@@ -2596,7 +2697,16 @@ public final class ToolkitScreen extends Screen {
             if (bankRenameField != null && getFocused() == bankRenameField) { submitRenameBankGroup(); return true; }
         }
         if (e.key() == GLFW.GLFW_KEY_ESCAPE && navigateBack()) return true;
-        if (page == 5 && e.key() == GLFW.GLFW_KEY_G && dragging == 0) { cycleHudGrid(); return true; }
+        if (page == 5 && dragging == 0 && e.modifiers() == 0) {
+            var action = switch (e.key()) {
+                case GLFW.GLFW_KEY_G -> Dock.GRID;
+                case GLFW.GLFW_KEY_F -> Dock.SOLO;
+                case GLFW.GLFW_KEY_LEFT_BRACKET -> Dock.PREVIOUS;
+                case GLFW.GLFW_KEY_RIGHT_BRACKET -> Dock.NEXT;
+                default -> null;
+            };
+            if (action != null) { handleDock(action); return true; }
+        }
         if (page == 5 && selectedHudId != 0) {
             if (selectedHudId == RUNE_HUD_ID && (e.key() == GLFW.GLFW_KEY_MINUS || e.key() == GLFW.GLFW_KEY_KP_SUBTRACT || e.key() == GLFW.GLFW_KEY_EQUAL || e.key() == GLFW.GLFW_KEY_KP_ADD)) {
                 RuneCooldownHud.changeSize(e.key() == GLFW.GLFW_KEY_MINUS || e.key() == GLFW.GLFW_KEY_KP_SUBTRACT ? -1 : 1); persist(); return true;
@@ -2630,19 +2740,18 @@ public final class ToolkitScreen extends Screen {
         if (bindingTarget > 0) return true;
         if ((e.button() == 3 || e.button() == 4) && navigateBack()) return true;
         if (page == 5 && e.button() == 0) {
-            int dx = dockX(), dy = dockY(), py = dy + 3, rx = dx + DOCK_PAD, gridX = rx + DOCK_PILL_W + DOCK_GAP, doneX = gridX + DOCK_PILL_W + DOCK_GAP;
-            if (hitBox(e.x(), e.y(), rx, py, DOCK_PILL_W, DOCK_PILL_H)) {
-                long now = System.currentTimeMillis();
-                if (now < layoutResetConfirmUntil) { resetHudPositions(); layoutResetConfirmUntil = 0; } else layoutResetConfirmUntil = now + 3000L;
+            if (hitBox(e.x(), e.y(), dockX(), dockY(), DOCK_W, DOCK_H)) {
+                for (var action : DOCK) if (dockHit(action, e.x(), e.y())) {
+                    handleDock(action);
+                    break;
+                }
                 return true;
             }
             layoutResetConfirmUntil = 0;
-            if (hitBox(e.x(), e.y(), gridX, py, DOCK_PILL_W, DOCK_PILL_H)) { cycleHudGrid(); return true; }
-            if (hitBox(e.x(), e.y(), doneX, py, DOCK_PILL_W, DOCK_PILL_H)) { exitEditor(); return true; }
-            if (hitBox(e.x(), e.y(), dx, dy, DOCK_W, DOCK_H)) return true;
+            var parts = hudParts();
             var mc = Minecraft.getInstance(); var cfg = ToolkitConfig.get(); var hud = ToolkitAppearance.hud();
             int bx = BoosterHudOverlay.getBarX(width), by = BoosterHudOverlay.getBarY(mc), tx = eyeX(bx, hud.timerWidth());
-            for (var p : hudParts()) {
+            for (var p : parts) {
                 int pw = partW(p, mc);
                 if (p.id() == 2) {
                     int cx = earningsCtrlX(p.x(), pw); var order = cfg.earningsHudOrder();
@@ -2670,21 +2779,21 @@ public final class ToolkitScreen extends Screen {
                     persist(); return true;
                 }
             }
-            for (var t : BoosterTimers.Type.values()) if (hitEye(e.x(), e.y(), tx, by + t.ordinal() * hud.timerSpacing() - 10)) {
+            if (showTimers()) for (var t : BoosterTimers.Type.values()) if (hitEye(e.x(), e.y(), tx, by + t.ordinal() * hud.timerSpacing() - 10)) {
                 selectedHudId = 1; if (t == BoosterTimers.Type.MONEY) cfg.boosterHud = !cfg.boosterHud; else cfg.xpBoosterHud = !cfg.xpBoosterHud; persist(); return true;
             }
-            for (var p : hudParts()) {
+            for (var p : parts) {
                 int pw = partW(p, mc), ph = partH(p), pad = p.id() >= 6 ? 2 : 3;
                 if (hitBox(e.x(), e.y(), p.x() - pad, p.y() - pad, pw + pad * 2, ph + pad * 2)) { dragging = selectedHudId = p.id(); hudDragMoved = false; grabX = e.x() - p.x(); grabY = e.y() - p.y(); return true; }
             }
-            if (hitBox(e.x(), e.y(), bx - 4, by - 12, hud.timerWidth() + 8, hud.timerSpacing() + hud.timerHeight() + 17)) {
+            if (showTimers() && hitBox(e.x(), e.y(), bx - 4, by - 12, hud.timerWidth() + 8, hud.timerSpacing() + hud.timerHeight() + 17)) {
                 var c = ModConfig.getInstance();
                 int ox = bx - 10, oy = by - 16;
                 c.setOffset(ox, oy); c.setPosition(ModConfig.Position.TOP_LEFT);
                 cfg.setHudAnchor("booster", HudAnchor.Pin.capture(bx, by, hud.timerWidth(), hud.timerSpacing() + hud.timerHeight(), width, height, ox, oy));
                 dragging = selectedHudId = 1; hudDragMoved = false; grabX = e.x() - bx; grabY = e.y() - by; return true;
             }
-            selectedHudId = 0;
+            if (!soloHud) selectedHudId = 0;
         }
         if (page != 5 && e.button() == 0) {
             int maxS = layout.maxScroll(contentHeight);

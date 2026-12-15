@@ -158,17 +158,16 @@ public final class ChefTimerState {
 
     public static String clean(String raw) {
         if (raw == null) return "";
-        return raw.replaceAll("§.", "")
+        return ServerText.compact(ServerText.plain(raw)
                 .replace('\u2019', '\'')
                 .replace('\u02BC', '\'')
                 .replace('\u2018', '\'')
-                .strip()
-                .replaceAll("\\s+", " ");
+                .strip());
     }
 
     public static String cleanIslandName(String raw) {
         String s = PUA_GLYPHS.matcher(clean(raw)).replaceAll("");
-        s = s.replaceAll("\\s+", " ").strip();
+        s = ServerText.compact(s).strip();
         int start = 0;
         while (start < s.length()) {
             int cp = s.codePointAt(start);
@@ -181,7 +180,7 @@ public final class ChefTimerState {
             if (Character.isLetterOrDigit(cp) || cp == '#' || cp == ')') break;
             end -= Character.charCount(cp);
         }
-        return s.substring(start, end).replaceAll("\\s+", " ").strip();
+        return ServerText.compact(s.substring(start, end)).strip();
     }
 
     public static String islandKey(String rawIslandName) {
@@ -202,7 +201,7 @@ public final class ChefTimerState {
         String ownerFallback = "";
         for (String raw : lines) {
             if (raw == null || raw.isBlank()) continue;
-            String cleaned = PUA_GLYPHS.matcher(clean(raw)).replaceAll("").replaceAll("\\s+", " ").strip();
+            String cleaned = ServerText.compact(PUA_GLYPHS.matcher(clean(raw)).replaceAll("")).strip();
             if (cleaned.isEmpty()) continue;
             Matcher lvl = SIDEBAR_ISLAND_LEVEL.matcher(cleaned);
             if (lvl.matches()) {
@@ -270,7 +269,7 @@ public final class ChefTimerState {
     public static String formatChefLabel(String rawTitle) {
         String cleaned = clean(rawTitle);
         if (!CHEF_ROOT_MENU.matcher(cleaned).matches()) return "";
-        return cleaned.replace("[", "").replace("]", "").replaceAll("\\s+", " ").strip();
+        return ServerText.compact(cleaned.replace("[", "").replace("]", "")).strip();
     }
 
     /** Returns the positive deposited ingredient count from a system message, or -1 if not a match. */

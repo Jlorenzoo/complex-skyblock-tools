@@ -8,6 +8,7 @@ import java.lang.reflect.Method;
 
 /** Optional reflection bridge: no mandatory dependency or copies of voice-chat classes. */
 public final class VoiceMusicHud {
+    private static final VoiceMusicState.Display EDITOR = new VoiceMusicState.Display("MUSIC + MIC", "Proximity · Spotify active", false);
     static VoiceMusicState.Display preview;
     private static VoiceMusicState.Display display=new VoiceMusicState.Display("Checking voice","Reading voice and music settings",false);
     private static boolean reflectionInit,reflectionAvailable;
@@ -77,13 +78,17 @@ public final class VoiceMusicHud {
         }
     }
     static VoiceMusicState.Display current(boolean editor){
-        return editor?new VoiceMusicState.Display("MUSIC + MIC","Proximity · Spotify active",false):preview!=null?preview:display;
+        return editor ? EDITOR : preview != null ? preview : display;
     }
     public static int width(Minecraft mc,boolean editor){var d=current(editor);return Math.min(mc.getWindow().getGuiScaledWidth()-12,Math.max(mc.font.width(d.title()),mc.font.width(d.detail()))+12);}
     public static int height(){return 30;}
     public static int x(Minecraft mc,boolean editor){
+        return left(mc, editor, width(mc, editor));
+    }
+    private static int left(Minecraft mc, boolean editor, int w) {
         var c=ToolkitConfig.get();
-        int sw=mc.getWindow().getGuiScaledWidth(),w=width(mc,editor),pw=editor?w:width(mc,true);
+        int sw=mc.getWindow().getGuiScaledWidth();
+        int pw = !editor && HudAnchor.needsPreview(c.hudAnchor("voice"), c.voiceHudX, c.voiceHudY) ? width(mc, true) : w;
         return HudAnchor.resolveX(c.hudAnchor("voice"),c.voiceHudX,c.voiceHudY,c.voiceHudX,w,pw,sw,4,4);
     }
     public static int y(Minecraft mc){
@@ -91,7 +96,7 @@ public final class VoiceMusicHud {
         return HudAnchor.resolveY(c.hudAnchor("voice"),c.voiceHudX,c.voiceHudY,c.voiceHudY,h,h,mc.getWindow().getGuiScaledHeight(),4,4);
     }
     public static void render(GuiGraphicsExtractor g,Minecraft mc,boolean editor){
-        var d=current(editor);int x=x(mc,editor),y=y(mc),w=width(mc,editor);
+        var d=current(editor);int w=width(mc,editor),x=left(mc,editor,w),y=y(mc);
         com.moneybooster.BoosterHudOverlay.drawGlassCard(g,x,y,w,height(),com.moneybooster.BoosterHudOverlay.HUD_GLASS_CARD,com.moneybooster.BoosterHudOverlay.HUD_CARD_BORDER);
         g.text(mc.font,mc.font.plainSubstrByWidth(d.title(),w-12),x+6,y+5,d.warning()?0xFFFF7089:0xFFF4F5F7,true);
         g.text(mc.font,mc.font.plainSubstrByWidth(d.detail(),w-12),x+6,y+17,0xFFADB4BF,true);

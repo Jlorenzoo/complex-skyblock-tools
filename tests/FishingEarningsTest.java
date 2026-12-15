@@ -17,7 +17,7 @@ public final class FishingEarningsTest {
   near(FishingEarnings.price("2.5 k"),2500,"Thousand price");
   for(String bad:new String[]{"","NaN","Infinity","-1","1e9","foo","99999999999999999"})check(Double.isNaN(FishingEarnings.price(bad)),"Bad price "+bad);
   var s=new FishingEarnings();s.observe(0);
-  check(s.accept(message,10000),"First catch");check(!s.accept(message,10200),"Duplicate system message");check(s.accept(message,20000),"Same count on next reel");
+  check(s.recordCatch(message,10000)==FishingEarnings.caught(message),"First catch credits the parsed amount");check(s.recordCatch(message,10200)==0,"Duplicate system message");check(s.accept(message,20000),"Same count on next reel");
   check(s.count(20000,60)==26,"Catch sum");near(s.hourly(20000,60,157),244920,"60s rate");
   near(s.hourly(20000,300,157),48984,"5m rate");check(s.warming(20000,60),"Warmup");check(!s.warming(60000,60),"Warmup finished");
   check(s.count(70000,60)==13,"Exact window boundary excluded");check(s.count(80000,60)==0,"Idle decay");check(!s.recent(80000,60),"Auto fallback");

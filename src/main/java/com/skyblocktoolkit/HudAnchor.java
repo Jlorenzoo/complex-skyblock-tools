@@ -104,6 +104,11 @@ public final class HudAnchor {
 
     private HudAnchor() {}
 
+    /** Only legacy absolute coordinates infer alignment from a separate editor preview. */
+    public static boolean needsPreview(Pin pin, int x, int y) {
+        return (pin == null || !pin.matches(x, y)) && (x >= 0 || y >= 0);
+    }
+
     public static int resolveX(Pin pin, int refX, int refY, int savedX, int actualW, int previewW, int screenW, int margin, int defaultRightInset) {
         int maxX = Math.max(margin, screenW - actualW - margin);
         if (pin != null && pin.matches(refX, refY)) {

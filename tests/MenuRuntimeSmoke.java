@@ -1968,8 +1968,9 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 mc.getWindow().setWindowed(sample >= 2 ? 1000 : 1280, 800);
                 mc.options.guiScale().set(sample >= 2 ? 3 : 2);
                 mc.resizeGui();
-                mc.setScreenAndShow(new ToolkitScreen(null, 4, "Cooldowns"));
-                pressTopic(mc, "Rune appearance");
+                mc.setScreenAndShow(new ToolkitScreen(null, 4));
+                search(mc, "rune cooldown display");
+                pressTopic(mc, "HUD & Overlays / Rune cooldowns");
                 assertControls(mc);
                 if (sample == 0) {
                     checkRuneDisplayRenderer(mc);
@@ -2000,9 +2001,11 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     "Selecting a size enables and resizes custom rune cards through search");
                 search(mc, "");
                 selectDropdown(mc, "Rune cooldown display", RuneCooldownHud.Style.DETAILED.ordinal());
-                search(mc, "move rune cooldowns");
-                pressTopic(mc, "Move rune cooldowns");
+                pressTopic(mc, "Edit HUD");
                 var screen = mc.gui.screen();
+                // Cycle from timers through the earnings, gear, optional treasure, voice and rune previews.
+                for (int i = 0; i < (cfg.treasureInEvents() ? 4 : 5); i++)
+                    screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_RIGHT_BRACKET, 0, 0));
                 int x = RuneCooldownHud.x(screen.width) + 10;
                 int y = RuneCooldownHud.previewY(screen.height) + 6;
                 check(screen.mouseScrolled(x, y, 0, 1) && cfg.runeCooldownHudSize == 70, "Scroll over the preview increases the size");
@@ -2026,8 +2029,8 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             case 2 -> capture(mc, "rune-hud-editor-" + sample);
             case 3 -> {
                 mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE, 0, 0));
-                search(mc, "show rune cooldowns");
-                pressTopic(mc, "Show rune cooldowns");
+                search(mc, "rune cooldowns");
+                pressTopic(mc, "Rune cooldowns");
                 check(!cfg.runeCooldownHudVisible && cfg.runeCooldownHudStyle == RuneCooldownHud.Style.DETAILED,
                     "The off switch hides the cards and remembers Detailed");
                 var constructor = ToolkitConfig.class.getDeclaredConstructor();
@@ -2035,12 +2038,55 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 var reloaded = constructor.newInstance();
                 check(!reloaded.runeCooldownHudVisible && reloaded.runeCooldownHudStyle == RuneCooldownHud.Style.DETAILED,
                     "The display visibility and style persist separately");
-                pressTopic(mc, "Show rune cooldowns");
+                pressTopic(mc, "Rune cooldowns");
                 check(cfg.runeCooldownHudVisible && cfg.runeCooldownHudStyle == RuneCooldownHud.Style.DETAILED,
                     "Turning the cards back on restores Detailed");
                 search(mc, "");
                 selectDropdown(mc, "Rune cooldown display", RuneCooldownHud.Style.SERVER.ordinal());
                 check(cfg.runeCooldownHudStyle == RuneCooldownHud.Style.SERVER, "Restore the original server cards");
+            }
+        }
+    }
+
+    private void editorToolsPreview(Minecraft mc, int step) {
+        int sample = step / 4;
+        var cfg = ToolkitConfig.get();
+        var key = ToolkitMod.sellAllKey;
+        switch (step % 4) {
+            case 0 -> {
+                cfg.lightMode = sample % 2 == 1;
+                mc.getWindow().setWindowed(sample >= 2 ? 1000 : 1280, 800);
+                mc.options.guiScale().set(sample >= 2 ? 3 : 2);
+                mc.resizeGui();
+                key.setKey(net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper.getBoundKeyOf(mc.options.keyJump));
+                net.minecraft.client.KeyMapping.resetMapping();
+                mc.setScreenAndShow(new ToolkitScreen(null, 6, "Keybinds"));
+            }
+            case 1 -> {
+                assertControls(mc);
+                capture(mc, "keybinds-" + sample);
+                check(visibleWidget(mc, "Sell all key").getMessage().getString().contains("Shared"), "Shared key marker");
+                clickWidget(mc, "Sell all key");
+                mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_BACKSPACE, 0, 0));
+                check(key.isUnbound() && !visibleWidget(mc, "Sell all key").getMessage().getString().contains("Shared"),
+                        "Unbinding clears conflict without changing other keys");
+                pressTopic(mc, "Edit HUD");
+                check(mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_RIGHT_BRACKET, 0, 0)), "Solo earnings");
+            }
+            case 2 -> {
+                capture(mc, "solo-" + sample);
+                var screen = mc.gui.screen();
+                int size = cfg.earningsHudSize;
+                check(screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_LEFT_BRACKET, 0, 0)), "Solo boosters");
+                screen.mouseScrolled(EarningsHud.editorX(mc, screen.width) + 10, EarningsHud.editorY(screen.height) + 6, 0, 1);
+                check(size == cfg.earningsHudSize, "Hidden earnings cannot be scrolled through the solo preview");
+            }
+            case 3 -> {
+                capture(mc, "solo-timers-" + sample);
+                var screen = mc.gui.screen();
+                check(screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_F, 0, 0)), "F restores all previews");
+                check(screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE, 0, 0)), "Leave editor");
+                visibleWidget(mc, "Menu key");
             }
         }
     }
@@ -2344,8 +2390,9 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 if(Boolean.getBoolean("toolkit.earningsHudPreviewOnly")) {
                     mc.setWindowActive(true);
                     if (stage < 16) earningsHudPreview(mc, stage++);
-                    else if (Files.exists(output.resolve("screenshots/earnings-hud-editor-3.png"))) {
-                        Files.writeString(output.resolve("PASS.txt"), "PASS: earnings HUD styles, icon toggle, size scaling, scroll resize, persistence, search and four layouts\n");
+                    else if (stage < 32) editorToolsPreview(mc, stage++ - 16);
+                    else if (Files.exists(output.resolve("screenshots/solo-timers-3.png"))) {
+                        Files.writeString(output.resolve("PASS.txt"), "PASS: HUD styles, solo selection, hidden hit targets, shared key warnings, scaling, resize, persistence and search in four layouts\n");
                         System.exit(0);
                     }
                     return;
@@ -2532,7 +2579,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     check(cfg.xpBoosterHud!=xpWasVisible&&cfg.boosterHud!=old,"XP HUD eye toggles independently");
                     cfg.setEarningsHudOrder(java.util.List.of(EarningsHudStack.Row.HARVEST,EarningsHudStack.Row.MONEY,EarningsHudStack.Row.XP));
                     ModConfig.getInstance().setAveragePosition(99,88);
-                    int dockX=(screen.width-126)/2,dockY=screen.height-39;
+                    int dockX=(screen.width-292)/2,dockY=screen.height-39;
                     var resetClick=new MouseButtonEvent(dockX+4+28,dockY+3+9,new MouseButtonInfo(0,0));
                     screen.mouseClicked(resetClick,false);
                     check(ModConfig.getInstance().averageX()==99,"First HUD layout Reset click requires confirmation");

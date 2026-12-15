@@ -29,7 +29,9 @@ public final class ToolkitButton extends Button {
     private Supplier<String> value;
     private String detailValue, lastSettingValue;
     private Boolean lastToggleState;
-    private boolean dropdown;
+    private boolean dropdown, warning;
+
+    void warning() { warning = true; }
     private BooleanSupplier dropdownOpen;
 
     private ToolkitButton(int x, int y, int w, int h, String label, OnPress press, Kind kind,
@@ -199,7 +201,7 @@ public final class ToolkitButton extends Button {
                 setMessage(Component.literal(description+": "+current));
             }
             boolean open=dropdown&&dropdownOpen!=null&&dropdownOpen.getAsBoolean();
-            int cardBorder=open||isFocused()?palette.accent():hover?palette.accentTrack():palette.border();
+            int cardBorder=open||isFocused()?palette.accent():warning?palette.gold():hover?palette.accentTrack():palette.border();
             ToolkitTheme.card(g,x,y,w,h,6,hover?palette.hover():palette.surface(),cardBorder);
             boolean hasSprite=icon!=null&&!icon.isEmpty();
             int textX=x+(hasSprite?22:8);
@@ -210,7 +212,7 @@ public final class ToolkitButton extends Button {
             ToolkitTheme.fillRound(g,x+w-valueWidth-2,y+2,valueWidth,16,4,open?palette.accentSurface():palette.recessed());
             ToolkitTheme.outlineRound(g,x+w-valueWidth-2,y+2,valueWidth,16,4,open?palette.accentTrack():palette.border());
             String clipped=ToolkitTheme.clipText(font,Component.literal(current),valueWidth-12-arrowSpace);
-            ToolkitTheme.text(g,font,clipped,x+w-2-(valueWidth+arrowSpace+ToolkitTheme.textWidth(font,clipped))/2,y+6,palette.accent());
+            ToolkitTheme.text(g,font,clipped,x+w-2-(valueWidth+arrowSpace+ToolkitTheme.textWidth(font,clipped))/2,y+6,warning?palette.gold():palette.accent());
             if(dropdown){
                 int ax=x+w-2;
                 if(open){

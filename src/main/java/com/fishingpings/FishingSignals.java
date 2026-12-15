@@ -1,9 +1,11 @@
 package com.fishingpings;
+import com.skyblocktoolkit.ServerText;
 import java.text.Normalizer;
 import java.util.UUID;
 import java.util.regex.*;
 /** Server text parser and per-cast/cooldown state, independent of Minecraft. */
 public final class FishingSignals {
+    private static final Pattern VOID_ROD = Pattern.compile("(?i)^[֎✦★\\[(]?\\s*Void (?:Fishing )?Rod\\s*[\\])★✦֎]?$");
     private static final Pattern DEPTH=Pattern.compile("(?i)\\bDepth\\s*:?\\s*(\\d+(?:\\.\\d+)?)\\s*(?:blocks?\\b|/\\s*\\d+(?:\\.\\d+)?)");
     private static final String LOW="You sense that there might not be many fish left in this area. Try fishing at least 3 blocks away.";
     private static final String EMPTY="This area is suffering from overfishing, cast your rod in a different spot for more fish. At least 3 blocks away.";
@@ -28,7 +30,7 @@ public final class FishingSignals {
     }
     public enum OniCue { NONE, TWO_AWAY, ONE_AWAY, FULL }
     public static boolean oniRod(String name){
-        return name!=null&&ONI_ROD.matcher(name.replaceAll("§.","")).matches();
+        return name!=null&&ONI_ROD.matcher(ServerText.plain(name)).matches();
     }
     public static boolean oniActivity(String text){
         return text!=null&&ONI_ACTIVITY.matcher(BAR_FORMATTING.matcher(text).replaceAll("").strip()).matches();
@@ -41,7 +43,7 @@ public final class FishingSignals {
     }
     private static long rewardCount(String text,Pattern pattern){
         if(text==null)return 0;
-        var match=pattern.matcher(text.replaceAll("§.","").strip());
+        var match=pattern.matcher(ServerText.plain(text).strip());
         if(!match.matches())return 0;
         try{return Long.parseLong(match.group(1).replace(",",""));}
         catch(NumberFormatException ignored){return 0;}
@@ -96,23 +98,23 @@ public final class FishingSignals {
     }
     public static double depth(String text){
         if(text==null)return Double.NaN;
-        Matcher m=DEPTH.matcher(text.replaceAll("§.",""));
+        Matcher m=DEPTH.matcher(ServerText.plain(text));
         if(!m.find())return Double.NaN;
         try{double value=Double.parseDouble(m.group(1));return Double.isFinite(value)&&value>=0&&value<=10000?value:Double.NaN;}catch(NumberFormatException e){return Double.NaN;}
     }
     public static boolean depleted(String text){
-        if(text==null)return false;String clean=text.replaceAll("§.","").strip().replaceAll("\\s+"," ");
+        if(text==null)return false;String clean=ServerText.compact(ServerText.plain(text).strip());
         return LOW.equalsIgnoreCase(clean)||EMPTY.equalsIgnoreCase(clean);
     }
     public static boolean voidRod(String name){
         if(name==null)return false;
-        String clean=name.replaceAll("§.","").strip();
+        String clean=ServerText.plain(name).strip();
         // The server's seasonal item is "֎ Void Fishing Rod ֎". Keep the
         // short legacy name too; both cues use this same held-item guard.
-        return clean.matches("(?i)^[֎✦★\\[(]?\\s*Void (?:Fishing )?Rod\\s*[\\])★✦֎]?$");
+        return VOID_ROD.matcher(clean).matches();
     }
     public static boolean snappedText(String text){
-        if(text==null)return false;String clean=text.replaceAll("§.","").strip();
+        if(text==null)return false;String clean=ServerText.plain(text).strip();
         return clean.equalsIgnoreCase("The fishing line snapped.")||SNAP.matcher(clean).matches();
     }
     public boolean snapped(String text,long now){

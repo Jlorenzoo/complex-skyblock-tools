@@ -46,7 +46,10 @@ public final class TreasureChestState {
     private boolean estimated;
     private boolean spawnedActive;
     public void reset(){chests.clear();rewards.clear();deadline=0;estimated=false;spawnedActive=false;}
-    public static String clean(String s){return s.replaceAll("§.","").replaceAll("[^\\p{L}\\p{N}_.:' /×-]","").strip().replaceAll("\\s+"," ");}
+    private static final Pattern DECORATION = Pattern.compile("[^\\p{L}\\p{N}_.:' /×-]");
+    public static String clean(String s) {
+        return ServerText.compact(DECORATION.matcher(ServerText.plain(s)).replaceAll("").strip());
+    }
     public static boolean isMenuSpawned(String text){
         return text!=null&&TIME_SPAWNED.matcher(clean(text)).find();
     }

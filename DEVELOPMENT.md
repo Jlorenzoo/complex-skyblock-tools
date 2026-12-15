@@ -197,6 +197,18 @@ card lists observed discoveries for up to two hours, even after HUD details fade
 A range represents uncertain matches. Exhausted chests leave the list. The smoke
 test covers resizing, collisions, changed styles, banner modes and saved layouts.
 
+### Overlay editing and pack controls
+
+In **Edit HUD**, press F or click Solo to isolate a preview. Prev and Next, or
+the bracket keys, cycle through overlays, including hidden ones. Show all restores
+the full layout. Solo affects editor visibility and hit testing only. It never
+changes which overlays appear in gameplay.
+
+Utilities → Keybinds marks keys shared with another registered action in gold.
+Hover to see which actions use it. Changing a Complexify binding leaves other
+mods’ bindings alone. Run `tests/run_menu_linux.py --earnings-hud --profile PATH`
+to check both features and `--hud-anchors` to check placement after resizing.
+
 ### Live menu and HUD appearance
 
 Edit `config/complexify-appearance.json` in the active Minecraft instance to

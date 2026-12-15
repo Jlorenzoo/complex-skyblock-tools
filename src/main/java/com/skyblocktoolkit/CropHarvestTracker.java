@@ -205,7 +205,7 @@ public final class CropHarvestTracker {
     }
 
     private static String clean(String line) {
-        return line == null ? "" : line.replaceAll("§.", "");
+        return line == null ? "" : ServerText.plain(line);
     }
 
     // Testing and inspection helpers

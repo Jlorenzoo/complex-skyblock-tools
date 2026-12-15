@@ -18,6 +18,10 @@ public final class HudAnchorTest {
         Pin tl = Pin.capture(10, 12, w, h, sw, sh, 10, 12);
         check(tl.h() == HAnchor.LEFT && tl.v() == VAnchor.TOP && tl.ox() == 10 && tl.oy() == 12, "top-left capture");
 
+        check(!HudAnchor.needsPreview(tl, 10, 12) && !HudAnchor.needsPreview(null, -1, -1),
+                "Anchored and default placements skip editor measurement");
+        check(HudAnchor.needsPreview(tl, 11, 12) && HudAnchor.needsPreview(null, 40, -1),
+                "Legacy placement and stale pins keep preview-based alignment");
         Pin tc = Pin.capture((sw - w) / 2, 12, w, h, sw, sh, (sw - w) / 2, 12);
         check(tc.h() == HAnchor.CENTER && tc.v() == VAnchor.TOP && tc.ox() == 0 && tc.oy() == 12, "top-center capture");
 

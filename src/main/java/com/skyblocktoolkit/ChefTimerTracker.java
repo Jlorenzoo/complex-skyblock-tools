@@ -309,8 +309,9 @@ public final class ChefTimerTracker {
         int bh = baseHeight(list, cfg.chefHudStyle);
         int scaledW = (int) Math.ceil(bw * s);
         int scaledH = (int) Math.ceil(bh * s);
-        int previewW = preview ? scaledW : width(mc, true);
-        int previewH = preview ? scaledH : height(true);
+        boolean legacy = !preview && HudAnchor.needsPreview(cfg.hudAnchor("chef"), cfg.chefHudX, cfg.chefHudY);
+        int previewW = legacy ? width(mc, true) : scaledW;
+        int previewH = legacy ? height(true) : scaledH;
         int px = HudAnchor.resolveX(cfg.hudAnchor("chef"), cfg.chefHudX, cfg.chefHudY, cfg.chefHudX, scaledW, previewW, mc.getWindow().getGuiScaledWidth(), 2, 12);
         int py = HudAnchor.resolveY(cfg.hudAnchor("chef"), cfg.chefHudX, cfg.chefHudY, cfg.chefHudY, scaledH, previewH, mc.getWindow().getGuiScaledHeight(), 2, 2);
         g.pose().pushMatrix();

@@ -286,7 +286,8 @@ final class EventsHud {
         var cfg = ToolkitConfig.get();
         var plan = layout(mc, cfg, preview);
         if (plan.height() == 0) return;
-        var edit = preview ? plan : layout(mc, cfg, true);
+        var edit = !preview && HudAnchor.needsPreview(cfg.hudAnchor("events"), cfg.eventHudX, cfg.eventHudY)
+                ? layout(mc, cfg, true) : plan;
         int x = left(mc, plan.width(), edit.width()), y = top(mc, plan.height(), edit.height());
         if (plan.eventHeight() > 0) {
             g.pose().pushMatrix();

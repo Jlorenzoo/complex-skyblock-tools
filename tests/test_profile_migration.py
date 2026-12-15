@@ -81,6 +81,22 @@ class MigrationTest(unittest.TestCase):
                 stream.write(raw)
             self.assertFalse(adapt_schematic(schematic, 4671))
 
+    def test_nested_schematics_keep_folder_and_ambiguous_names_stay_untouched(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source, stage = Path(temp) / 'old', Path(temp) / 'stage'
+            (source / 'config').mkdir(parents=True)
+            for name in ('east', 'west'):
+                folder = source / 'schematics' / name
+                folder.mkdir(parents=True)
+                (folder / 'farm.litematic').write_bytes(name.encode())
+            paths = [r'D:\profile\schematics\west\farm.litematic', '/other/farm.litematic', '/missing/other.litematic']
+            config = source / 'config/litematica.json'
+            config.write_text(json.dumps(paths))
+            copy_player_data(source, stage)
+            copied = json.loads((stage / 'config/litematica.json').read_text())
+            self.assertEqual(copied, [str(stage / 'schematics/west/farm.litematic'), *paths[1:]])
+            self.assertEqual(json.loads(config.read_text()), paths)
+
     def test_schematic_paths_retarget_external_references_when_present(self):
         with tempfile.TemporaryDirectory() as temp:
             source, stage, final = (Path(temp) / name for name in ('old', 'stage', 'final'))

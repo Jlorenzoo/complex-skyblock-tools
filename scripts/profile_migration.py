@@ -136,6 +136,15 @@ def copy_player_data(source, destination, profile_path=None):
     # Litematica stores absolute schematic paths. Point copied configurations at
     # the copied files, so future edits do not keep using the fallback profile.
     final_profile = Path(profile_path or destination).resolve()
+    # Match portable references by their path below schematics, including subfolders.
+    # A bare filename is safe to resolve only when exactly one copy exists.
+    schematics = {}
+    by_name = {}
+    for file in (destination / 'schematics').rglob('*.litematic'):
+        relative = file.relative_to(destination)
+        schematics[relative.as_posix()] = relative
+        by_name.setdefault(file.name, []).append(relative)
+
     def retarget(value):
         if isinstance(value, dict):
             return {key: retarget(item) for key, item in value.items()}
@@ -145,10 +154,16 @@ def copy_player_data(source, destination, profile_path=None):
             for old, new in ((str(source), str(final_profile)), (source.as_posix(), final_profile.as_posix())):
                 if value.lower() == old.lower() or value.lower().startswith(old.lower() + ('/' if '/' in old else '\\')):
                     return new + value[len(old):]
-            if value.lower().endswith('.litematic') or '/schematics/' in value.replace('\\', '/').lower():
-                schematic_name = Path(value).name
-                if (destination / 'schematics' / schematic_name).exists():
-                    return (final_profile / 'schematics' / schematic_name).as_posix()
+            if value.lower().endswith('.litematic'):
+                normalized = value.replace('\\', '/')
+                _, separator, suffix = normalized.rpartition('/schematics/')
+                if separator:
+                    match = schematics.get('schematics/' + suffix)
+                    if match is not None:
+                        return str(final_profile / match)
+                candidates = by_name.get(normalized.rsplit('/', 1)[-1], ())
+                if len(candidates) == 1:
+                    return str(final_profile / candidates[0])
         return value
     for config in (destination / 'config').rglob('*.json'):
         try:

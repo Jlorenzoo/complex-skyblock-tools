@@ -199,7 +199,7 @@ public final class ToolkitSearch {
         new Entry(4,"HUD & Overlays","Catch popup","Preview catch popup","fish catch popup preview test fishing"),
 
         // Page 6: Utilities
-        new Entry(6,"Keybinds","Menu key","binding shortcut toolkit menu open gui key general"),
+        new Entry(6,"Keybinds","Menu key","binding shortcut toolkit menu open gui key general conflict shared keybinds"),
         new Entry(6,"Keybinds","Blackout toggle key","blackout dim binding shortcut wake key exit afk"),
         new Entry(6,"Keybinds","Sell all key","sellall command binding shortcut farming boosters general"),
         new Entry(6,"Keybinds","Fullbright key","fullbright lighting toggle binding shortcut key"),

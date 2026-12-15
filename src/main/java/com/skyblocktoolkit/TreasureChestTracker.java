@@ -83,7 +83,11 @@ public final class TreasureChestTracker {
     }
 
     public static void chat(Component message) {
-        var reward = STATE.accept(message.getString(), System.currentTimeMillis());
+        chat(message, message.getString());
+    }
+
+    static void chat(Component message, String textContent) {
+        var reward = STATE.accept(textContent, System.currentTimeMillis());
         if (reward == null) return;
         String name = rewardName(reward.text());
         Optional<ItemStack> linked = message.visit((style, text) -> {
@@ -256,7 +260,14 @@ public final class TreasureChestTracker {
 
     public static void render(GuiGraphicsExtractor g, Minecraft mc, boolean preview) {
         var block = screenBlock(mc, preview);
-        if (block.height() > 0) drawBlock(g, mc, block, x(mc, preview), y(mc, preview));
+        if (block.height() == 0) return;
+        var cfg = ToolkitConfig.get();
+        var pin = cfg.hudAnchor("treasure");
+        int x = cfg.treasureHudX, y = cfg.treasureHudY;
+        var editor = !preview && HudAnchor.needsPreview(pin, x, y) ? screenBlock(mc, true) : block;
+        int left = HudAnchor.resolveX(pin, x, y, x, block.width(), editor.width(), g.guiWidth(), 2, 12);
+        int top = HudAnchor.resolveY(pin, x, y, y, block.height(), editor.height(), g.guiHeight(), 2, 2);
+        drawBlock(g, mc, block, left, top);
     }
 
     static void drawBlock(GuiGraphicsExtractor g, Minecraft mc, RenderBlock block, int x, int y) {

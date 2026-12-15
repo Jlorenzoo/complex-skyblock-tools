@@ -87,14 +87,15 @@ public final class ToolkitMod implements ClientModInitializer {
                 if(!overlay){
                     if (ToolkitConfig.get().automaticPwarpOffers) PlayerWarpShopTracker.systemMessage(mc,text);
                     if(mc.level!=previousLevel){FISHING_EARNINGS.reset();previousLevel=mc.level;}
-                    if(!FISHING.holdingOniRod(mc)&&FISHING_EARNINGS.accept(text,System.currentTimeMillis())){
-                        long count=com.fishingpings.FishingEarnings.caught(text);
-                        ItemStatsTracker.fish(count,count*FISHING.settings().averageFishPrice(),System.currentTimeMillis());
+                    if (!FISHING.holdingOniRod(mc)) {
+                        long now = System.currentTimeMillis();
+                        int count = FISHING_EARNINGS.recordCatch(text, now);
+                        if (count > 0) ItemStatsTracker.fish(count, count * FISHING.settings().averageFishPrice(), now);
                     }
                     AhSaleNotifier.onChatMessage(text);
                     BoneLeggingsTracker.chat(mc,text);
                     SeasonalCooldownAlerts.chat(mc,text);
-                    TreasureChestTracker.session(mc);TreasureChestTracker.chat(message);
+                    TreasureChestTracker.session(mc);TreasureChestTracker.chat(message, text);
                     CatchPopupHud.chat(mc,text);
                 }
             }

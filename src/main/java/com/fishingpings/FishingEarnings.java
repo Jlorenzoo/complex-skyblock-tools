@@ -1,4 +1,5 @@
 package com.fishingpings;
+import com.skyblocktoolkit.ServerText;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.regex.*;
@@ -11,7 +12,7 @@ public final class FishingEarnings {
     private int lastCount;
     private long sessionFish;
     public static int caught(String text){
-        if(text==null)return 0;var m=CATCH.matcher(text.replaceAll("§.","").strip());
+        if(text==null)return 0;var m=CATCH.matcher(ServerText.plain(text).strip());
         if(!m.matches())return 0;
         try{int n=Integer.parseInt(m.group(1));return n>0&&n<=100000?n:0;}catch(NumberFormatException e){return 0;}
     }
@@ -28,10 +29,21 @@ public final class FishingEarnings {
         try{double v=new BigDecimal(s).scaleByPowerOfTen(scale).doubleValue();return Double.isFinite(v)&&v>=0&&v<=1e12?v:Double.NaN;}catch(NumberFormatException e){return Double.NaN;}
     }
     public void observe(long now){if(observedSince<0)observedSince=now;}
-    public boolean accept(String text,long now){
-        int n=caught(text);if(n==0)return false;
-        if(lastMessage>=0&&now-lastMessage<500&&lastCount==n)return false;
-        observe(now);lastMessage=lastCatch=now;lastCount=n;sessionFish+=n;catches.addLast(new Catch(now,n));prune(now);return true;
+    public boolean accept(String text, long now) {
+        return recordCatch(text, now) > 0;
+    }
+
+    /** Return the credited item count so item stats and fishing earnings use exactly the same event. */
+    public int recordCatch(String text, long now) {
+        int count = caught(text);
+        if (count == 0 || (lastMessage >= 0 && now - lastMessage < 500 && lastCount == count)) return 0;
+        observe(now);
+        lastMessage = lastCatch = now;
+        lastCount = count;
+        sessionFish += count;
+        catches.addLast(new Catch(now, count));
+        prune(now);
+        return count;
     }
     private void prune(long now){while(!catches.isEmpty()&&catches.peekFirst().time()<=now-300000)catches.removeFirst();}
     public long count(long now,int seconds){prune(now);long total=0;for(var c:catches)if(c.time()>now-seconds*1000L&&c.time()<=now)total+=c.count();return total;}

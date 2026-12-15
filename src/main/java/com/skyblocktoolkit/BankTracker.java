@@ -74,6 +74,7 @@ public final class BankTracker {
         public int x = -1, y = -1;
         public HudAnchor.Pin anchor;
         public List<String> islands = new ArrayList<>();
+        private transient RowCache liveRows, previewRows;
 
         public Group() {}
         public Group(String name) {
@@ -275,12 +276,23 @@ public final class BankTracker {
 
     private record Row(String label, String value, float progress, boolean low) {}
 
+    private record RowCache(long revision, int threshold, boolean onlyLow, List<String> islands, List<Row> rows) {}
+
     private static List<Row> rowsFor(Group g, boolean preview) {
         ensureLoaded();
         var cfg = ToolkitConfig.get();
-        List<BankTrackerState.Bank> banks = preview
-                ? STATE.visible(g.islands, false, cfg.bankThreshold)
-                : STATE.visible(g.islands, cfg.bankOnlyBelowThreshold, cfg.bankThreshold);
+        boolean onlyLow = !preview && cfg.bankOnlyBelowThreshold;
+        var cached = preview ? g.previewRows : g.liveRows;
+        if (cached != null && cached.revision == STATE.revision() && cached.threshold == cfg.bankThreshold
+                && cached.onlyLow == onlyLow && cached.islands.equals(g.islands)) return cached.rows;
+        var rows = formatRows(STATE.visible(g.islands, onlyLow, cfg.bankThreshold), cfg.bankThreshold, preview);
+        var next = new RowCache(STATE.revision(), cfg.bankThreshold, onlyLow, List.copyOf(g.islands), rows);
+        if (preview) g.previewRows = next;
+        else g.liveRows = next;
+        return rows;
+    }
+
+    private static List<Row> formatRows(List<BankTrackerState.Bank> banks, int threshold, boolean preview) {
         if (preview && banks.isEmpty()) {
             banks = new ArrayList<>();
             banks.add(new BankTrackerState.Bank("Alt 1's Island", 2061, 2500, 0, 0, 0));
@@ -290,9 +302,9 @@ public final class BankTracker {
         for (var b : banks) {
             String value = String.format(Locale.ROOT, "%,d/%,d", b.balance(), b.capacity());
             float progress = b.capacity() > 0 ? Math.clamp((float) b.balance() / b.capacity(), 0f, 1f) : 0f;
-            out.add(new Row(b.island(), value, progress, STATE.isLow(b, cfg.bankThreshold)));
+            out.add(new Row(b.island(), value, progress, STATE.isLow(b, threshold)));
         }
-        return out;
+        return List.copyOf(out);
     }
 
     private static int baseWidth(Font font, List<Row> rows, String groupName, Style style, boolean icons) {
@@ -362,7 +374,7 @@ public final class BankTracker {
         int savedX = g.x;
         int w = width(mc, g, preview);
         int screenW = mc.getWindow().getGuiScaledWidth();
-        int previewW = width(mc, g, true);
+        int previewW = preview || !HudAnchor.needsPreview(g.anchor, g.x, g.y) ? w : width(mc, g, true);
         if (savedX < 0) return 12;
         return HudAnchor.resolveX(g.anchor, g.x, g.y, savedX, w, previewW, screenW, 2, 12);
     }
@@ -371,7 +383,7 @@ public final class BankTracker {
         int savedY = g.y;
         int h = height(g, preview);
         int screenH = mc.getWindow().getGuiScaledHeight();
-        int previewH = height(g, true);
+        int previewH = preview || !HudAnchor.needsPreview(g.anchor, g.x, g.y) ? h : height(g, true);
         if (savedY < 0) return 12;
         return HudAnchor.resolveY(g.anchor, g.x, g.y, savedY, h, previewH, screenH, 2, 2);
     }
@@ -387,11 +399,16 @@ public final class BankTracker {
         Style style = cfg.bankHudStyle;
         boolean icons = cfg.bankShowIcons;
         float s = scale();
-        int bw = Math.min((int) Math.min(MAX_BASE_WIDTH, (mc.getWindow().getGuiScaledWidth() - 4) / s),
-                baseWidth(mc.font, rows, group.name, style, icons));
+        int limit = (int) Math.min(MAX_BASE_WIDTH, (g.guiWidth() - 4) / s);
+        int bw = Math.min(limit, baseWidth(mc.font, rows, group.name, style, icons));
+        if (preview) bw = Math.min(limit, Math.max(bw, style == Style.CARD ? 130 : 112));
         int bh = baseHeight(rows, style);
-        int px = x(mc, group, preview);
-        int py = y(mc, group, preview);
+        int w = (int) Math.ceil(bw * s), h = (int) Math.ceil(bh * s);
+        boolean legacy = !preview && HudAnchor.needsPreview(group.anchor, group.x, group.y);
+        int px = group.x < 0 ? 12 : HudAnchor.resolveX(group.anchor, group.x, group.y, group.x,
+                w, legacy ? width(mc, group, true) : w, g.guiWidth(), 2, 12);
+        int py = group.y < 0 ? 12 : HudAnchor.resolveY(group.anchor, group.x, group.y, group.y,
+                h, legacy ? height(group, true) : h, g.guiHeight(), 2, 2);
         g.pose().pushMatrix();
         g.pose().translate(px, py);
         g.pose().scale(s, s);

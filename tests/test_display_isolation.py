@@ -12,7 +12,8 @@ import test_display
 
 class DisplayTests(unittest.TestCase):
     def test_missing_xvfb_never_launches_client(self):
-        with patch.object(test_display.shutil, 'which', return_value=None), \
+        with patch.object(test_display.sys, 'platform', 'linux'), \
+                patch.object(test_display.shutil, 'which', return_value=None), \
                 patch.object(Path, 'is_file', return_value=False), \
                 patch.object(test_display.subprocess, 'run') as run:
             with self.assertRaisesRegex(RuntimeError, 'Xvfb is required'):
