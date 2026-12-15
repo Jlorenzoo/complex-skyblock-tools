@@ -28,7 +28,7 @@ Complexify’s visual identity is inspired by high-performance esports HUDs and 
 2. **Dark-Room Balance (Anti-Eye Strain)**:
    - Keep large surfaces neutral; reserve vivid crimson and white for small controls and branding.
    - Structural rails and selected markers use artwork crimson (`#E5254A`); text accents use contrast-adjusted crimson and rose.
-   - Text uses crisp silver-white (`#F5F6FA`) and handles use white with gentle luminance to keep late-night sessions comfortable in completely dark rooms.
+   - Text uses crisp silver-white (`#F7F8FC`) and handles use white with gentle luminance to keep late-night sessions comfortable in completely dark rooms.
 3. **Official Modpack Branding**:
    - The official emblem from [`assets/logo.png`](assets/logo.png) (with transparent background) is embedded directly into the header/sidebar of the toolkit UI.
 
@@ -42,21 +42,21 @@ The menu header switches between **Dark mode** and **Light mode** using a compac
 
 | Palette accessor | Dark / red | Light / red | Purpose |
 | :--- | :--- | :--- | :--- |
-| `panel()` | `#101218` | `#F4F5F9` | Main panel |
-| `sidebar()` | `#0A0B0F` | `#ECEEF4` | Sidebar |
-| `surface()` | `#171A23` | `#FFFFFF` | Controls and fields |
-| `hover()` | `#202431` | `#F0F2F8` | Hover / focus fill |
-| `text()` | `#F5F6FA` | `#14171F` | Primary text |
-| `muted()` | `#9BA3B5` | `#50586B` | Secondary text |
+| `panel()` | `#101116` | `#F1F3F8` | Main panel |
+| `sidebar()` | `#0B0C10` | `#FAFBFD` | Sidebar |
+| `surface()` | `#1C1E26` | `#FFFFFF` | Controls and fields |
+| `hover()` | `#262934` | `#E9EDF6` | Hover / focus fill |
+| `text()` | `#F7F8FC` | `#14171F` | Primary text |
+| `muted()` | `#ACB3C5` | `#50586B` | Secondary text |
 | `accent()` | `#FF5C78` | `#BE183B` | Brand, selection, focus |
 | `accentSurface()` | `#2B121B` | `#FCEBEF` | Selected navigation fill |
-| `accentTrack()` | `#E5254A` | `#D81E42` | Enabled switch / slider |
+| `accentTrack()` | `#E32549` | `#D81E42` | Enabled switch / slider |
 | `border()` | `#262B38` | `#D5DAE5` | Subtle panel / control edge |
 | `error()` | `#FF6B81` | `#B01938` | Invalid input |
 
-The hub uses the official shield emblem, neutral surfaces and a thin rounded frame. Desktop navigation uses small icons alongside the category labels. The active category uses a crimson marker and a tinted fill. Compact layouts keep the theme switch and use a single row of short category labels. Section tabs sit above the scrolling settings and keep a crimson underline on the selected section.
+The hub uses the official emblem, neutral surfaces and a thin rounded frame. Desktop navigation pairs icons with category names. Compact navigation keeps the same icons in the same order, with full names on hover. The active category uses white on crimson. Section tabs use a recessed strip and a raised selection. Keep the primary action, keyboard focus and disabled states distinguishable.
 
-Light mode uses an off-white canvas, white controls and deep ink text. Dark mode uses an obsidian canvas with a slightly lighter surface for controls. Rounded borders and a subtle top highlight distinguish cards from the panel. Toggles and slider thumbs stay white against their tracks. History, rate tests, inputs and detail screens use the same palette.
+**Modern menus** under **Utilities → Display & AFK** applies the palette to standard Minecraft menus. Keep the game’s controls and input handling. The title screen uses the dusk illustration with its focal points on opposite sides of the action column. Secondary menus dim the background for legibility. In a loaded world the game remains visible behind the menu. Leave container screens, chat and independent mod screens alone.
 
 `ToolkitPaletteTest` checks at least 4.5:1 contrast for primary and secondary text across menu surfaces, selected navigation, invalid input and colored timer status. Money/XP status text uses darker semantic colors in light mode; the gameplay HUD keeps its existing green/purple identity.
 
@@ -112,25 +112,22 @@ The desktop sidebar keeps related destinations together. A fresh menu opens to F
 | Interface | HUD & Overlays | All HUDs, Earnings & Voice, Runes & Gear, Treasure |
 | Interface | Utilities | Keybinds, Display & AFK, Chat & Sounds, Updates |
 
-The hub fits a 600 × 400 GUI-pixel frame by default. When the frame is narrower than 480 pixels or shorter than 310 pixels, the categories move to a compact row with shorter labels. Compact section tabs keep full names for narration and tooltips.
+The hub fits a 600 × 400 GUI-pixel frame by default. When the frame is narrower than 480 pixels or shorter than 310 pixels, the categories move to a compact row of icons. Compact section tabs keep full names for narration and tooltips.
 
-Use 20px control targets with a 30px row rhythm. Described toggles use a 28px target, with muted helper text below the title and the switch aligned to the right. Sliders and short fields align to the right. Item cards retain native item rendering.
+Use 20px control targets with a 30px row rhythm. Show muted helper text below a toggle title when it fits. Longer descriptions use tooltips. Sliders and short fields align to the right. Item cards retain native item rendering.
 
 Section tabs and detail breadcrumbs stay fixed while settings scroll. History activations and item sessions use breadcrumbs to return to their lists. Escape clears a search or returns from a detail before closing the menu. Close and Edit HUD stay in the footer. Resetting the HUD positions, booster history or Current Haul requires confirmation.
 
 Search looks across categories and opens live settings under clickable category and section headings. Ctrl+F or Cmd+F focuses it. Clearing the query restores the previous section and scroll position. A search result heading opens its section or detail page. Style and sound buttons beside their switches open dedicated controls. A style picker shows one live preview. Back restores the source section and scroll, including after using Edit HUD. Page Up and Page Down scroll the body when an input is unfocused.
 
 ### 4.1. Navigation Tabs
-- **Default State**: Transparent surface and `palette().muted()` text.
-- **Hover State**: `palette().surface()` rounded pill.
-- **Selected Tab**:
-  - Text: `palette().accent()`, with a `1px` `palette().accent()` focus ring only when keyboard-focused.
-  - Inner fill: `palette().accentSurface()`.
-  - Marker: subtle `2px` left crimson pill (`palette().brand()`) on sidebar tabs, or bottom crimson underline on compact horizontal tabs.
+- Use `muted()` for idle text and icons and `hover()` for the hover surface.
+- Use `onAccent()` over `accentTrack()` for the selected category. Keep the focus ring visible for keyboard users.
+- Section tabs use `accent()` on `surface()` for the selection.
 
 ### 4.2. Toggle Switches
 - **Track**: `24px` × `12px` rounded capsule.
-  - Off: `palette().track()` with a `1px` `palette().border()` edge.
+  - Off: `palette().track()`.
   - On: `palette().accentTrack()`.
 - **Slider Thumb**: `8px` × `8px` rounded pill.
   - Both states: `palette().onAccent()`, with position indicating off/on.

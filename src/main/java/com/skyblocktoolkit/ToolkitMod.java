@@ -296,9 +296,11 @@ public final class ToolkitMod implements ClientModInitializer {
                 ItemTooltipSelection.register(mc,container);
             }
             if(!(screen instanceof TitleScreen)&&!(screen instanceof OptionsScreen)&&!(screen instanceof PauseScreen p&&p.showsPauseMenu()))return;
-            var widgets=Screens.getWidgets(screen);int bw=Math.min(112,width-16),bh=20;
+            var widgets = Screens.getWidgets(screen);
+            if (screen instanceof TitleScreen && PackMenus.themed(screen)) PackMenus.alignTitleRow(widgets, width, height);
+            int bw = Math.min(98, width - 16), bh = 20;
             int[] pos=findComplexifyButtonPos(screen,widgets,width,height,bw,bh);
-            var complexify=obsidianButton(Component.literal("Complexify"),b->mc.setScreenAndShow(ToolkitScreen.reopen(screen)),pos[0],pos[1],bw,bh,()->0xFFE5254A);
+            var complexify=PackMenus.launcher(pos[0], pos[1], bw, b -> mc.setScreenAndShow(ToolkitScreen.reopen(screen)));
             complexify.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Open Complexify ("+menuKey.getTranslatedKeyMessage().getString()+")")));
             widgets.add(complexify);
         });
@@ -308,7 +310,7 @@ public final class ToolkitMod implements ClientModInitializer {
     private static int[] findComplexifyButtonPos(Screen screen,List<AbstractWidget> widgets,int width,int height,int bw,int bh){
         int rightX=Math.max(8,width-bw-8);
         int[][] candidates=screen instanceof TitleScreen
-            ? new int[][]{{rightX,8},{8,8},{8,Math.max(8,height-bh-26)},{rightX,Math.max(8,height-bh-18)}}
+            ? new int[][]{{8,8},{rightX,8},{8,Math.max(8,height-bh-26)},{rightX,Math.max(8,height-bh-18)}}
             : new int[][]{{rightX,8},{8,8}};
         for(int[] candidate:candidates){
             if(!overlapsWidget(widgets,candidate[0],candidate[1],bw,bh))return candidate;
@@ -346,49 +348,4 @@ public final class ToolkitMod implements ClientModInitializer {
         ToolkitTheme.text(g,font,label,px+11,py+4,(aText<<24)|0xF4F5F7);
     }
 
-    static net.minecraft.client.gui.components.Button obsidianButton(Component label,net.minecraft.client.gui.components.Button.OnPress press,int x,int y,int w,int h,java.util.function.IntSupplier accent){
-        return new ObsidianButton(x,y,w,h,label,press,accent);
-    }
-
-    private static final class ObsidianButton extends net.minecraft.client.gui.components.Button {
-        private final java.util.function.IntSupplier accent;
-
-        private ObsidianButton(int x,int y,int w,int h,Component label,OnPress press,java.util.function.IntSupplier accent){
-            super(x,y,w,h,label,press,DEFAULT_NARRATION);
-            this.accent=accent;
-        }
-
-        @Override protected void extractContents(net.minecraft.client.gui.GuiGraphicsExtractor g,int mx,int my,float tick){
-            boolean hover=isHoveredOrFocused()&&active;
-            int accentColor=accent!=null?accent.getAsInt():0xFFE5254A;
-            com.moneybooster.BoosterHudOverlay.drawGlassPill(g,getX(),getY(),getWidth(),getHeight(),hover?0xEA181B22:0xD80B0D12,hover?accentColor:0x38FFFFFF);
-            boolean stripe=getHeight()>=12&&getWidth()>=16;
-            if(stripe){
-                g.fill(getX()+4,getY()+4,getX()+6,getY()+getHeight()-4,accentColor);
-            }
-            var font=Minecraft.getInstance().font;
-            int leftPad=stripe?9:4;
-            int rightPad=4;
-            int availW=Math.max(0,getWidth()-leftPad-rightPad);
-            if(availW<=0)return;
-            Component msg=getMessage();
-            int fullW=font.width(msg);
-            float scale=fullW<=availW-4?1.0f:0.85f;
-            int maxUnscaled=Math.max(1,(int)Math.floor(availW/scale));
-            String text=fullW*scale<=availW?msg.getString():font.substrByWidth(msg,maxUnscaled).getString();
-            int scaledW=(int)Math.ceil(font.width(text)*scale);
-            int textX=getX()+leftPad+Math.max(0,(availW-scaledW)/2);
-            int textColor=active?0xFFF4F5F7:0xFF8A93A2;
-            if(scale==1.0f){
-                g.text(font,text,textX,getY()+(getHeight()-8)/2,textColor,true);
-            }else{
-                float textY=getY()+(getHeight()-7.5f*scale)/2f;
-                g.pose().pushMatrix();
-                g.pose().translate(textX,textY);
-                g.pose().scale(scale,scale);
-                g.text(font,text,0,0,textColor,true);
-                g.pose().popMatrix();
-            }
-        }
-    }
 }

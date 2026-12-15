@@ -52,6 +52,12 @@ Blackout supports a tap to toggle and hold + mouse wheel to adjust opacity durin
 
 Rounded cash HUD rates wait for two consecutive displayed balance changes: the first change covers an unknown fraction of a bucket. Estimates average complete measured intervals over at least 60 seconds or three latest bucket durations, rather than treating unchanged hidden digits as zero income. Estimates expire after the longer of 60 seconds or twice the latest interval; gaps restart warmup. Omitted trailing zeroes (`79.19M → 79.2M → 79.21M`) preserve the ledger and average, including below a billion. Switching between unabridged cash and rounded balances establishes a fresh baseline. Booster and test boundaries preserve the actual rounded balance interval rather than compressing it into the latest activation. The Farming cash HUD weights recent observations more heavily and eases toward the resulting pace with a 2.5-second time constant. With boosters included, it projects that base pace using the currently detected money boost, so activation and expiry change the estimate as soon as the rate refreshes. Rounded balances still need complete measured intervals. Gold shard HUD rates use the confirmed shard count from the latest 60 seconds, multiplied by 60 to express shards per hour. The full-minute denominator applies from the first drop. Each confirmed drop changes the rate immediately and expires after 60 seconds. Inventory-only drops appear after the brief chat reconciliation window. Totals and rate-test receipts remain independent. No balance commands are sent.
 
+## Pack menu checks
+
+Run `python3 tests/run_menu_linux.py --pack-menus --profile /path/to/instance` in the isolated Linux test environment after remapping the client and menu smoke jars. This exercises the real title, options, audio and Complexify screens in both themes and sizes. The pause fixture uses native controls with an offline layout because the live menu needs a connected player to query server dialogs. The test also checks that disabling Modern menus persists.
+
+The desktop and compact interfaces use the same icon set. Rebuild the Minecraft menu glyphs with `java scripts/MenuIcons.java` from the repository root. The game applies their theme colors at draw time.
+
 ## Build and verify
 
 **Stats** (also `/toolkit stats`) recognizes earning tools automatically. No

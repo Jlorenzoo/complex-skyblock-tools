@@ -59,6 +59,81 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         check(visibleWidget(mc, "Open " + tile).getY() == y, "Restore scroll after " + tile);
     }
 
+    // The real pause menu queries server dialogs on init. Supply an offline layout with native widgets.
+    private static final class OfflinePause extends net.minecraft.client.gui.screens.PauseScreen {
+        OfflinePause() { super(true); }
+        @Override protected void init() {
+            int x = width / 2 - 100, y = height / 4 + 8;
+            addRenderableWidget(Button.builder(Component.translatable("menu.returnToGame"), b -> {}).bounds(x, y, 200, 20).build());
+            addRenderableWidget(Button.builder(Component.translatable("menu.options"), b -> {}).bounds(x, y + 24, 98, 20).build());
+            addRenderableWidget(Button.builder(Component.translatable("menu.disconnect"), b -> {}).bounds(x + 102, y + 24, 98, 20).build());
+        }
+    }
+
+    private void packMenus(Minecraft mc, int step) throws Exception {
+        var cfg = ToolkitConfig.get();
+        if (step >= 36) {
+            if (Files.exists(output.resolve("screenshots/display-3.png"))) {
+                Files.writeString(output.resolve("PASS.txt"), "PASS: title, native options, offline pause layout, hub, opt-out and saved preference in four layouts\n");
+                System.exit(0);
+            }
+            return;
+        }
+        int sample = step / 9;
+        switch (step % 9) {
+            case 0 -> {
+                cfg.modernMenus = true;
+                cfg.lightMode = sample % 2 == 1;
+                mc.getWindow().setWindowed(sample >= 2 ? 1000 : 1280, 800);
+                mc.options.guiScale().set(sample >= 2 ? 3 : 2);
+                mc.resizeGui();
+                mc.setScreenAndShow(new net.minecraft.client.gui.screens.TitleScreen(false));
+            }
+            case 1 -> {
+                check(PackMenus.themed(mc.gui.screen()), "Title theme active");
+                capture(mc, "title-" + sample);
+                clickWidget(mc, Component.translatable("menu.options").getString());
+            }
+            case 2 -> {
+                check(mc.gui.screen() instanceof net.minecraft.client.gui.screens.options.OptionsScreen
+                    && PackMenus.themed(mc.gui.screen()), "Native options action preserved");
+                capture(mc, "options-" + sample);
+                clickWidget(mc, Component.translatable("options.sounds").getString());
+            }
+            case 3 -> {
+                check(mc.gui.screen() instanceof net.minecraft.client.gui.screens.options.OptionsSubScreen
+                    && PackMenus.themed(mc.gui.screen()), "Themed sound options");
+                capture(mc, "audio-" + sample);
+                mc.gui.screen().onClose();
+            }
+            case 4 -> {
+                clickWidget(mc, "Complexify");
+            }
+            case 5 -> {
+                check(mc.gui.screen() instanceof ToolkitScreen && !PackMenus.themed(mc.gui.screen()), "Separate hub rendering");
+                mc.setScreenAndShow(new OfflinePause());
+            }
+            case 6 -> {
+                check(PackMenus.themed(mc.gui.screen()), "Pause theme active");
+                capture(mc, "pause-" + sample);
+                mc.setScreenAndShow(new ToolkitScreen(null, 6, "Display & AFK"));
+            }
+            case 7 -> {
+                assertControls(mc);
+                capture(mc, "display-" + sample);
+                pressTopic(mc, "Modern menus");
+                mc.setScreenAndShow(new net.minecraft.client.gui.screens.TitleScreen(false));
+            }
+            case 8 -> {
+                check(!PackMenus.themed(mc.gui.screen()), "Vanilla opt-out applies on return");
+                var constructor = ToolkitConfig.class.getDeclaredConstructor();
+                constructor.setAccessible(true);
+                check(!constructor.newInstance().modernMenus, "Opt-out persisted");
+                if (sample == 0) capture(mc, "vanilla");
+            }
+        }
+    }
+
     private void overviewPreview(Minecraft mc, int step) throws Exception {
         var cfg = ToolkitConfig.get();
         if (step == 0) {
@@ -2372,6 +2447,11 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 if(mc.gui.overlay()!=null||++ticks<100)return;
                 if(ticks==100) ToolkitConfig.get().hudGridMode=HudSnapGrid.Mode.FREE;
                 if(ticks%Integer.getInteger("toolkit.menuTickInterval",20)!=0)return;
+                if (Boolean.getBoolean("toolkit.packMenusOnly")) {
+                    mc.setWindowActive(true);
+                    packMenus(mc, stage++);
+                    return;
+                }
                 if (Boolean.getBoolean("toolkit.overviewPreviewOnly")) {
                     mc.setWindowActive(true);
                     overviewPreview(mc, stage++);

@@ -12,7 +12,7 @@ import java.util.function.Supplier;
 public final class ToolkitButton extends Button {
     private enum Kind {
         ACTION, PRIMARY, NAV, SUB_TAB, PILL, TOGGLE, THEME, SETTING, SEASONAL, BREADCRUMB,
-        STAT, SESSION, TRASH, CLOSE, OVERVIEW
+        STAT, SESSION, TRASH, CLOSE, CUSTOM_CARD
     }
 
     @FunctionalInterface
@@ -29,7 +29,7 @@ public final class ToolkitButton extends Button {
     private Supplier<String> value;
     private String detailValue, lastSettingValue;
     private Boolean lastToggleState;
-    private boolean dropdown, warning;
+    private boolean dropdown, warning, inlineDescription;
 
     void warning() { warning = true; }
     private BooleanSupplier dropdownOpen;
@@ -54,8 +54,14 @@ public final class ToolkitButton extends Button {
         return new ToolkitButton(x, y, w, h, label, press, Kind.ACTION, false, null, null, null, iconId);
     }
 
+    static ToolkitButton launcher(int x, int y, int w, OnPress press, CardRenderer renderer) {
+        var button = new ToolkitButton(x, y, w, 20, "Complexify", press, Kind.CUSTOM_CARD, false, null, null, null, null);
+        button.cardRenderer = renderer;
+        return button;
+    }
+
     static ToolkitButton overview(String label, int x, int w, OnPress press, CardRenderer renderer) {
-        var button = new ToolkitButton(x, 0, w, 1, label, press, Kind.OVERVIEW, false, null, null, null, null);
+        var button = new ToolkitButton(x, 0, w, 1, label, press, Kind.CUSTOM_CARD, false, null, null, null, null);
         button.cardRenderer = renderer;
         return button;
     }
@@ -140,6 +146,13 @@ public final class ToolkitButton extends Button {
         return this;
     }
 
+    void prepareDescription(net.minecraft.client.gui.Font font) {
+        if (description == null || description.isBlank()) return;
+        int available = getWidth() - (icon != null && !icon.isEmpty() ? 58 : 44);
+        inlineDescription = ToolkitTheme.uiWidth(font, description, .72f) <= available;
+        if (!inlineDescription) setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(description)));
+    }
+
     public ToolkitButton sprite(ItemStack stack) {
         this.icon = stack;
         return this;
@@ -163,7 +176,7 @@ public final class ToolkitButton extends Button {
         var palette=ToolkitTheme.palette();
         int x=getX(),y=getY(),w=getWidth(),h=getHeight();
         int borderColor=isFocused()?palette.accent():hover?palette.accentTrack():palette.border();
-        if (kind == Kind.OVERVIEW) {
+        if (kind == Kind.CUSTOM_CARD) {
             g.enableScissor(x, y, x + w, y + h);
             cardRenderer.draw(g, hover);
             g.disableScissor();
@@ -174,16 +187,17 @@ public final class ToolkitButton extends Button {
             return;
         }
         if (kind == Kind.SUB_TAB) {
-            if(selected){
-                g.fill(x+4,y+h-2,x+w-4,y+h,palette.brand());
-            }else if(hover){
-                ToolkitTheme.fillRound(g,x,y,w,h-2,4,palette.hover());
+            if (selected || hover) ToolkitTheme.fillRound(g, x, y, w, h, 5, selected ? palette.surface() : palette.hover());
+            if (isFocused()) ToolkitTheme.outlineRound(g, x, y, w, h, 5, palette.accent());
+            var styled = selected ? ToolkitTheme.uiBoldText(label) : ToolkitTheme.uiText(label);
+            String clipped = ToolkitTheme.ellipsize(font, styled, w - 6, ToolkitTheme.MENU_TEXT_SCALE);
+            if (selected) {
+                int tw = ToolkitTheme.boldWidth(font, clipped, ToolkitTheme.MENU_TEXT_SCALE);
+                ToolkitTheme.drawBoldText(g, font, clipped, x + (w - tw) / 2, y + 5, palette.accent(), ToolkitTheme.MENU_TEXT_SCALE, false);
+            } else {
+                ToolkitTheme.text(g, font, clipped, x + (w - ToolkitTheme.textWidth(font, clipped)) / 2, y + 5,
+                    hover ? palette.text() : palette.muted());
             }
-            if(isFocused())ToolkitTheme.outlineRound(g,x,y,w,h-2,4,palette.accent());
-            String clipped=ToolkitTheme.clipText(font,Component.literal(label),Math.max(0,w-8));
-            int color=selected || hover ? palette.text() : palette.muted();
-            if(selected)ToolkitTheme.drawBoldText(g,font,clipped,x+(w-ToolkitTheme.boldWidth(font,clipped,ToolkitTheme.MENU_TEXT_SCALE))/2f,y+(h-10)/2f,color,ToolkitTheme.MENU_TEXT_SCALE,false);
-            else ToolkitTheme.text(g,font,clipped,x+(w-ToolkitTheme.textWidth(font,clipped))/2,y+(h-10)/2,color);
             return;
         }
         if (kind == Kind.PRIMARY) {
@@ -202,7 +216,8 @@ public final class ToolkitButton extends Button {
             }
             boolean open=dropdown&&dropdownOpen!=null&&dropdownOpen.getAsBoolean();
             int cardBorder=open||isFocused()?palette.accent():warning?palette.gold():hover?palette.accentTrack():palette.border();
-            ToolkitTheme.card(g,x,y,w,h,6,hover?palette.hover():palette.surface(),cardBorder);
+            ToolkitTheme.fillRound(g, x, y, w, h, 5, hover ? palette.hover() : palette.surface());
+            if (hover || open || warning || isFocused()) ToolkitTheme.outlineRound(g, x, y, w, h, 5, cardBorder);
             boolean hasSprite=icon!=null&&!icon.isEmpty();
             int textX=x+(hasSprite?22:8);
             if(hasSprite)ToolkitTheme.drawItem(g,icon,x+5,y+(h-12)/2,12);
@@ -210,7 +225,7 @@ public final class ToolkitButton extends Button {
             int valueWidth=Math.min(w/2,Math.max(60,ToolkitTheme.textWidth(font,current)+16+arrowSpace));
             ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(description),Math.max(0,w-valueWidth-(hasSprite?28:14))),textX,y+6,palette.text());
             ToolkitTheme.fillRound(g,x+w-valueWidth-2,y+2,valueWidth,16,4,open?palette.accentSurface():palette.recessed());
-            ToolkitTheme.outlineRound(g,x+w-valueWidth-2,y+2,valueWidth,16,4,open?palette.accentTrack():palette.border());
+
             String clipped=ToolkitTheme.clipText(font,Component.literal(current),valueWidth-12-arrowSpace);
             ToolkitTheme.text(g,font,clipped,x+w-2-(valueWidth+arrowSpace+ToolkitTheme.textWidth(font,clipped))/2,y+6,warning?palette.gold():palette.accent());
             if(dropdown){
@@ -246,34 +261,18 @@ public final class ToolkitButton extends Button {
             return;
         }
         if (kind == Kind.NAV) {
-            boolean compactTab=w<72;
-            if(compactTab){
-                if(selected){
-                    ToolkitTheme.fillRound(g,x,y,w,h,4,palette.accentSurface());
-                    g.fill(x+5,y+h-2,x+w-5,y+h,palette.brand());
-                }else if(hover){
-                    ToolkitTheme.fillRound(g,x,y,w,h,4,palette.surface());
-                }
-                if(isFocused())ToolkitTheme.outlineRound(g,x,y,w,h,4,palette.accent());
-                String clipped=ToolkitTheme.clipText(font,getMessage(),w-4);
-                int tx=x+Math.max(2,(w-ToolkitTheme.textWidth(font,clipped))/2);
-                ToolkitTheme.text(g,font,clipped,tx,y+(h-8)/2-(selected?1:0),selected?palette.accent():hover?palette.text():palette.muted());
-            }else{
-                if(selected){
-                    ToolkitTheme.fillRound(g,x,y,w,h,5,palette.accentSurface());
-                    ToolkitTheme.fillRound(g,x+2,y+5,2,h-10,1,palette.brand());
-                }else if(hover){
-                    ToolkitTheme.fillRound(g,x,y,w,h,5,palette.surface());
-                }
-                if(isFocused())ToolkitTheme.outlineRound(g,x,y,w,h,5,palette.accent());
-                int textColor=selected || hover ? palette.text() : palette.muted();
-                int pad=iconId!=null?24:10;
-                if(iconId!=null){
-                    ToolkitTheme.navIcon(g,iconId,x+9,y+(h-10)/2,10,selected?palette.accent():hover?palette.text():palette.muted());
-                }
-                String clipped=ToolkitTheme.clipText(font,getMessage(),w-pad-4);
-                ToolkitTheme.text(g,font,clipped,x+pad,y+(h-8)/2,textColor);
+            boolean compact = w < 72;
+            if (selected || hover) ToolkitTheme.fillRound(g, x, y, w, h, 5, selected ? palette.accentTrack() : palette.hover());
+            if (isFocused()) ToolkitTheme.outlineRound(g, x, y, w, h, 5, palette.text());
+            int color = selected ? palette.onAccent() : hover ? palette.text() : palette.muted();
+            if (iconId != null) {
+                ToolkitTheme.navIcon(g, iconId, compact ? x + (w - 12) / 2 : x + 7, y + (h - 12) / 2, 12, color);
+                if (compact) return;
             }
+            int pad = iconId != null ? 25 : 4;
+            if (selected) ToolkitTheme.boldLabel(g, font, label, x + pad, y + 5, w - pad - 3, color, .93f);
+            else ToolkitTheme.text(g, font, ToolkitTheme.ellipsize(font, ToolkitTheme.uiText(label), w - pad - 3, .93f),
+                x + pad, y + 5, color, .93f);
             return;
         }
         if (kind == Kind.CLOSE) {
@@ -285,8 +284,8 @@ public final class ToolkitButton extends Button {
             return;
         }
         if (kind != Kind.SEASONAL && kind != Kind.STAT && kind != Kind.SESSION) {
-            int radius = kind == Kind.TOGGLE ? 6 : 5;
-            ToolkitTheme.card(g,x,y,w,h,radius,hover?palette.hover():palette.surface(),borderColor);
+            ToolkitTheme.fillRound(g, x, y, w, h, 5, hover ? palette.hover() : palette.surface());
+            if (hover || isFocused() || kind != Kind.TOGGLE) ToolkitTheme.outlineRound(g, x, y, w, h, 5, borderColor);
         }
         if (kind == Kind.TRASH) {
             int cx=x+w/2,cy=y+h/2,color=hover?palette.error():palette.muted();
@@ -310,9 +309,12 @@ public final class ToolkitButton extends Button {
             if(hasSprite)ToolkitTheme.drawItem(g,icon,x+5,y+(h-12)/2,12);
             int cy=y+h/2;
             int maxLabelW=Math.max(12,w-(hasSprite?58:44));
-            ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(label),maxLabelW),textX,y+(h-8)/2,palette.text());
+            boolean explain = inlineDescription;
+            ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(label), maxLabelW),
+                textX, y + (explain ? 2 : (h - 8) / 2), palette.text());
+            if (explain) ToolkitTheme.text(g, font, description, textX, y + 11, palette.muted(), .72f);
             ToolkitTheme.fillRound(g,x+w-30,cy-6,24,12,6,enabled?palette.accentTrack():palette.track());
-            if(!enabled)ToolkitTheme.outlineRound(g,x+w-30,cy-6,24,12,6,palette.border());
+
             ToolkitTheme.circle(g,x+w-(enabled?16:28),cy-4,8,palette.onAccent());return;
         }
         if (kind == Kind.SEASONAL) {

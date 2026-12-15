@@ -9,6 +9,7 @@ public final class ToolkitPaletteTest {
                 contrast(palette.accent(),background,"accent text");
             }
             contrast(palette.accent(),palette.accentSurface(),"selected navigation");
+            contrast(palette.onAccent(),palette.accentTrack(),"selected action text");
             contrast(palette.error(),palette.surface(),"invalid price");
             contrast(palette.moneyText(),palette.panel(),"money status");
             contrast(palette.xpText(),palette.panel(),"XP status");

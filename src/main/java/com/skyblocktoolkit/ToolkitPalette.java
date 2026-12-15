@@ -8,13 +8,16 @@ public record ToolkitPalette(boolean lightMode, int panel, int sidebar, int surf
         int accent, int accentSurface, int accentTrack, int onAccent, int border, int track,
         int divider, int scrim, int shadow, int error, int moneyText, int xpText) {
     public static final ToolkitPalette DARK = new ToolkitPalette(false,
-        0xFF101218, 0xFF0A0B0F, 0xFF171A23, 0xFF202431, 0xFFF5F6FA, 0xFF9BA3B5,
-        0xFFFF5C78, 0xFF2B121B, 0xFFE5254A, 0xFFFFFFFF, 0xFF262B38, 0xFF2A2F3D,
+        0xFF101116, 0xFF0B0C10, 0xFF1C1E26, 0xFF262934, 0xFFF7F8FC, 0xFFACB3C5,
+        0xFFFF5C78, 0xFF2B121B, 0xFFE32549, 0xFFFFFFFF, 0xFF262B38, 0xFF2A2F3D,
         0xFF1D212D, 0x62050609, 0x55000000, 0xFFFF6B81, 0xFF67C982, 0xFFA39FF0);
     public static final ToolkitPalette LIGHT = new ToolkitPalette(true,
-        0xFFF4F5F9, 0xFFECEEF4, 0xFFFFFFFF, 0xFFF0F2F8, 0xFF14171F, 0xFF50586B,
+        0xFFF1F3F8, 0xFFFAFBFD, 0xFFFFFFFF, 0xFFE9EDF6, 0xFF14171F, 0xFF50586B,
         0xFFBE183B, 0xFFFCEBEF, 0xFFD81E42, 0xFFFFFFFF, 0xFFD5DAE5, 0xFFC2C8D6,
         0xFFDFE3EC, 0x300B0E16, 0x22070B14, 0xFFB01938, 0xFF1A6E3E, 0xFF5B45B0);
+    public int menuShade() { return 0xA3090D1A; }
+    public int menuGlass() { return (panel & 0xFFFFFF) | 0xD9000000; }
+    public int glassEdge() { return lightMode ? 0xBBFFFFFF : 0x42FFFFFF; }
     // The text side of the island panorama stays dark in both themes.
     public int islandSky() { return 0xFF131637; }
     public int islandText() { return 0xFFFFFFFF; }

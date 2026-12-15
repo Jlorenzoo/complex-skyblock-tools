@@ -3,6 +3,10 @@
   "package": "com.skyblocktoolkit.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "TitleSplashMixin",
+    "MenuBackdropMixin",
+    "MenuButtonMixin",
+    "MenuSliderMixin",
     "BlackoutScrollMixin",
     "AlertVolumeMixin",
     "ChannelGainMixin",

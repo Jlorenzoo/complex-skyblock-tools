@@ -24,6 +24,7 @@ def portSource = { String source ->
     [
         'GuiGraphicsExtractor': 'GuiGraphics',
         'extractWidgetRenderState': 'renderWidget',
+        'extractPanorama': 'renderPanorama',
         'extractContents': 'renderContents',
         'extractSlots': 'renderSlots',
         'extractRenderState': 'render',

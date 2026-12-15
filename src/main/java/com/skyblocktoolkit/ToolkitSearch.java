@@ -211,6 +211,7 @@ public final class ToolkitSearch {
         new Entry(6,"Display & AFK","Opacity","dim screen opacity darkness transparency blackout"),
         new Entry(6,"Display & AFK","Wake hint","wake hint screen exit blackout instruction toggle key text"),
         new Entry(6,"Display & AFK","Overlay chat","overlay chat typing chatbox blackscreen blackout typing text input"),
+        new Entry(6,"Display & AFK","Modern menus","vanilla minecraft panorama wallpaper title screen pause options modpack theme"),
         new Entry(6,"Display & AFK","Light mode","theme dark light mode red white crimson look blackout"),
         new Entry(6,"Chat & Sounds","Chat selection","enabled drag copy clipboard ctrl text select chat copy"),
         new Entry(6,"Chat & Sounds","Select word","double triple click word line expand selection chat copy"),

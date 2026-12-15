@@ -402,7 +402,7 @@ public final class ToolkitScreen extends Screen {
             for (int i = 0; i < CATEGORIES.size(); i++) {
                 var category = CATEGORIES.get(i);
                 int bx = x + 8 + i * step, bw = i == CATEGORIES.size() - 1 ? totalW - i * step : step - 2;
-                var nav = addRenderableWidget(ToolkitButton.nav(category.compact(), b -> go(category.page()), bx, y + 36, bw, 18, hl && page == category.page()));
+                var nav = addRenderableWidget(ToolkitButton.nav(category.compact(), category.icon(), b -> go(category.page()), bx, y + 36, bw, 18, hl && page == category.page()));
                 nav.setTooltip(Tooltip.create(Component.literal(category.title() + "  ·  " + SHORTCUT_MODIFIER + (i + 1))));
                 navButtons.add(nav);
             }
@@ -1197,16 +1197,17 @@ public final class ToolkitScreen extends Screen {
         }
         if (topic("Display & AFK")) {
             sectionHeading("Display", 16);
-            toggle("Clear Harvest textures", "Dim immature crops to spot ready plants.", 30, ClearHarvest::isEnabled, () -> ClearHarvest.toggle(Minecraft.getInstance()), ToolkitTheme.iconStack(Items.WHEAT));
-            toggle("Fullbright", "Full brightness across caves and dimensions.", 54, () -> cfg.fullBright, () -> cfg.fullBright = !cfg.fullBright, ToolkitTheme.iconStack(Items.GLOWSTONE_DUST));
-            toggle("Potion icons", 78, () -> cfg.showStatusEffects, () -> cfg.showStatusEffects = !cfg.showStatusEffects, ToolkitTheme.iconStack(Items.POTION));
-            sectionHeading("AFK Blackout", 108);
-            button("Turn blackout on", 122, () -> { persist(); BlackoutManager.setActive(true); onClose(); });
-            slider("Opacity", 146, cfg.blackoutOpacity, 1, v -> cfg.blackoutOpacity = v);
-            toggleCell("Wake hint", 172, 0, () -> cfg.blackoutHint, () -> cfg.blackoutHint = !cfg.blackoutHint);
-            toggleCell("Overlay chat", 172, 1, () -> cfg.blackoutChatOverlay, () -> cfg.blackoutChatOverlay = !cfg.blackoutChatOverlay);
-            link("Keyboard shortcuts", 198, 6, "Keybinds");
-            if (searchTopic != null) toggle("Light mode", 224, () -> cfg.lightMode, () -> { cfg.lightMode = !cfg.lightMode; cfg.save(); rebuildWidgets(); });
+            toggle("Modern menus", "Style the title, pause, world, server and options menus.", 30, () -> cfg.modernMenus, () -> cfg.modernMenus = !cfg.modernMenus, ToolkitTheme.iconStack(Items.PAINTING));
+            toggle("Clear Harvest textures", "Dim immature crops to spot ready plants.", 54, ClearHarvest::isEnabled, () -> ClearHarvest.toggle(Minecraft.getInstance()), ToolkitTheme.iconStack(Items.WHEAT));
+            toggle("Fullbright", "Full brightness across caves and dimensions.", 78, () -> cfg.fullBright, () -> cfg.fullBright = !cfg.fullBright, ToolkitTheme.iconStack(Items.GLOWSTONE_DUST));
+            toggle("Potion icons", 102, () -> cfg.showStatusEffects, () -> cfg.showStatusEffects = !cfg.showStatusEffects, ToolkitTheme.iconStack(Items.POTION));
+            sectionHeading("AFK Blackout", 132);
+            button("Turn blackout on", 146, () -> { persist(); BlackoutManager.setActive(true); onClose(); });
+            slider("Opacity", 170, cfg.blackoutOpacity, 1, v -> cfg.blackoutOpacity = v);
+            toggleCell("Wake hint", 196, 0, () -> cfg.blackoutHint, () -> cfg.blackoutHint = !cfg.blackoutHint);
+            toggleCell("Overlay chat", 196, 1, () -> cfg.blackoutChatOverlay, () -> cfg.blackoutChatOverlay = !cfg.blackoutChatOverlay);
+            link("Keyboard shortcuts", 222, 6, "Keybinds");
+            if (searchTopic != null) toggle("Light mode", 250, () -> cfg.lightMode, () -> { cfg.lightMode = !cfg.lightMode; cfg.save(); rebuildWidgets(); });
         }
         if (topic("Chat & Sounds")) {
             if (inMain()) {
@@ -1894,9 +1895,7 @@ public final class ToolkitScreen extends Screen {
             persist();
             updateControls();
         }, layout.bodyX() + offset, layout.bodyY(), width, h, state).sprite(sprite);
-        if (description != null && !description.isBlank()) {
-            button.setTooltip(Tooltip.create(Component.literal(description)));
-        }
+        button.prepareDescription(font);
         addRenderableWidget(button);
         controls.add(new Control(button, row, h));
         contentHeight = Math.max(contentHeight, row + h);
@@ -2282,6 +2281,8 @@ public final class ToolkitScreen extends Screen {
 
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float tick) {
         if (page == 5) { renderLayout(g, mx, my, tick); return; }
+        if (Minecraft.getInstance().level == null && ToolkitConfig.get().modernMenus)
+            PackMenus.wallpaper(g, width, height);
         int x = layout.x(), y = layout.y(), w = layout.width(), h = layout.height(), rad = appearance.radius();
         var p = ToolkitTheme.palette();
         g.fill(0, 0, width, height, p.scrim());
@@ -2293,16 +2294,14 @@ public final class ToolkitScreen extends Screen {
             ToolkitTheme.rounded(g, x, y, 138, h, rad, p.sidebar()); g.fill(x + 128, y, x + 138, y + h, p.sidebar());
             ToolkitTheme.brandFrame(g, x, y, w, h, false);
             g.blit(LOGO, x + 10, y + 8, x + 40, y + 38, 0f, 1f, 0f, 1f);
-            ToolkitTheme.boldLabel(g, font, appearance.title(), x + 45, y + 12, 84, p.text(), .94f);
+            ToolkitTheme.boldLabel(g, font, appearance.title(), x + 45, y + 10, 87, p.text(), 1.04f);
             ToolkitTheme.text(g, font, versionLabel, x + 45, y + 24, p.muted());
             for (var sl : sidebarLabels) {
-                ToolkitTheme.drawBoldText(g, font, sl.text(), x + 14, sl.y(), p.muted(), .68f, false);
-                g.fill(x + 66, sl.y() + 3, x + 124, sl.y() + 4, p.border());
+                ToolkitTheme.drawBoldText(g, font, sl.text(), x + 17, sl.y(), p.muted(), .72f, false);
             }
             int titleY = y + (overviewSnapshot == null ? 12 : 14);
-            ToolkitTheme.fillRound(g, layout.bodyX(), titleY, 3, 12, 1, p.brand());
             int titleWidth = overviewSnapshot == null ? layout.bodyWidth() - 112 : overviewActionsX - layout.bodyX() - 12;
-            ToolkitTheme.boldLabel(g, font, cachedHeaderTitle, layout.bodyX() + 8, titleY, titleWidth, p.text(), 1.14f);
+            ToolkitTheme.boldLabel(g, font, cachedHeaderTitle, layout.bodyX(), titleY - 2, titleWidth, p.text(), 1.35f);
             if (overviewSnapshot == null) {
                 ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(cachedHeaderDesc), layout.bodyWidth() - 104), layout.bodyX(), y + 29, p.muted());
                 if (!hasSubTabBar && topicBack == null) g.fill(layout.bodyX(), y + 44, layout.bodyX() + layout.bodyWidth(), y + 45, p.divider());
@@ -2310,14 +2309,15 @@ public final class ToolkitScreen extends Screen {
             g.fill(layout.bodyX(), layout.footerY() - 6, layout.bodyX() + layout.bodyWidth(), layout.footerY() - 5, p.divider());
         } else {
             ToolkitTheme.brandFrame(g, x, y, w, h, true);
+            ToolkitTheme.fillRound(g, x + 6, y + 34, w - 12, 22, 6, p.sidebar());
             g.blit(LOGO, x + 8, y + 7, x + 26, y + 25, 0f, 1f, 0f, 1f);
             int titleWidth = overviewSnapshot == null ? w - 125 : overviewActionsX - x - 34;
-            if (titleWidth > 35) ToolkitTheme.boldLabel(g, font, appearance.compactTitle(), x + 30, y + 11, titleWidth, p.text(), 1.05f);
+            if (titleWidth > 35) ToolkitTheme.boldLabel(g, font, overviewSnapshot == null ? cachedHeaderTitle : appearance.compactTitle(), x + 30, y + 11, titleWidth, p.text(), 1.05f);
         }
         renderSearch(g, p);
         if (hasSubTabBar) {
             int by = y + (layout.compact() ? 79 : 44);
-            g.fill(layout.bodyX(), by + 21, layout.bodyX() + layout.bodyWidth(), by + 22, p.divider());
+            ToolkitTheme.fillRound(g, layout.bodyX(), by, layout.bodyWidth(), 22, 6, p.recessed());
         }
         g.enableScissor(layout.bodyX(), layout.bodyY(), layout.bodyX() + layout.bodyWidth(), layout.bodyY() + layout.viewport());
         for (var card : panels) {

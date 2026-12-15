@@ -237,7 +237,6 @@ public final class ToolkitTheme {
 
     public static void card(GuiGraphicsExtractor g, int x, int y, int w, int h, int radius, int fill, int border) {
         fillRound(g, x, y, w, h, radius, fill);
-        if (w > radius * 2 + 4 && h > 4) g.fill(x + Math.max(2, radius), y + 1, x + w - Math.max(2, radius), y + 2, palette().sheen());
         outlineRound(g, x, y, w, h, radius, border);
     }
 
