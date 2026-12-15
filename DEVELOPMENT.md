@@ -182,6 +182,20 @@ at both scroll limits in full and compact layouts and both themes. Overview uses
 one snapshot for card measurements and rendering, refreshed every 200 ms and on
 bank changes. The bank meters use the reported capacity and low-balance threshold.
 Keep search entries static so their normalized text can be indexed once.
+Ctrl or Cmd plus 1–9 opens a category in sidebar order outside text fields.
+
+**Edit grid** opens a draft of the pinned widgets. Drag a card to move it or
+drag the bottom-right grip to resize it. The bracket keys select a card, arrows
+move it, and Shift plus arrows resize it. Width and height controls cycle through
+one or two columns and one to four rows. Click the style button to switch between
+Classic, Tinted and Minimal. The banner cycles through Activity, Earnings and Hidden.
+Save writes the layout to the profile's `overviewGrid` preference. Cancel or
+Escape discards the draft, including a reset. Manage pins still controls visibility.
+
+Activity prioritizes outstanding treasure, ready chefs and low banks. The treasure
+card lists observed discoveries for up to two hours, even after HUD details fade.
+A range represents uncertain matches. Exhausted chests leave the list. The smoke
+test covers resizing, collisions, changed styles, banner modes and saved layouts.
 
 ### Live menu and HUD appearance
 

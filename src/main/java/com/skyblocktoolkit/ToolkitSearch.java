@@ -28,6 +28,7 @@ public final class ToolkitSearch {
 
     public static final List<Entry> ENTRIES = List.of(
         new Entry(ToolkitScreen.OVERVIEW_PAGE, null, "Open Overview", "main menu home dashboard pinned cards"),
+        new Entry(ToolkitScreen.OVERVIEW_PAGE, null, "Edit grid", "dashboard widgets resize arrange move style activity banner"),
         new Entry(ToolkitScreen.OVERVIEW_PAGE, null, "Manage pins", "dashboard pin menu-only bank groups chef timers treasure chest spawn haul"),
 
         // Page 2: Trackers

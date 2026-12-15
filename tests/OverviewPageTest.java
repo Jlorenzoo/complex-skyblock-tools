@@ -26,17 +26,20 @@ public final class OverviewPageTest {
         check(OverviewPage.columns(255) == 2, "Normal settings body gets two columns");
         check(OverviewPage.columns(400) == 2 && OverviewPage.columns(800) == 2,
                 "Wide screens stay two columns");
-        int standard = OverviewPage.cardHeight(3);
-        int expanded = OverviewPage.cardHeight(8);
-        var wide = OverviewPage.grid(List.of(standard, expanded, standard, standard), 400);
-        check(wide.topOffsets().equals(List.of(0, 0, expanded + 7, expanded + 7)),
-                "The next pair starts below the full bank card");
-        check(wide.height() == expanded + 7 + standard, "Scroll reaches the final row");
-        check(OverviewPage.grid(List.of(standard, expanded, standard, standard), 170).height() > wide.height(),
-                "The narrow fallback reserves a row for each card");
-        var sixteen = OverviewPage.grid(java.util.Collections.nCopies(16, standard), 400);
-        check(sixteen.topOffsets().get(15) == 7 * (standard + 7), "Sixteen cards form eight rows, not a crop");
-        check(OverviewPage.grid(List.of(), 400).height() > 0, "Empty state still has room for instructions");
+        var sizes = new java.util.LinkedHashMap<String, Integer>();
+        for (String id : List.of("banks", "chefs", "haul", "treasure")) sizes.put(id, 2);
+        var cells = OverviewGrid.DEFAULT.layout(sizes);
+        check(cells.get(1).x() == 1 && cells.get(3).y() == 2, "Two aligned columns by default");
+        var large = OverviewGrid.arrange(cells, cells.getFirst().size(2, 3).restyle());
+        check(large.stream().skip(1).allMatch(c -> c.y() >= 3), "Resizing repacks displaced cards");
+        var shortWide = OverviewGrid.arrange(cells, cells.getFirst().size(2, 1));
+        check(shortWide.get(1).y() == 1 && shortWide.get(2).y() == 1, "Widening a card leaves no blank row");
+        var custom = OverviewGrid.of(OverviewGrid.Banner.HIDDEN, large);
+        check(OverviewGrid.read(custom.write()).equals(custom), "Position, size, style and banner round trip");
+        check(OverviewGrid.read(JsonParser.parseString("{\"cells\":[{},null]}")).equals(OverviewGrid.DEFAULT),
+                "Malformed preferences do not break a profile");
+        var moved = OverviewGrid.arrange(cells, cells.get(3).move(0, 0));
+        check(moved.get(3).x() == 0 && moved.get(3).y() == 0 && moved.getFirst().y() == 2, "Drag swaps occupied positions");
         var bankFixtures = new ArrayList<BankTrackerState.Bank>();
         for (int i = 8; i >= 1; i--) {
             bankFixtures.add(new BankTrackerState.Bank("Island #" + i, 1000 + i * 100, 2500, 1, 0, 0));
@@ -55,6 +58,14 @@ public final class OverviewPageTest {
                 "No fabricated countdown before the first sync");
         check(OverviewPage.treasureSummary(treasure, now, 120, true, true).value().equals("Syncing…"),
                 "Only a pending sync shows the syncing label");
+        check(OverviewPage.cycleProgress(treasure, now) < 0, "Unsynced clocks have no progress");
+        treasure.sync(3600, now);
+        check(OverviewPage.cycleProgress(treasure, now) == .5f, "Half a treasure cycle");
+        check(OverviewPage.cycleProgress(treasure, now + 3600000) < 0, "Expired clock is hidden");
+        var tile = new OverviewPage.Tile("bank", "Bank", 0, 57, 150, 71);
+        check(tile.visibleHeight(0, 50) == 0 && tile.visibleHeight(128, 90) == 0, "Hidden tiles cannot be clicked");
+        check(tile.visibleHeight(0, 80) == 23 && tile.visibleHeight(60, 90) == 68
+                && tile.visibleTop(60) == 0 && tile.visibleTop(5) == 52, "Hit boxes stop at both viewport edges");
         treasure.sync(65, now);
         check(OverviewPage.treasureSummary(treasure, now, 120, true, false).value().equals("0:01:05"),
                 "Overview shows the full countdown, including more than 30 seconds");
@@ -66,15 +77,25 @@ public final class OverviewPageTest {
         treasure.accept("An Epic Treasure Chest was discovered in PHARAOH'S REALM", now);
         treasure.accept("Player opened the Treasure Chest and received: Gold Shards 110x", now);
         var spawned = OverviewPage.treasureSummary(treasure, now, 120, true, false);
-        check(spawned.spawned() && spawned.value().equals("Spawned") && spawned.rows().size() == 2,
+        check(spawned.spawned() && spawned.value().equals("2 chests found") && spawned.rows().size() == 2,
                 "The card shows live discoveries but not every reward message");
         check(spawned.rows().get(0).label().equals("Rare · Tomb") && spawned.rows().get(0).value().equals("2–3 left"),
                 "An ambiguous open is displayed as a range");
-        check(OverviewPage.treasureSummary(treasure, now, 120, false, false).rows().get(0).value().equals("3 left"),
+        check(OverviewPage.treasureSummary(treasure, now, 120, false, false).rows().get(0).value().equals("Unopened"),
                 "Confirmed-only mode matches the existing tracker preference");
         check(treasure.discoveryCount(now, 120) == 2 && treasure.discoveryCount(now + 120_000, 120) == 0
                 && OverviewPage.treasureSummary(treasure, now + 120_000, 120, true, false).rows().isEmpty(),
                 "Expired discoveries disappear from the card and layout together");
+        long later = now + 420_000;
+        for (int i = 0; i < 3; i++)
+            treasure.accept("Player opened the Rare Treasure Chest in PHARAOH'S TOMB and received: Gold Shards 110x", later);
+        var outstanding = OverviewPage.treasureSummary(treasure, later, 7200, true, false);
+        check(outstanding.rows().size() == 1 && outstanding.rows().getFirst().label().equals("Epic · Realm"),
+                "Only the unexhausted chest remains after the HUD timeout");
+        for (int i = 0; i < 3; i++)
+            treasure.accept("Player opened the Epic Treasure Chest in PHARAOH'S REALM and received: Gold Shards 110x", later);
+        var cleared = OverviewPage.treasureSummary(treasure, later, 7200, true, false);
+        check(cleared.rows().isEmpty() && cleared.value().equals("Cleared"), "Spent chests clear the alert");
         treasure.reset();
         check(OverviewPage.treasureSummary(treasure, now, 120, true, false).value().equals("Not synced"),
                 "A new server session does not display stale treasure data");

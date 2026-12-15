@@ -144,18 +144,18 @@ public final class ToolkitTheme {
     }
 
     public static void drawText(GuiGraphicsExtractor g, Font font, String text, float x, float y, int color, float scale, boolean shadow) {
-        g.pose().pushMatrix();
-        g.pose().translate(x, y);
-        g.pose().scale(scale, scale);
-        g.text(font, uiText(text), 0, 0, color, shadow);
-        g.pose().popMatrix();
+        drawStyled(g, font, uiText(text), x, y, color, scale, shadow);
     }
 
     public static void drawBoldText(GuiGraphicsExtractor g, Font font, String text, float x, float y, int color, float scale, boolean shadow) {
+        drawStyled(g, font, uiBoldText(text), x, y, color, scale, shadow);
+    }
+
+    static void drawStyled(GuiGraphicsExtractor g, Font font, Component text, float x, float y, int color, float scale, boolean shadow) {
         g.pose().pushMatrix();
         g.pose().translate(x, y);
         g.pose().scale(scale, scale);
-        g.text(font, uiBoldText(text), 0, 0, color, shadow);
+        g.text(font, text, 0, 0, color, shadow);
         g.pose().popMatrix();
     }
 

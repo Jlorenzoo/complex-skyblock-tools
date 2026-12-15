@@ -57,6 +57,7 @@ public final class ToolkitConfig {
     JsonObject sharedPriceBaseline=new JsonObject();
     JsonObject lastMenuView=new JsonObject();
     private java.util.Set<String> overviewPins=OverviewPins.read(null);
+    OverviewGrid overviewGrid = OverviewGrid.DEFAULT;
     public final PriceSettings prices = new PriceSettings();
     private final EnumSet<SellBonus> haulSellBonuses = EnumSet.of(SellBonus.BOOSTER, SellBonus.MISSION, SellBonus.PHARAOH);
     public int cropHarvestHudX=12,cropHarvestHudY=90;
@@ -144,6 +145,7 @@ public final class ToolkitConfig {
             readSwitches(j);
             if (!j.has("xpBoosterHud")) xpBoosterHud = boosterHud;
             if(j.get("lastMenuView") instanceof JsonObject view)lastMenuView=view;
+            overviewGrid = OverviewGrid.read(j.get("overviewGrid"));
             overviewPins=j.has("overviewPinsVersion") ? OverviewPins.read(j.get("overviewPins"))
                 : OverviewPins.readLegacy(j.get("overviewPins"));
             if(j.has("voiceHudX"))voiceHudX=Math.clamp(j.get("voiceHudX").getAsInt(),4,10000);
@@ -431,6 +433,7 @@ public final class ToolkitConfig {
             var j = new JsonObject();
             for (Field field : SWITCHES) j.addProperty(field.getName(), field.getBoolean(this));
             j.add("lastMenuView",lastMenuView);
+            j.add("overviewGrid", overviewGrid.write());
             j.add("overviewPins",OverviewPins.write(overviewPins));
             j.addProperty("overviewPinsVersion",1);
             j.addProperty("voiceHudX",voiceHudX);j.addProperty("voiceHudY",voiceHudY);

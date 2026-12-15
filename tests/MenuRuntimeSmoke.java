@@ -51,6 +51,14 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
     private static final String FORMATTED_NAME = "&f✥ Void &5Hoe ✥";
     private static final String FORMATTED_LORE = "&c✦ &#54ACD2&lGreedy &nGreens &r&#54ACD2XVI";
 
+    private void checkOverviewLink(Minecraft mc, String tile, String destination) {
+        int y = visibleWidget(mc, "Open " + tile).getY();
+        clickWidget(mc, "Open " + tile);
+        visibleWidget(mc, destination);
+        check(mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE, 0, 0)), "Return from " + tile);
+        check(visibleWidget(mc, "Open " + tile).getY() == y, "Restore scroll after " + tile);
+    }
+
     private void overviewPreview(Minecraft mc, int step) throws Exception {
         var cfg = ToolkitConfig.get();
         if (step == 0) {
@@ -64,6 +72,13 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 int width = OverviewPage.valueWidth(mc.font, value);
                 check(ToolkitTheme.ellipsize(mc.font, styled, width, .72f).equals(value),
                         "Fractional widths preserve complete Overview values");
+            }
+            cfg.liveFishPrices = false;
+            cfg.codPrice = 124000;
+            for (var entry : java.util.Map.of("sessionTotalEarned", 128400000, "sessionBonusEarned", 28400000).entrySet()) {
+                var field = com.moneybooster.BoosterStatsManager.class.getDeclaredField(entry.getKey());
+                field.setAccessible(true);
+                field.setDouble(null, entry.getValue());
             }
             cfg.bankThreshold = 500;
             BankTracker.STATE.clear();
@@ -84,18 +99,53 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             cfg.setHaulSellBonus(SellBonus.BOOSTER, false);
             CurrentHaul.get().capture("Reef", new CurrentHaul.Contents(1728, 0, 0, 0, 0, 0, 0));
         }
-        if (step >= 16) {
-            if (Files.exists(output.resolve("screenshots/search-light-compact.png"))) {
-                Files.writeString(output.resolve("PASS.txt"), "PASS: pinned Overview, scrolling and search in both themes and sizes\n");
+        if (step == 28) {
+            cfg.overviewGrid = OverviewGrid.DEFAULT;
+            BankTracker.STATE.clear();
+            ChefTimerTracker.STATE.reset();
+            TreasureChestTracker.STATE.reset();
+            CurrentHaul.get().reset();
+            mc.options.guiScale().set(2);
+            mc.resizeGui();
+            mc.setScreenAndShow(new ToolkitScreen(null, ToolkitScreen.OVERVIEW_PAGE));
+            return;
+        }
+        if (step == 29) {
+            assertControls(mc);
+            capture(mc, "overview-empty");
+            for (var option : OverviewPage.pinOptions()) {
+                if (cfg.isOverviewPinned(option.id())) cfg.toggleOverviewPin(option.id());
+            }
+            mc.setScreenAndShow(new ToolkitScreen(null, ToolkitScreen.OVERVIEW_PAGE));
+            return;
+        }
+        if (step == 30) {
+            assertControls(mc);
+            checkOverviewLink(mc, "Choose pins", "Pin Gold shard banks");
+            return;
+        }
+        if (step > 30) {
+            if (Files.exists(output.resolve("screenshots/overview-empty.png"))) {
+                Files.writeString(output.resolve("PASS.txt"), "PASS: grid resize, style, reordering, save, reload, cancel, banner modes, Overview links, shortcuts, empty states, scrolling and search in both themes and sizes\n");
                 System.exit(0);
             }
             return;
         }
-        boolean compact = step >= 8, light = step % 8 >= 4;
+        boolean compact = step >= 14, light = step % 14 >= 7;
         String suffix = (light ? "light" : "dark") + (compact ? "-compact" : "-full");
-        switch (step % 4) {
+        switch (step % 7) {
             case 0 -> {
                 cfg.lightMode = light;
+                cfg.overviewGrid = OverviewGrid.DEFAULT;
+                var treasure = TreasureChestTracker.STATE;
+                treasure.reset();
+                long now = System.currentTimeMillis();
+                treasure.sync(3337, now);
+                if (!light) {
+                    treasure.accept("A Rare Treasure Chest was discovered in PHARAOH'S TOMB", now - 420000);
+                    treasure.accept("A Legendary Treasure Chest was discovered in PHARAOH'S REALM", now - 400000);
+                    treasure.accept("Player opened the Rare Treasure Chest in PHARAOH'S TOMB and received: Gold Shards 110x", now);
+                }
                 mc.getWindow().setWindowed(compact ? 1000 : 1280, 800);
                 mc.options.guiScale().set(compact ? 3 : 2);
                 mc.resizeGui();
@@ -105,18 +155,72 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 assertControls(mc);
                 visibleWidget(mc, "Manage pins");
                 capture(mc, "overview-" + suffix);
+                checkOverviewLink(mc, "Island activity", light ? "Show countdown HUD" : "Auto-sync timer (/treasurechest)");
+                checkOverviewLink(mc, "Gold shard banks", "Bank HUD");
+                checkOverviewLink(mc, "Chef timers", "Show countdown HUD");
                 scrollBottom(mc);
             }
             case 2 -> {
                 assertControls(mc);
                 capture(mc, "overview-end-" + suffix);
+                checkOverviewLink(mc, "Current Haul", "Reset haul");
+                checkOverviewLink(mc, "Treasure chests", "Auto-sync timer (/treasurechest)");
+                check(mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_5, 0, GLFW.GLFW_MOD_CONTROL)), "Ctrl+5");
+                visibleWidget(mc, "Reset haul");
+                check(mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_1, 0, GLFW.GLFW_MOD_SUPER)), "Cmd+1");
+                visibleWidget(mc, "Open Island activity");
+                clickWidget(mc, "Edit grid");
+            }
+            case 3 -> {
+                assertControls(mc);
+                capture(mc, "grid-" + suffix);
+                var screen = mc.gui.screen();
+                int w = Math.min(484, screen.width - 16), h = Math.min(372, screen.height - 14);
+                int left = (screen.width - w) / 2 + 10, top = (screen.height - h) / 2 + 44;
+                int col = (w - 20 + 7) / 2, stepY = OverviewPage.step(compact);
+                var start = new MouseButtonEvent(left + col - 12, top + stepY * 2 - 12, new MouseButtonInfo(0, 0));
+                var end = new MouseButtonEvent(start.x() + col, start.y() - stepY, new MouseButtonInfo(0, 0));
+                check(screen.mouseClicked(start, false) && screen.mouseDragged(end, col, -stepY)
+                        && screen.mouseReleased(end), "Resize from the lower right corner");
+                visibleWidget(mc, "Width 2");
+                visibleWidget(mc, "Height 1");
+                clickWidget(mc, "Classic");
+                clickWidget(mc, "Banner · Activity");
+                clickWidget(mc, "Save");
+                checkOverviewLink(mc, "Session earnings", "Filter");
+                var cell = cfg.overviewGrid.cells().get("banks");
+                check(cell.w() == 2 && cell.h() == 1 && cell.look() == OverviewGrid.Look.TINTED, "Saved custom layout");
+                var ctor = ToolkitConfig.class.getDeclaredConstructor();
+                ctor.setAccessible(true);
+                check(ctor.newInstance().overviewGrid.equals(cfg.overviewGrid), "Grid survives profile reload");
+            }
+            case 4 -> {
+                assertControls(mc);
+                capture(mc, "custom-" + suffix);
+                clickWidget(mc, "Edit grid");
+                clickWidget(mc, "Reset");
+                clickWidget(mc, "Cancel");
+                check(cfg.overviewGrid.banner() == OverviewGrid.Banner.EARNINGS, "Cancel discards reset");
+                clickWidget(mc, "Edit grid");
+                clickWidget(mc, "Reset");
+                mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_RIGHT, 0, 0));
+                mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_DOWN, 0, GLFW.GLFW_MOD_SHIFT));
+                clickWidget(mc, "Banner · Activity");
+                clickWidget(mc, "Banner · Earnings");
+                clickWidget(mc, "Save");
+                var cell = cfg.overviewGrid.cells().get("banks");
+                check(cell.x() == 1 && cell.h() == 3, "Keyboard move and resize");
+            }
+            case 5 -> {
+                assertControls(mc);
+                capture(mc, "hidden-" + suffix);
                 search(mc, "manage pins");
                 visibleWidget(mc, "Manage pins");
                 check(mc.gui.screen().children().stream().noneMatch(widget ->
                         widget instanceof Button b && b.getMessage().getString().contains(" / null")),
                         "Sectionless results never display a null path");
             }
-            case 3 -> {
+            case 6 -> {
                 assertControls(mc);
                 capture(mc, "search-" + suffix);
             }
@@ -1942,6 +2046,20 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
     }
 
     private void earningsHudPreview(Minecraft mc, int step) throws Exception {
+        if (step == 0) {
+            var rows = new java.util.ArrayList<>(java.util.List.of(EarningsHud.xpRow("XP: 123.45M/h")));
+            var style = EarningsHud.Style.HORIZONTAL;
+            for (boolean icons : new boolean[]{true, false}) {
+                int width = EarningsHud.baseWidth(mc.font, rows, style, icons);
+                int label = icons ? 12 : ToolkitTheme.uiWidth(mc.font, rows.getFirst().shortLabel(), .78f) + 3;
+                int value = ToolkitTheme.boldWidth(mc.font, rows.getFirst().value(), .88f);
+                check(width == 10 + label + value, "HUD measures the same font and scale as the renderer");
+                rows.add(rows.getFirst());
+                check(EarningsHud.baseWidth(mc.font, rows, style, icons) == 2 * width - 1,
+                        "Reused row lists invalidate the measured HUD when changed");
+                rows.removeLast();
+            }
+        }
         int sample = step / 4;
         var cfg = ToolkitConfig.get();
         var modCfg = ModConfig.getInstance();

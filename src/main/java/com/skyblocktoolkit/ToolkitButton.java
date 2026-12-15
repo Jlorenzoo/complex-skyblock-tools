@@ -12,9 +12,15 @@ import java.util.function.Supplier;
 public final class ToolkitButton extends Button {
     private enum Kind {
         ACTION, PRIMARY, NAV, SUB_TAB, PILL, TOGGLE, THEME, SETTING, SEASONAL, BREADCRUMB,
-        STAT, SESSION, TRASH, CLOSE
+        STAT, SESSION, TRASH, CLOSE, OVERVIEW
     }
 
+    @FunctionalInterface
+    interface CardRenderer {
+        void draw(GuiGraphicsExtractor graphics, boolean highlighted);
+    }
+
+    private CardRenderer cardRenderer;
     private final Kind kind;
     private final boolean selected;
     private final BooleanSupplier state;
@@ -44,6 +50,12 @@ public final class ToolkitButton extends Button {
 
     public static ToolkitButton action(String label, String iconId, OnPress press, int x, int y, int w, int h) {
         return new ToolkitButton(x, y, w, h, label, press, Kind.ACTION, false, null, null, null, iconId);
+    }
+
+    static ToolkitButton overview(String label, int x, int w, OnPress press, CardRenderer renderer) {
+        var button = new ToolkitButton(x, 0, w, 1, label, press, Kind.OVERVIEW, false, null, null, null, null);
+        button.cardRenderer = renderer;
+        return button;
     }
 
     public static ToolkitButton primaryAction(String label, OnPress press, int x, int y, int w, int h) {
@@ -149,6 +161,12 @@ public final class ToolkitButton extends Button {
         var palette=ToolkitTheme.palette();
         int x=getX(),y=getY(),w=getWidth(),h=getHeight();
         int borderColor=isFocused()?palette.accent():hover?palette.accentTrack():palette.border();
+        if (kind == Kind.OVERVIEW) {
+            g.enableScissor(x, y, x + w, y + h);
+            cardRenderer.draw(g, hover);
+            g.disableScissor();
+            return;
+        }
         if (kind == Kind.BREADCRUMB) {
             renderBreadcrumb(g,font,x,y,w,h,isHoveredOrFocused(),isFocused(),active,label,description);
             return;

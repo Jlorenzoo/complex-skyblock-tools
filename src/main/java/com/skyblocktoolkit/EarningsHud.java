@@ -113,13 +113,50 @@ public final class EarningsHud {
         return rows;
     }
 
+    private record RowMetrics(Component label, Component value, int labelWidth, int valueWidth, int extras, int width) {}
+    private record Layout(Font font, List<StatRow> rows, Style style, boolean icons, RowMetrics[] metrics,
+                          int width, long measuredAt) {}
+
+    // Keep gameplay and the full editor preview separate so legacy anchors cannot evict the live layout.
+    private static Layout liveLayout, previewLayout;
+
+    private static Layout measure(Layout previous, Font font, List<StatRow> rows, Style style, boolean icons) {
+        long now = System.nanoTime();
+        // Font providers may be replaced in-place during a resource reload.
+        if (previous != null && previous.font == font && previous.style == style && previous.icons == icons
+                && now - previous.measuredAt < 250_000_000L && previous.rows.equals(rows)) return previous;
+        int width = 0, maxLabel = 0, maxValue = 0;
+        var metrics = new RowMetrics[rows.size()];
+        for (int i = 0; i < rows.size(); i++) {
+            var row = rows.get(i);
+            boolean classic = style == Style.CLASSIC;
+            boolean horizontal = style == Style.HORIZONTAL;
+            Component label = classic || (horizontal && icons) ? null : ToolkitTheme.uiText(row.shortLabel());
+            Component value = classic ? Component.literal(row.classicLabel()) : ToolkitTheme.uiBoldText(row.value());
+            int lw = label == null ? 0 : Math.round(font.width(label) * (horizontal ? .78f : .80f));
+            int vw = Math.round(font.width(value) * (classic ? 1f : style == Style.CLEAN ? .90f : .88f));
+            int extras = extrasW(row, icons);
+            int rowWidth = vw + extras + switch (style) {
+                case CLASSIC -> 6;
+                case HORIZONTAL -> icons ? 12 : lw + 3;
+                case PANEL -> 11 + (icons ? 13 : 0) + lw + 8 + 6;
+                case CLEAN -> (icons ? 14 : 6) + lw + 4 + 2;
+                case COMPACT -> (icons ? 20 : 7) + lw + 4 + 6;
+            };
+            metrics[i] = new RowMetrics(label, value, lw, vw, extras, rowWidth);
+            if (horizontal) width += rowWidth + (i == 0 ? 10 : 9);
+            else if (style == Style.PANEL) {
+                maxLabel = Math.max(maxLabel, lw);
+                maxValue = Math.max(maxValue, vw + extras);
+                width = Math.max(96, 11 + (icons ? 13 : 0) + maxLabel + 8 + maxValue + 6);
+            } else width = Math.max(width, rowWidth);
+        }
+        return new Layout(font, List.copyOf(rows), style, icons, metrics, width, now);
+    }
+
     public static int baseWidth(Font font, List<StatRow> rows, Style style, boolean icons) {
-        if (rows.isEmpty()) return 0;
-        if (style == Style.PANEL) return panelWidth(font, rows, icons);
-        if (style == Style.HORIZONTAL) return horizontalWidth(font, rows, icons);
-        int max = 0;
-        for (var r : rows) max = Math.max(max, style == Style.CLASSIC ? font.width(r.classicLabel()) + extrasW(r, icons) + 6 : rowWidth(font, r, style, icons));
-        return max;
+        previewLayout = measure(previewLayout, font, rows, style, icons);
+        return previewLayout.width;
     }
 
     public static int baseHeight(List<StatRow> rows, Style style) {
@@ -165,7 +202,9 @@ public final class EarningsHud {
         if (rows.isEmpty()) return null;
         var c = ToolkitConfig.get();
         float s = scale();
-        int w = scaledWidth(mc.font, rows, c.earningsHudStyle, c.earningsShowIcons, s), h = scaledHeight(rows, c.earningsHudStyle, s);
+        liveLayout = measure(liveLayout, mc.font, rows, c.earningsHudStyle, c.earningsShowIcons);
+        int w = (int) Math.ceil(liveLayout.width * s);
+        int h = scaledHeight(rows, c.earningsHudStyle, s);
         var position = ModConfig.getInstance();
         var pin = c.hudAnchor("earnings");
         int savedX = position.averageX(), savedY = position.averageY();
@@ -174,69 +213,76 @@ public final class EarningsHud {
         int previewW = pinned || savedX < 0 ? w : editorWidth(mc);
         int x = HudAnchor.resolveX(pin, savedX, savedY, savedX, w, previewW, g.guiWidth(), 2, 12);
         int y = HudAnchor.resolveY(pin, savedX, savedY, savedY, h, pinned ? h : editorHeight(), g.guiHeight(), 2, 2);
-        renderRowsAt(g, mc.font, rows, c.earningsHudStyle, c.earningsShowIcons, x, y, s);
+        renderRowsAt(g, liveLayout, x, y, s);
         return new ScreenRectangle(x, y, w, h);
     }
 
     public static void renderEditorPreview(GuiGraphicsExtractor g, Minecraft mc, int x, int y) {
         var c = ToolkitConfig.get();
-        renderRowsAt(g, mc.font, previewRowsForEditor(), c.earningsHudStyle, c.earningsShowIcons, x, y, scale());
+        previewLayout = measure(previewLayout, mc.font, previewRowsForEditor(), c.earningsHudStyle, c.earningsShowIcons);
+        renderRowsAt(g, previewLayout, x, y, scale());
     }
 
     public static void renderStylePreview(GuiGraphicsExtractor g, Minecraft mc, Style style, int x, int y, int w, int h, boolean icons) {
         var rows = sampleRows();
-        int bw = baseWidth(mc.font, rows, style, icons), bh = baseHeight(rows, style);
+        var layout = measure(previewLayout, mc.font, rows, style, icons);
+        previewLayout = layout;
+        int bw = layout.width, bh = baseHeight(rows, style);
         if (bw <= 0 || bh <= 0) return;
-        ToolkitTheme.previewStage(g, x, y, w, h, bw, bh, 0.45f, 0.95f, () -> renderRows(g, mc.font, rows, style, icons));
+        ToolkitTheme.previewStage(g, x, y, w, h, bw, bh, 0.45f, 0.95f, () -> renderRows(g, layout));
     }
 
-    private static void renderRowsAt(GuiGraphicsExtractor g, Font font, List<StatRow> rows, Style style, boolean icons, int x, int y, float s) {
-        if (rows.isEmpty()) return;
+    private static void renderRowsAt(GuiGraphicsExtractor g, Layout layout, int x, int y, float s) {
+        if (layout.rows.isEmpty()) return;
         g.pose().pushMatrix(); g.pose().translate(x, y); g.pose().scale(s, s);
-        renderRows(g, font, rows, style, icons);
+        renderRows(g, layout);
         g.pose().popMatrix();
     }
 
-    private static void renderRows(GuiGraphicsExtractor g, Font font, List<StatRow> rows, Style style, boolean icons) {
+    private static void renderRows(GuiGraphicsExtractor g, Layout layout) {
+        var font = layout.font;
+        var rows = layout.rows;
+        var style = layout.style;
+        boolean icons = layout.icons;
         int override = ToolkitAppearance.hud().readoutColorOr(0);
         if (style == Style.CLASSIC) {
             int tc = override != 0 ? override : 0xFFFFFFFF;
             for (int i = 0; i < rows.size(); i++) {
-                var r = rows.get(i); int top = i * 16;
-                BoosterHudOverlay.drawGlassPill(g, 0, top, font.width(r.classicLabel()) + extrasW(r, icons) + 6, 13, BoosterHudOverlay.HUD_GLASS_BG, BoosterHudOverlay.HUD_GLASS_BORDER);
-                g.text(font, r.classicLabel(), 3, top + 2, tc, true);
-                drawExtras(g, r, 5 + font.width(r.classicLabel()), top + 2, icons);
+                var r = rows.get(i); var m = layout.metrics[i]; int top = i * 16;
+                BoosterHudOverlay.drawGlassPill(g, 0, top, m.width, 13, BoosterHudOverlay.HUD_GLASS_BG, BoosterHudOverlay.HUD_GLASS_BORDER);
+                g.text(font, m.value, 3, top + 2, tc, true);
+                drawExtras(g, r, 5 + m.valueWidth, top + 2, icons);
             }
             return;
         }
         if (style == Style.HORIZONTAL) {
-            ToolkitTheme.fillRound(g, 0, 0, horizontalWidth(font, rows, icons), 15, 3, BG_BAR);
+            ToolkitTheme.fillRound(g, 0, 0, layout.width, 15, 3, BG_BAR);
             int curX = 5;
             for (int i = 0; i < rows.size(); i++) {
-                var r = rows.get(i);
+                var r = rows.get(i); var m = layout.metrics[i];
                 if (i > 0) { g.fill(curX + 4, 4, curX + 5, 11, DIVIDER); curX += 9; }
                 if (icons) { ToolkitTheme.drawItem(g, r.icon(), curX, 2, 10); curX += 12; }
-                else { ToolkitTheme.drawText(g, font, r.shortLabel(), curX, 4.5f, COLOR_LABEL, 0.78f, false); curX += ToolkitTheme.uiWidth(font, r.shortLabel(), 0.78f) + 3; }
+                else { ToolkitTheme.drawStyled(g, font, m.label, curX, 4.5f, COLOR_LABEL, 0.78f, false); curX += m.labelWidth + 3; }
                 int vc = r.ready() ? (override != 0 ? override : r.accentColor()) : COLOR_MUTED;
-                ToolkitTheme.drawBoldText(g, font, r.value(), curX, 4f, vc, 0.88f, true);
-                curX += ToolkitTheme.boldWidth(font, r.value(), 0.88f);
-                int ew = extrasW(r, icons);
+                ToolkitTheme.drawStyled(g, font, m.value, curX, 4f, vc, 0.88f, true);
+                curX += m.valueWidth;
+                int ew = m.extras;
                 if (ew > 0) { drawExtras(g, r, curX + 2, 3, icons); curX += ew; }
             }
             return;
         }
         if (style == Style.PANEL) {
-            int w = panelWidth(font, rows, icons);
+            int w = layout.width;
             ToolkitTheme.fillRound(g, 0, 0, w, baseHeight(rows, style), 4, BG_PANEL);
             for (int i = 0; i < rows.size(); i++) {
-                var r = rows.get(i); int top = 3 + i * 13;
+                var r = rows.get(i); var m = layout.metrics[i]; int top = 3 + i * 13;
                 if (i > 0) g.fill(6, top - 1, w - 6, top, DIVIDER);
                 g.fill(6, top + 1, 8, top + 10, r.accentColor());
                 int curX = 11;
                 if (icons) { ToolkitTheme.drawItem(g, r.icon(), curX, top, 10); curX += 13; }
-                ToolkitTheme.drawText(g, font, r.shortLabel(), curX, top + 2f, COLOR_LABEL, 0.80f, false);
-                int ew = extrasW(r, icons), vw = ToolkitTheme.boldWidth(font, r.value(), 0.88f), vx = w - 6 - ew - vw;
-                ToolkitTheme.drawBoldText(g, font, r.value(), vx, top + 1.5f, r.ready() ? (override != 0 ? override : COLOR_VALUE) : COLOR_MUTED, 0.88f, true);
+                ToolkitTheme.drawStyled(g, font, m.label, curX, top + 2f, COLOR_LABEL, 0.80f, false);
+                int ew = m.extras, vw = m.valueWidth, vx = w - 6 - ew - vw;
+                ToolkitTheme.drawStyled(g, font, m.value, vx, top + 1.5f, r.ready() ? (override != 0 ? override : COLOR_VALUE) : COLOR_MUTED, 0.88f, true);
                 if (ew > 0) drawExtras(g, r, vx + vw + 3, top + 1, icons);
             }
             return;
@@ -244,45 +290,20 @@ public final class EarningsHud {
         boolean clean = style == Style.CLEAN;
         float vs = clean ? 0.90f : 0.88f;
         for (int i = 0; i < rows.size(); i++) {
-            var r = rows.get(i); int top = i * (clean ? 14 : 15);
+            var r = rows.get(i); var m = layout.metrics[i]; int top = i * (clean ? 14 : 15);
             if (!clean) {
-                ToolkitTheme.fillRound(g, 0, top, rowWidth(font, r, style, icons), 13, 3, BG_STRIP);
+                ToolkitTheme.fillRound(g, 0, top, m.width, 13, 3, BG_STRIP);
                 g.fill(3, top + 3, 5, top + 10, r.accentColor());
             }
             int tx = clean ? (icons ? 14 : 6) : (icons ? 20 : 7);
             if (icons) ToolkitTheme.drawItem(g, r.icon(), clean ? 0 : 7, top + 1, 10);
             else if (clean) g.fill(0, top + 2, 2, top + 10, r.accentColor());
-            ToolkitTheme.drawText(g, font, r.shortLabel(), tx, top + (clean ? 2.5f : 3f), COLOR_LABEL, 0.80f, clean);
-            int vx = tx + ToolkitTheme.uiWidth(font, r.shortLabel(), 0.80f) + 4;
+            ToolkitTheme.drawStyled(g, font, m.label, tx, top + (clean ? 2.5f : 3f), COLOR_LABEL, 0.80f, clean);
+            int vx = tx + m.labelWidth + 4;
             int vc = r.ready() ? (override != 0 ? override : (clean ? r.accentColor() : COLOR_VALUE)) : COLOR_MUTED;
-            ToolkitTheme.drawBoldText(g, font, r.value(), vx, top + (clean ? 2f : 2.5f), vc, vs, true);
-            drawExtras(g, r, vx + ToolkitTheme.boldWidth(font, r.value(), vs) + 3, top + (clean ? 1 : 2), icons);
+            ToolkitTheme.drawStyled(g, font, m.value, vx, top + (clean ? 2f : 2.5f), vc, vs, true);
+            drawExtras(g, r, vx + m.valueWidth + 3, top + (clean ? 1 : 2), icons);
         }
-    }
-
-    private static int rowWidth(Font f, StatRow r, Style s, boolean icons) {
-        boolean clean = s == Style.CLEAN;
-        int left = clean ? (icons ? 14 : 6) : (7 + (icons ? 13 : 0));
-        return left + ToolkitTheme.uiWidth(f, r.shortLabel(), 0.80f) + 4 + ToolkitTheme.boldWidth(f, r.value(), clean ? 0.90f : 0.88f) + extrasW(r, icons) + (clean ? 2 : 6);
-    }
-
-    private static int panelWidth(Font f, List<StatRow> rows, boolean icons) {
-        int ml = 0, mr = 0;
-        for (var r : rows) {
-            ml = Math.max(ml, Math.round(f.width(r.shortLabel()) * 0.80f));
-            mr = Math.max(mr, Math.round(f.width(r.value()) * 0.88f) + extrasW(r, icons));
-        }
-        return Math.max(96, 11 + (icons ? 13 : 0) + ml + 8 + mr + 6);
-    }
-
-    private static int horizontalWidth(Font f, List<StatRow> rows, boolean icons) {
-        int total = 10;
-        for (int i = 0; i < rows.size(); i++) {
-            var r = rows.get(i);
-            if (i > 0) total += 9;
-            total += (icons ? 12 : Math.round(f.width(r.shortLabel()) * 0.78f) + 3) + Math.round(f.width(r.value()) * 0.86f) + extrasW(r, icons);
-        }
-        return total;
     }
 
     private static int extrasW(StatRow r, boolean icons) { return (r.cropUnregistered() ? 7 : 0) + (icons && !r.badges().isEmpty() ? 3 + r.badges().size() * 10 : 0); }

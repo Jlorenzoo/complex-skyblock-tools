@@ -331,6 +331,7 @@ public final class ToolkitScreen extends Screen {
     }
 
     private void go(int next) {
+        if (next != 5) overviewReturn = null;
         if (next == 5) {
             editorReturn = currentPlace();
             layoutResetConfirmUntil = 0;
@@ -338,8 +339,10 @@ public final class ToolkitScreen extends Screen {
             showPlace(new MenuPlace(5, null, null, 0), true);
             return;
         }
-        if (next == page) { statsProfileId = null; statsSessionId = null; boosterHistorySelectedId = -1; bankSelectedGroupId = null; bankRenameDraft = ""; bankDeleteConfirmUntil = 0; }
-        else { bankSelectedGroupId = null; bankRenameDraft = ""; bankDeleteConfirmUntil = 0; }
+        if (next == page) { statsProfileId = null; statsSessionId = null; boosterHistorySelectedId = -1; }
+        bankSelectedGroupId = null;
+        bankRenameDraft = "";
+        bankDeleteConfirmUntil = 0;
         detailReturn = null;
         refreshMarketOnOpen(next);
         dragging = 0;
@@ -363,7 +366,7 @@ public final class ToolkitScreen extends Screen {
         dropdown = null; draggingScrollbar = false;
         layout = ToolkitLayout.hub(width, height, appearance);
         topicBack = null; haulResetButton = null; bankNewGroupField = null; bankRenameField = null; subTabButtons.clear(); navButtons.clear(); sidebarLabels.clear();
-        controls.clear(); statsItemTooltips.clear(); labels.clear(); dividers.clear(); haulAmounts.clear(); panels.clear(); contentStages.clear(); settingFields.clear(); stylePreview = null; overviewSnapshot = null; contentHeight = 0;
+        controls.clear(); statsItemTooltips.clear(); labels.clear(); dividers.clear(); haulAmounts.clear(); panels.clear(); contentStages.clear(); settingFields.clear(); stylePreview = null; overviewSnapshot = null; overviewButtons.clear(); contentHeight = 0;
         footerUpdateButton = null;
         if (page == 5) return;
         int x = layout.x(), y = layout.y(), w = layout.width();
@@ -395,7 +398,7 @@ public final class ToolkitScreen extends Screen {
                 var category = CATEGORIES.get(i);
                 int bx = x + 8 + i * step, bw = i == CATEGORIES.size() - 1 ? totalW - i * step : step - 2;
                 var nav = addRenderableWidget(ToolkitButton.nav(category.compact(), b -> go(category.page()), bx, y + 36, bw, 18, hl && page == category.page()));
-                nav.setTooltip(Tooltip.create(Component.literal(category.title())));
+                nav.setTooltip(Tooltip.create(Component.literal(category.title() + "  ·  " + SHORTCUT_MODIFIER + (i + 1))));
                 navButtons.add(nav);
             }
             return;
@@ -411,7 +414,7 @@ public final class ToolkitScreen extends Screen {
             }
             var category = CATEGORIES.get(i);
             var nav = addRenderableWidget(ToolkitButton.nav(category.title(), category.icon(), b -> go(category.page()), x + 10, curY, 118, 19, hl && page == category.page()));
-            nav.setTooltip(Tooltip.create(Component.literal(category.title())));
+            nav.setTooltip(Tooltip.create(Component.literal(category.title() + "  ·  " + SHORTCUT_MODIFIER + (i + 1))));
             navButtons.add(nav); curY += pitch;
         }
     }
@@ -445,10 +448,11 @@ public final class ToolkitScreen extends Screen {
         haulResetButton = null;
         bankNewGroupField = null;
         bankRenameField = null;
+        overviewButtons.forEach(this::removeBodyWidget);
         subTabButtons.forEach(this::removeBodyWidget);
         subTabButtons.clear(); hasSubTabBar = false;
         controls.forEach(c -> removeBodyWidget(c.widget()));
-        controls.clear(); statsItemTooltips.clear(); labels.clear(); dividers.clear(); haulAmounts.clear(); panels.clear(); contentStages.clear(); settingFields.clear(); stylePreview = null; overviewSnapshot = null; contentHeight = 0;
+        controls.clear(); statsItemTooltips.clear(); labels.clear(); dividers.clear(); haulAmounts.clear(); panels.clear(); contentStages.clear(); settingFields.clear(); stylePreview = null; overviewSnapshot = null; overviewButtons.clear(); contentHeight = 0;
     }
 
     private void removeBodyWidget(AbstractWidget widget) {
@@ -579,7 +583,7 @@ public final class ToolkitScreen extends Screen {
                     : page == 4 ? "Toggle HUDs and click Edit to configure settings & appearance" : "");
             buildTopic(page);
         }
-        contentHeight = ToolkitLayout.settingY(contentHeight);
+        contentHeight = overviewSnapshot != null ? overviewSnapshot.height() : ToolkitLayout.settingY(contentHeight);
         updateControls();
     }
 
@@ -1321,6 +1325,9 @@ public final class ToolkitScreen extends Screen {
 
     private static final long OVERVIEW_REFRESH_MS = 200;
     private OverviewPage overviewSnapshot;
+    private final List<ToolkitButton> overviewButtons = new ArrayList<>();
+    private MenuPlace overviewReturn;
+    private int overviewActionsX;
     private long overviewUpdated;
 
     private void overview() {
@@ -1328,6 +1335,7 @@ public final class ToolkitScreen extends Screen {
         if (searchTopic != null) {
             button("Open Overview", 4, () -> openTarget(OVERVIEW_PAGE, null, null));
             button("Manage pins", 29, () -> openTarget(OVERVIEW_PAGE, null, "Manage pins"));
+            button("Edit grid", 54, this::editOverviewGrid);
             return;
         }
         if (inSub("Manage pins")) {
@@ -1340,13 +1348,70 @@ public final class ToolkitScreen extends Screen {
             }
             return;
         }
-        pair(() -> "Manage pins", () -> openTarget(OVERVIEW_PAGE, null, "Manage pins"),
-            () -> "Fish price history", () -> openTarget(PRICES_PAGE, FISH_HISTORY, null), 5);
+        if (!layout.compact()) {
+            layout = new ToolkitLayout(layout.x(), layout.y(), layout.width(), layout.height(), layout.bodyX(),
+                    layout.y() + 40, layout.bodyWidth(), layout.footerY(), false);
+        }
+        overviewActions();
         lastBankRev = BankTracker.STATE.revision();
         overviewUpdated = System.currentTimeMillis();
-        overviewSnapshot = new OverviewPage(cfg, font, layout.bodyWidth(), overviewUpdated);
-        addContentStage(30, overviewSnapshot.height(), (g, mc, x, y, w, h) ->
-            overviewSnapshot.render(g, mc, x, y, w, layout.bodyY(), layout.bodyY() + layout.viewport()));
+        overviewSnapshot = new OverviewPage(cfg, font, layout, overviewUpdated);
+        for (int i = 0; i < overviewSnapshot.size(); i++) {
+            int index = i;
+            var tile = overviewSnapshot.tile(i);
+            var button = ToolkitButton.overview("Open " + tile.title(), layout.bodyX() + tile.left(), tile.width(),
+                    b -> openOverviewTile(tile.id().equals(OverviewPage.SESSION) ? overviewSnapshot.bannerTarget() : tile.id()), (g, hot) -> overviewSnapshot.render(g, font, index,
+                            layout.bodyX(), layout.bodyY() - scroll, layout.bodyY(), layout.bodyY() + layout.viewport(), hot));
+            String details = overviewSnapshot.details(i);
+            if (details != null) button.setTooltip(Tooltip.create(Component.literal(details)));
+            overviewButtons.add(addRenderableWidget(button));
+        }
+    }
+
+    private void editOverviewGrid() {
+        Minecraft.getInstance().setScreenAndShow(new OverviewGridScreen(this));
+    }
+
+    private void overviewActions() {
+        int right = layout.x() + layout.width() - 73;
+        int y = layout.y() + (layout.compact() ? 6 : 10);
+        int available = right - (layout.compact() ? layout.x() + 30 : layout.bodyX() + 70);
+        int unit = Math.min(80, (available - 10) / 3);
+        int historyWidth = Math.min(102, available - unit * 2 - 10);
+        overviewActionsX = right - historyWidth - unit * 2 - 10;
+        var history = ToolkitButton.action(historyWidth >= 91 ? "Fish price history" : "History", historyWidth >= 101 ? "stats" : null,
+                b -> openTarget(PRICES_PAGE, FISH_HISTORY, null), overviewActionsX, y, historyWidth, 20);
+        var edit = ToolkitButton.action("Edit grid", unit >= 70 ? "overview" : null,
+                b -> editOverviewGrid(), right - unit * 2 - 5, y, unit, 20);
+        var pins = ToolkitButton.action("Manage pins", b -> openTarget(OVERVIEW_PAGE, null, "Manage pins"),
+                right - unit, y, unit, 20);
+        for (var button : List.of(history, edit, pins)) {
+            button.setTooltip(Tooltip.create(button.getMessage()));
+            subTabButtons.add(addRenderableWidget(button));
+        }
+    }
+
+    private void openOverviewTile(String id) {
+        MenuPlace from = currentPlace();
+        switch (id) {
+            case OverviewPage.EMPTY -> openTarget(OVERVIEW_PAGE, null, "Manage pins");
+            case OverviewPins.CHEFS -> openTarget(4, null, "Chef timer");
+            case OverviewPins.TREASURE -> openTarget(4, null, "Treasure chests");
+            case OverviewPage.SESSION -> openTarget(1, "History", null);
+            case OverviewPins.HAUL -> openTarget(HAUL_PAGE, null, null);
+            default -> {
+                if (id.startsWith(OverviewPins.GROUP_PREFIX)) {
+                    var group = BankTracker.groupById(id.substring(OverviewPins.GROUP_PREFIX.length()));
+                    if (group != null) {
+                        bankSelectedGroupId = group.id;
+                        bankRenameDraft = group.name;
+                        bankSavedScroll = 0;
+                    }
+                }
+                openTarget(2, "Bank tracker", null);
+            }
+        }
+        if (subPage == null) overviewReturn = from;
     }
 
     private void addContentStage(int top, int height, StageRenderer render) {
@@ -2123,10 +2188,16 @@ public final class ToolkitScreen extends Screen {
                 refreshBody();
             }
             if (overviewSnapshot != null && !isDragging() && (bankChanged || now < overviewUpdated || now - overviewUpdated >= OVERVIEW_REFRESH_MS)) {
-                var next = new OverviewPage(ToolkitConfig.get(), font, layout.bodyWidth(), now);
-                if (next.height() != overviewSnapshot.height()) {
+                var next = new OverviewPage(ToolkitConfig.get(), font, layout, now);
+                if (!next.sameLayout(overviewSnapshot)) {
                     refreshBody();
                 } else {
+                    for (int i = 0; i < next.size(); i++) {
+                        String details = next.details(i);
+                        if (!Objects.equals(details, overviewSnapshot.details(i))) {
+                            overviewButtons.get(i).setTooltip(details == null ? null : Tooltip.create(Component.literal(details)));
+                        }
+                    }
                     overviewSnapshot = next;
                     overviewUpdated = now;
                     lastBankRev = BankTracker.STATE.revision();
@@ -2137,7 +2208,8 @@ public final class ToolkitScreen extends Screen {
     }
 
     boolean editingSetting() { return getFocused() instanceof EditBox && getFocused() != searchBox; }
-    private static final String SEARCH_SHORTCUT = System.getProperty("os.name", "").startsWith("Mac") ? "Cmd+F" : "Ctrl+F";
+    private static final String SHORTCUT_MODIFIER = System.getProperty("os.name", "").startsWith("Mac") ? "Cmd+" : "Ctrl+";
+    private static final String SEARCH_SHORTCUT = SHORTCUT_MODIFIER + "F";
 
     private void renderSearch(GuiGraphicsExtractor g, ToolkitPalette p) {
         boolean compact = layout.compact(), focused = searchBox.isFocused();
@@ -2167,12 +2239,21 @@ public final class ToolkitScreen extends Screen {
     private void setScrollFromThumbY(double top, int track, int thumb, int max) { scroll = (int) Math.round(Math.clamp((top - layout.bodyY()) / Math.max(1, track - thumb), 0, 1) * max); updateControls(); }
     private void updateControls() {
         scroll = Math.clamp(scroll, 0, layout.maxScroll(contentHeight));
+        // Clip the native hit targets as well as their artwork when a card scrolls under the header.
+        for (int i = 0; i < overviewButtons.size(); i++) {
+            var tile = overviewSnapshot.tile(i);
+            var button = overviewButtons.get(i);
+            int visibleHeight = tile.visibleHeight(scroll, layout.viewport());
+            button.visible = visibleHeight > 0;
+            button.setY(layout.bodyY() + tile.visibleTop(scroll));
+            button.setHeight(visibleHeight);
+            if (!button.visible && getFocused() == button) setFocused(null);
+        }
         for (var r : controls) { r.widget().setY(layout.bodyY() + r.top() - scroll); r.widget().visible = layout.fits(r.top(), r.rowHeight(), scroll); if (!r.widget().visible && getFocused() == r.widget()) setFocused(null); }
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float tick) {
         if (page == 5) { renderLayout(g, mx, my, tick); return; }
-        if (footerUpdateButton != null) footerUpdateButton.sync();
         int x = layout.x(), y = layout.y(), w = layout.width(), h = layout.height(), rad = appearance.radius();
         var p = ToolkitTheme.palette();
         g.fill(0, 0, width, height, p.scrim());
@@ -2190,15 +2271,20 @@ public final class ToolkitScreen extends Screen {
                 ToolkitTheme.drawBoldText(g, font, sl.text(), x + 14, sl.y(), p.muted(), .68f, false);
                 g.fill(x + 66, sl.y() + 3, x + 124, sl.y() + 4, p.border());
             }
-            ToolkitTheme.fillRound(g, layout.bodyX(), y + 12, 3, 12, 1, p.brand());
-            ToolkitTheme.boldLabel(g, font, cachedHeaderTitle, layout.bodyX() + 8, y + 12, layout.bodyWidth() - 112, p.text(), 1.14f);
-            ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(cachedHeaderDesc), layout.bodyWidth() - 104), layout.bodyX(), y + 29, p.muted());
-            if (!hasSubTabBar && topicBack == null) g.fill(layout.bodyX(), y + 44, layout.bodyX() + layout.bodyWidth(), y + 45, p.divider());
+            int titleY = y + (overviewSnapshot == null ? 12 : 14);
+            ToolkitTheme.fillRound(g, layout.bodyX(), titleY, 3, 12, 1, p.brand());
+            int titleWidth = overviewSnapshot == null ? layout.bodyWidth() - 112 : overviewActionsX - layout.bodyX() - 12;
+            ToolkitTheme.boldLabel(g, font, cachedHeaderTitle, layout.bodyX() + 8, titleY, titleWidth, p.text(), 1.14f);
+            if (overviewSnapshot == null) {
+                ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(cachedHeaderDesc), layout.bodyWidth() - 104), layout.bodyX(), y + 29, p.muted());
+                if (!hasSubTabBar && topicBack == null) g.fill(layout.bodyX(), y + 44, layout.bodyX() + layout.bodyWidth(), y + 45, p.divider());
+            }
             g.fill(layout.bodyX(), layout.footerY() - 6, layout.bodyX() + layout.bodyWidth(), layout.footerY() - 5, p.divider());
         } else {
             ToolkitTheme.brandFrame(g, x, y, w, h, true);
             g.blit(LOGO, x + 8, y + 7, x + 26, y + 25, 0f, 1f, 0f, 1f);
-            ToolkitTheme.boldLabel(g, font, appearance.compactTitle(), x + 30, y + 11, w - 125, p.text(), 1.05f);
+            int titleWidth = overviewSnapshot == null ? w - 125 : overviewActionsX - x - 34;
+            if (titleWidth > 35) ToolkitTheme.boldLabel(g, font, appearance.compactTitle(), x + 30, y + 11, titleWidth, p.text(), 1.05f);
         }
         renderSearch(g, p);
         if (hasSubTabBar) {
@@ -2455,11 +2541,19 @@ public final class ToolkitScreen extends Screen {
     private boolean navigateBack() {
         if (page == 5) { exitEditor(); return true; }
         if (!query.isEmpty()) { searchBox.setValue(""); return true; }
+        boolean activation = page == 1 && "History".equals(activeTopic()) && boosterHistorySelectedId >= 0;
+        if (overviewReturn != null && subPage == null && !activation) {
+            MenuPlace target = overviewReturn;
+            overviewReturn = null;
+            bankSelectedGroupId = null;
+            showPlace(target, false);
+            return true;
+        }
         if (page == 2 && "Bank tracker".equals(activeTopic()) && bankSelectedGroupId != null) {
             bankSelectedGroupId = null; bankRenameDraft = ""; bankDeleteConfirmUntil = 0; scroll = bankSavedScroll; clearBody(); buildBody(); return true;
         }
         if (subPage != null) { exitSub(); return true; }
-        if (page == 1 && "History".equals(activeTopic()) && boosterHistorySelectedId >= 0) { boosterHistorySelectedId = -1; scroll = boosterHistorySavedScroll; clearBody(); buildBody(); return true; }
+        if (activation) { boosterHistorySelectedId = -1; scroll = boosterHistorySavedScroll; clearBody(); buildBody(); return true; }
         if (page == 13 && "Item stats".equals(activeTopic()) && statsProfileId != null) {
             if (statsSessionId != null) { statsSessionId = null; scroll = statsSessionScroll; refreshBody(); return true; }
             statsProfileId = null; scroll = 0; refreshBody(); return true;
@@ -2488,7 +2582,15 @@ public final class ToolkitScreen extends Screen {
             }
             bindingTarget = 0; return true;
         }
-        if (page != 5 && e.key() == GLFW.GLFW_KEY_F && (e.modifiers() & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SUPER)) != 0) { setFocused(searchBox); return true; }
+        if (page != 5 && (e.modifiers() & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SUPER)) != 0) {
+            if (e.key() == GLFW.GLFW_KEY_F) { setFocused(searchBox); return true; }
+            int tab = e.key() - GLFW.GLFW_KEY_1;
+            if (tab >= 0 && tab < CATEGORIES.size() && !(getFocused() instanceof EditBox)
+                    && (e.modifiers() & (GLFW.GLFW_MOD_ALT | GLFW.GLFW_MOD_SHIFT)) == 0) {
+                go(CATEGORIES.get(tab).page());
+                return true;
+            }
+        }
         if (e.key() == GLFW.GLFW_KEY_ENTER || e.key() == GLFW.GLFW_KEY_KP_ENTER) {
             if (bankNewGroupField != null && getFocused() == bankNewGroupField) { submitNewBankGroup(); return true; }
             if (bankRenameField != null && getFocused() == bankRenameField) { submitRenameBankGroup(); return true; }

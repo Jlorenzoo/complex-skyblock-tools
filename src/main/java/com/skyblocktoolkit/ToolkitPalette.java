@@ -15,7 +15,15 @@ public record ToolkitPalette(boolean lightMode, int panel, int sidebar, int surf
         0xFFF4F5F9, 0xFFECEEF4, 0xFFFFFFFF, 0xFFF0F2F8, 0xFF14171F, 0xFF50586B,
         0xFFBE183B, 0xFFFCEBEF, 0xFFD81E42, 0xFFFFFFFF, 0xFFD5DAE5, 0xFFC2C8D6,
         0xFFDFE3EC, 0x300B0E16, 0x22070B14, 0xFFB01938, 0xFF1A6E3E, 0xFF5B45B0);
-    /** Artwork crimson is structural; text accents use contrast-adjusted shades. */
+    // The text side of the island panorama stays dark in both themes.
+    public int islandSky() { return 0xFF131637; }
+    public int islandText() { return 0xFFFFFFFF; }
+    public int islandMuted() { return 0xFFCFD2F2; }
+    public int islandHighlight() { return 0xFF8DECB0; }
+    public int gold() { return lightMode ? 0xFF8E5408 : 0xFFF9C667; }
+    public int water() { return lightMode ? 0xFF006986 : 0xFF68CFF4; }
+
+    /** Artwork crimson is structural. Text accents use contrast-adjusted shades. */
     public int brand(){return 0xFFE5254A;}
     public int motif(){return lightMode?0xFFEAD8DE:0xFF3A1622;}
     public int carbon(){return lightMode?0xFFE5E6EB:0xFF14161C;}
