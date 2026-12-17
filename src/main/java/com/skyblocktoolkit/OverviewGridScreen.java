@@ -174,8 +174,8 @@ final class OverviewGridScreen extends Screen {
         var p = ToolkitTheme.palette();
         int x = layout.x(), y = layout.y(), w = layout.width(), h = layout.height();
         g.fill(0, 0, width, height, p.scrim());
-        ToolkitTheme.shadow(g, x, y, w, h, 8);
-        ToolkitTheme.card(g, x, y, w, h, 8, p.panel(), p.border());
+        ToolkitTheme.shadow(g, x, y, w, h, 10);
+        ToolkitTheme.fillRound(g, x, y, w, h, 10, p.panel());
         ToolkitTheme.boldLabel(g, font, "Edit grid", x + 11, y + 12, w - 185, p.text(), 1.15f);
         ToolkitTheme.hint(g, font, "Drag to move · Drag bottom right to resize · [ ] select · Shift + arrows resize", x + 11, y + 31, w - 22);
         int left = layout.bodyX(), top = layout.bodyY(), bottom = top + layout.viewport();
@@ -183,8 +183,8 @@ final class OverviewGridScreen extends Screen {
         int column = (layout.bodyWidth() + 7) / 2;
         for (int row = top - scroll % step; row < bottom; row += step) {
             for (int i = 0; i < 2; i++) {
-                ToolkitTheme.fillRound(g, left + i * column, row, column - 7, step - 7, 5, p.recessed());
-                ToolkitTheme.outlineRound(g, left + i * column, row, column - 7, step - 7, 5, p.border());
+                ToolkitTheme.fillRound(g, left + i * column, row, column - 7, step - 7, 6, p.recessed());
+                ToolkitTheme.outlineRound(g, left + i * column, row, column - 7, step - 7, 6, p.divider());
             }
         }
         int hover = hit(mx, my);
@@ -194,12 +194,13 @@ final class OverviewGridScreen extends Screen {
             preview.render(g, font, i, left, top - scroll, top, bottom, i == selected);
             if (cells.isEmpty()) continue;
             int tx = left + t.left(), ty = top - scroll + t.top();
-            if (i == selected) ToolkitTheme.outlineRound(g, tx + 1, ty + 1, t.width() - 2, t.height() - 2, 6, p.accent());
+            if (i == selected) ToolkitTheme.outlineRound(g, tx + 1, ty + 1, t.width() - 2, t.height() - 2, 7, p.accent());
             int right = tx + t.width() - 4, edge = ty + t.height() - 4;
             int color = i == selected || i == hover ? p.accent() : p.muted();
             for (int n = 3; n <= 9; n += 3) ToolkitTheme.line(g, right - n, edge, right, edge - n, color);
         }
         g.disableScissor();
+        ToolkitTheme.outlineRound(g, x, y, w, h, 10, p.lightMode() ? p.border() : p.glassEdge());
         if (maxScroll() > 0) {
             int thumb = Math.max(12, layout.viewport() * layout.viewport() / (preview.height() + step));
             int ty = top + (layout.viewport() - thumb) * scroll / maxScroll();

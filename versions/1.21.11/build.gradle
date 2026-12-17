@@ -22,9 +22,12 @@ dependencies {
 def portSource = { String source ->
     source = source.replace('\r\n', '\n')
     [
+        'net.minecraft.client.renderer.state.gui.GlyphRenderState': 'net.minecraft.client.gui.render.state.GlyphRenderState',
         'GuiGraphicsExtractor': 'GuiGraphics',
         'extractWidgetRenderState': 'renderWidget',
         'extractPanorama': 'renderPanorama',
+        'extractListSeparators': 'renderListSeparators',
+        'extractListBackground': 'renderListBackground',
         'extractContents': 'renderContents',
         'extractSlots': 'renderSlots',
         'extractRenderState': 'render',
@@ -121,7 +124,8 @@ def regressionClasses = [
     'com.skyblocktoolkit.BoneLeggingsTrackerTest', 'com.skyblocktoolkit.SeasonalCooldownsTest', 'com.skyblocktoolkit.GoldShardEarningsTest', 'com.skyblocktoolkit.TreasureChestStateTest', 'com.skyblocktoolkit.ChefTimerStateTest', 'com.skyblocktoolkit.HudAnchorTest',
     'com.skyblocktoolkit.ItemStatsHistoryTest', 'com.skyblocktoolkit.ItemStatsAutomationTest', 'com.skyblocktoolkit.ItemStatsLocationTest',
     'com.skyblocktoolkit.ItemStatsVisibilityTest', 'com.skyblocktoolkit.VoiceMusicStateTest', 'com.skyblocktoolkit.BankTrackerStateTest',
-    'com.skyblocktoolkit.AuctionSlotOverlayTest'
+    'com.skyblocktoolkit.AuctionSlotOverlayTest', 'com.skyblocktoolkit.PackMenusTest',
+    'com.skyblocktoolkit.chat.ChatScrollPauseTest'
 ]
 regressionClasses.each { className ->
     def suite = tasks.register('run' + className.tokenize('.').last(), JavaExec) {

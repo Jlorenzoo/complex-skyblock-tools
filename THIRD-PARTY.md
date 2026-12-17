@@ -7,6 +7,10 @@ All modules in Skyblock Toolkit are original work authored by Jeremy (MIT Licens
 3. **Booster Code**: Developed from Money Booster HUD by Jeremy (MIT).
 4. **Fishing Signals**: Developed from Fishing Pings by Jeremy (MIT).
 
+## Menu typeface
+
+[Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1) by Rasmus Andersson and the Inter Project Authors is distributed under the [SIL Open Font License 1.1](src/main/resources/assets/skyblocktoolkit/font/ofl.txt). The unmodified Medium and SemiBold TTFs from the release are packaged as `ui.ttf` and `ui_bold.ttf`. The license and copyright notice ship with the fonts.
+
 ## Pack dependency: Simple Voice Chat
 
 The Prism pack includes the unmodified **Simple Voice Chat** mod by **Max Henkel**,

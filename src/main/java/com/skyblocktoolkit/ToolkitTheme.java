@@ -222,11 +222,11 @@ public final class ToolkitTheme {
     }
 
     public static void brandFrame(GuiGraphicsExtractor g, int x, int y, int w, int h, boolean compact) {
-        if (!compact) g.fill(x + 138, y + 1, x + 139, y + h - 1, palette().border());
+        if (!compact) g.fill(x + 138, y + 1, x + 139, y + h - 1, palette().divider());
     }
 
     public static void brandHeader(GuiGraphicsExtractor g, int x, int y, int w, boolean compact) {
-        if (compact) g.fill(x + 1, y + 32, x + w - 1, y + 33, palette().border());
+        if (compact) g.fill(x + 1, y + 32, x + w - 1, y + 33, palette().divider());
     }
 
     public static void shadow(GuiGraphicsExtractor g, int x, int y, int w, int h, int radius) {
@@ -246,8 +246,8 @@ public final class ToolkitTheme {
 
     public static void itemBadge(GuiGraphicsExtractor g, int x, int y, int size, boolean highlighted) {
         var p = palette();
-        fillRound(g, x, y, size, size, 5, p.recessed());
-        outlineRound(g, x, y, size, size, 5, highlighted ? p.accentTrack() : p.border());
+        fillRound(g, x, y, size, size, 6, p.recessed());
+        if (highlighted) outlineRound(g, x, y, size, size, 6, p.accentTrack());
     }
 
     public static void circle(GuiGraphicsExtractor g, int x, int y, int size, int color) {

@@ -215,6 +215,7 @@ public final class ToolkitSearch {
         new Entry(6,"Display & AFK","Light mode","theme dark light mode red white crimson look blackout"),
         new Entry(6,"Chat & Sounds","Chat selection","enabled drag copy clipboard ctrl text select chat copy"),
         new Entry(6,"Chat & Sounds","Select word","double triple click word line expand selection chat copy"),
+        new Entry(6,"Chat & Sounds","Pause chat while selecting","pause freeze scroll hover drag select copy chat incoming"),
         new Entry(6,"Chat & Sounds","Chat appearance","Highlight color","selection theme style chat copy chat appearance"),
         new Entry(6,"Chat & Sounds","Chat appearance","Highlight strength","selection opacity alpha strength visibility chat copy chat appearance"),
         new Entry(6,"Chat & Sounds","Chat appearance","Chat size","scale font size height zoom chat copy chat appearance"),

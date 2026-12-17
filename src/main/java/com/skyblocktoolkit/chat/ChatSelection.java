@@ -2,6 +2,7 @@ package com.skyblocktoolkit.chat;
 
 import com.skyblocktoolkit.ToolkitConfig;
 import com.skyblocktoolkit.ToolkitMod;
+import com.skyblocktoolkit.ToolkitTheme;
 import com.skyblocktoolkit.mixin.ChatComponentAccessor;
 import java.util.ArrayList;
 import java.util.List;
@@ -92,6 +93,103 @@ public class ChatSelection {
 
     public void stopDragging() {
         dragging = false;
+    }
+
+    public int startLine() {
+        return startLine;
+    }
+
+    public int endLine() {
+        return endLine;
+    }
+
+    public int startChar() {
+        return startChar;
+    }
+
+    public int endChar() {
+        return endChar;
+    }
+
+    public void setSelectionForTest(int startLine, int startChar, int endLine, int endChar, boolean dragging) {
+        this.startLine = startLine;
+        this.startChar = startChar;
+        this.endLine = endLine;
+        this.endChar = endChar;
+        this.dragging = dragging;
+    }
+
+    /** Shifts line indices upward when new lines are prepended to trimmedMessages, clearing evicted selections. */
+    public void shiftLines(int added, int maxLines) {
+        shiftLines(added, maxLines, false);
+    }
+
+    public void shiftLines(int added, int maxLines, boolean prevHeadEvicted) {
+        if (added <= 0) {
+            return;
+        }
+        if (prevHeadEvicted || maxLines <= 0 || added >= maxLines || startLine < 0 || endLine < 0) {
+            clear();
+            return;
+        }
+        int nextStart = startLine + added;
+        int nextEnd = endLine + added;
+        int lo = Math.min(nextStart, nextEnd);
+        if (lo >= maxLines) {
+            clear();
+            return;
+        }
+        if (nextStart >= maxLines) {
+            nextStart = maxLines - 1;
+            if (startLine >= endLine) {
+                startChar = 0;
+            }
+        }
+        if (nextEnd >= maxLines) {
+            nextEnd = maxLines - 1;
+            if (endLine > startLine) {
+                endChar = 0;
+            }
+        }
+        startLine = nextStart;
+        endLine = nextEnd;
+        if (!dragging && !hasSelection()) {
+            clear();
+        }
+    }
+
+    public boolean isHoveringChatLines(Minecraft mc, double screenX, double screenY) {
+        if (!isInChatArea(mc, screenX, screenY)) {
+            return false;
+        }
+        ChatComponent chat = mc.gui.hud.getChat();
+        List<GuiMessage.Line> lines = ((ChatComponentAccessor) chat).toolkit$getTrimmedMessages();
+        if (lines.isEmpty()) {
+            return false;
+        }
+        int scroll = ((ChatComponentAccessor) chat).toolkit$getChatScrollbarPos();
+        int visibleLines = Math.min(Math.max(0, lines.size() - scroll), chat.getLinesPerPage());
+        if (visibleLines <= 0) {
+            return false;
+        }
+        double scale = mc.options.chatScale().get();
+        int entryHeight = (int) (9.0 * ((Double) mc.options.chatLineSpacing().get() + 1.0));
+        int screenHeight = mc.getWindow().getGuiScaledHeight();
+        double chatBottom = (double) (screenHeight - 40);
+        double chatTop = chatBottom - (double) visibleLines * (double) entryHeight * scale;
+        return screenY >= chatTop && screenY < chatBottom;
+    }
+
+    public int copiedCueWidth(Font font) {
+        long elapsed = Util.getMillis() - lastCopyTime;
+        if (lastCopyTime <= 0L || elapsed < 0L || elapsed >= 1200L) {
+            return 0;
+        }
+        float alpha = elapsed < 800L ? 1.0f : 1.0f - (elapsed - 800L) / 400.0f;
+        if (Math.round(0xF4 * alpha) < 8) {
+            return 0;
+        }
+        return 12 + ToolkitTheme.textWidth(font, "Copied") + 6;
     }
 
     public int screenYToLineIndex(Minecraft mc, double screenY) {

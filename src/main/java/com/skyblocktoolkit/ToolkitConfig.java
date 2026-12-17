@@ -21,7 +21,7 @@ public final class ToolkitConfig {
         .filter(field -> field.getType() == boolean.class && !Modifier.isStatic(field.getModifiers()) && !Modifier.isPrivate(field.getModifiers()))
         .toList();
     private static final ToolkitConfig INSTANCE=new ToolkitConfig();
-    public boolean boosterHud=true,chatEnabled=true,wordSelect=true;
+    public boolean boosterHud=true,chatEnabled=true,wordSelect=true,chatPauseOnSelect=true;
     public boolean xpBoosterHud=true,boosterReminder=false,boosterExpiringAlert=true,expiringFlash=false;
     public boolean lightMode=false;
     public boolean modernMenus=true;

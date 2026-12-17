@@ -69,9 +69,14 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         OfflinePause() { super(true); }
         @Override protected void init() {
             int x = width / 2 - 100, y = height / 4 + 8;
-            addRenderableWidget(Button.builder(Component.translatable("menu.returnToGame"), b -> {}).bounds(x, y, 200, 20).build());
-            addRenderableWidget(Button.builder(Component.translatable("menu.options"), b -> {}).bounds(x, y + 24, 98, 20).build());
-            addRenderableWidget(Button.builder(Component.translatable("menu.disconnect"), b -> {}).bounds(x + 102, y + 24, 98, 20).build());
+            addRenderableWidget(Button.builder(Component.literal("§aReturn to Complex Gaming").withStyle(ChatFormatting.GREEN), b -> {}).bounds(x, y, 200, 20).build());
+            addRenderableWidget(Button.builder(Component.literal("Advancements"), b -> {}).bounds(x, y + 24, 98, 20).build());
+            addRenderableWidget(Button.builder(Component.literal("Statistics"), b -> {}).bounds(x + 102, y + 24, 98, 20).build());
+            addRenderableWidget(Button.builder(Component.literal("Send Feedback"), b -> {}).bounds(x, y + 48, 98, 20).build());
+            addRenderableWidget(Button.builder(Component.literal("Report Bugs"), b -> {}).bounds(x + 102, y + 48, 98, 20).build());
+            addRenderableWidget(Button.builder(Component.translatable("menu.options"), b -> {}).bounds(x, y + 72, 98, 20).build());
+            addRenderableWidget(Button.builder(Component.literal("Player Reporting"), b -> {}).bounds(x + 102, y + 72, 98, 20).build());
+            addRenderableWidget(Button.builder(Component.literal("§dCome back soon!\uE001\uE002\uE003   \uE004\uE005").withStyle(ChatFormatting.LIGHT_PURPLE), b -> {}).bounds(x, y + 96, 200, 20).build());
         }
     }
 

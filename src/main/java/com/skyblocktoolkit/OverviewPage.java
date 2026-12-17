@@ -315,7 +315,7 @@ final class OverviewPage {
             return;
         }
         if (tile.id().equals(EMPTY)) {
-            ToolkitTheme.card(g, x, y, w, h, 7, hot ? p.hover() : p.surface(), hot ? p.accent() : p.border());
+            ToolkitTheme.fillRound(g, x, y, w, h, 8, hot ? p.hover() : p.surface());
             ToolkitTheme.boldLabel(g, f, "Pin your first tracker", x + 12, y + 10, w - 24, p.text(), .94f);
             text(g, f, "Choose what appears here. Your HUD stays the same.", x + 12, y + 27, w - 24, p.muted(), .75f);
             return;
@@ -327,9 +327,11 @@ final class OverviewPage {
         int accent = measured.accent();
         boolean minimal = cell.look() == OverviewGrid.Look.MINIMAL;
         boolean tinted = cell.look() == OverviewGrid.Look.TINTED;
-        ToolkitTheme.card(g, x, y, w, h, 7, hot ? p.hover() : minimal ? p.recessed() : p.surface(),
-                hot ? p.accent() : tinted ? accent : p.border());
-        if (tinted) ToolkitTheme.fillRound(g, x + 1, y + 1, w - 2, h - 2, 6, (accent & 0xFFFFFF) | 0x16000000);
+        ToolkitTheme.fillRound(g, x, y, w, h, 8, hot ? p.hover() : minimal ? p.recessed() : p.surface());
+        if (tinted) {
+            ToolkitTheme.fillRound(g, x + 1, y + 1, w - 2, h - 2, 7, (accent & 0xFFFFFF) | 0x16000000);
+            ToolkitTheme.outlineRound(g, x, y, w, h, 8, (accent & 0xFFFFFF) | 0x55000000);
+        }
         boolean small = compact || cell.h() == 1;
         int badge = small ? 21 : 29;
         int inset = small ? 6 : 9;
@@ -410,7 +412,7 @@ final class OverviewPage {
         int imageWidth = Math.min(w, h * 3);
         int start = x + w - imageWidth;
         int sky = p.islandSky();
-        ToolkitTheme.fillRound(g, x, y, w, h, 7, sky);
+        ToolkitTheme.fillRound(g, x, y, w, h, 8, sky);
         // Keep the island's aspect ratio. Fade the sky into the numbers on the left.
         g.blit(ISLAND, start, y, x + w, y + h, 0f, 1f, 0f, 1f);
         g.pose().pushMatrix();
@@ -423,7 +425,7 @@ final class OverviewPage {
             g.fill(x + w - cut, y + i, x + w, y + i + 1, p.panel());
             g.fill(x + w - cut, y + h - i - 1, x + w, y + h - i, p.panel());
         }
-        ToolkitTheme.outlineRound(g, x, y, w, h, 7, hot ? p.accent() : p.border());
+        ToolkitTheme.outlineRound(g, x, y, w, h, 8, hot ? p.accent() : p.glassEdge());
         int left = x + (compact ? 10 : 15);
         int space = Math.max(12, start + imageWidth * 2 / 5 - left);
         int middle = y + h / 2;

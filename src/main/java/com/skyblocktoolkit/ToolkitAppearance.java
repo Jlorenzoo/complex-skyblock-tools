@@ -110,7 +110,7 @@ public final class ToolkitAppearance {
                 integer(menu, "width", 600, 500, 720),
                 integer(menu, "height", 400, 320, 480),
                 integer(menu, "rightInset", 18, 16, 28),
-                integer(menu, "radius", 8, 0, 12),
+                integer(menu, "radius", 10, 0, 12),
                 label(menu, "title", "COMPLEXIFY", 32),
                 label(menu, "compactTitle", "Complexify", 32),
                 label(menu, "searchPlaceholder", "Search...", 32),

@@ -52,9 +52,10 @@ public final class ToolkitScreen extends Screen {
         Panel(int top, int height) { this(top, height, 0, -1); }
     }
     private record Control(AbstractWidget widget, int top, int rowHeight) { Control { top = ToolkitLayout.settingY(top); } }
-    private record Label(Supplier<String> text, int top, int color, float scale, int offset) {
+    private record Label(Supplier<String> text, int top, int color, float scale, int offset, boolean bold) {
         Label { top = ToolkitLayout.settingY(top); scale *= ToolkitTheme.MENU_TEXT_SCALE; }
-        Label(Supplier<String> text, int top, int color, float scale) { this(text, top, color, scale, 0); }
+        Label(Supplier<String> text, int top, int color, float scale, int offset) { this(text, top, color, scale, offset, false); }
+        Label(Supplier<String> text, int top, int color, float scale) { this(text, top, color, scale, 0, false); }
     }
     private record StylePreview(Panel bounds, Supplier<String> description, StageRenderer stage) {}
     private record ContentStage(int top, int height, StageRenderer render) {}
@@ -381,11 +382,11 @@ public final class ToolkitScreen extends Screen {
         rebuildNavButtons();
         int editW = layout.compact() ? Math.min(88, Math.max(58, w / 3 - 8)) : 118, closeW = Math.min(62, Math.max(46, w / 4));
         int editX = layout.compact() ? x + 12 : x + 10, closeX = x + w - (layout.compact() ? 12 : 18) - closeW;
-        addRenderableWidget(ToolkitButton.action(appearance.editHudLabel(), layout.compact() ? null : "edit_hud", b -> go(5), editX, layout.footerY(), editW, 20));
-        addRenderableWidget(ToolkitButton.action(appearance.closeLabel(), b -> onClose(), closeX, layout.footerY(), closeW, 20));
+        addRenderableWidget(ToolkitButton.action(appearance.editHudLabel(), layout.compact() ? null : "edit_hud", b -> go(5), editX, layout.footerY() - 1, editW, 22));
+        addRenderableWidget(ToolkitButton.action(appearance.closeLabel(), b -> onClose(), closeX, layout.footerY() - 1, closeW, 22));
         int ux = layout.compact() ? editX + editW + 6 : layout.bodyX(), availW = closeX - 6 - ux;
         if (availW >= 40) {
-            footerUpdateButton = addRenderableWidget(new FooterUpdateButton(ux, layout.footerY(), Math.min(availW, 114)));
+            footerUpdateButton = addRenderableWidget(new FooterUpdateButton(ux, layout.footerY() - 1, Math.min(availW, 114)));
             footerUpdateButton.sync();
         }
         initSearch();
@@ -409,16 +410,16 @@ public final class ToolkitScreen extends Screen {
             return;
         }
         boolean spacious = h >= 350;
-        int labelGap = spacious ? 10 : 8, pitch = spacious ? 22 : 19, curY = y + (spacious ? 72 : 67);
+        int labelGap = spacious ? 11 : 8, pitch = spacious ? 23 : 19, curY = y + (spacious ? 70 : 67);
         int[] groupStarts = {1, 4, 7}; String[] groupTitles = {"GAMEPLAY", "ECONOMY", "INTERFACE"}; int gIdx = 0;
         for (int i = 0; i < CATEGORIES.size(); i++) {
             if (gIdx < groupStarts.length && i == groupStarts[gIdx]) {
-                if (i > 0) curY += spacious ? 6 : 3;
+                if (i > 0) curY += spacious ? 7 : 3;
                 sidebarLabels.add(new SidebarLabel(groupTitles[gIdx++], curY));
                 curY += labelGap;
             }
             var category = CATEGORIES.get(i);
-            var nav = addRenderableWidget(ToolkitButton.nav(category.title(), category.icon(), b -> go(category.page()), x + 10, curY, 118, 19, hl && page == category.page()));
+            var nav = addRenderableWidget(ToolkitButton.nav(category.title(), category.icon(), b -> go(category.page()), x + 10, curY, 118, spacious ? 21 : 19, hl && page == category.page()));
             nav.setTooltip(Tooltip.create(Component.literal(category.title() + "  ·  " + SHORTCUT_MODIFIER + (i + 1))));
             navButtons.add(nav); curY += pitch;
         }
@@ -478,7 +479,7 @@ public final class ToolkitScreen extends Screen {
             haulResetButton.setTooltip(Tooltip.create(Component.literal("Reset haul")));
         }
         String topic = activeTopic();
-        int barY = layout.y() + (layout.compact() ? 79 : 44);
+        int barY = layout.y() + (layout.compact() ? 78 : 43);
         if (page == 2 && "Bank tracker".equals(topic) && bankSelectedGroupId != null) {
             var bg = BankTracker.groupById(bankSelectedGroupId);
             if (bg != null) {
@@ -522,7 +523,7 @@ public final class ToolkitScreen extends Screen {
         for (int i = 0; i < count; i++) {
             var tab = tabs.get(i); int tw = baseW + (i < rem ? 1 : 0);
             String lbl = layout.compact() ? tab.compact() : tab.label();
-            var btn = addRenderableWidget(ToolkitButton.subTab(lbl, b -> openTopic(tab.label()), curX, barY + 2, tw, 18, tab.label().equals(visibleTopic)));
+            var btn = addRenderableWidget(ToolkitButton.subTab(lbl, b -> openTopic(tab.label()), curX, barY + 2, tw, 20, tab.label().equals(visibleTopic)));
             if (!lbl.equals(tab.label())) { var full = Component.literal(tab.label()); btn.setMessage(full); btn.setTooltip(Tooltip.create(full)); }
             subTabButtons.add(btn); curX += tw + gap;
         }
@@ -1160,7 +1161,7 @@ public final class ToolkitScreen extends Screen {
 
     /** Check the loaded pack once per screen build, including rebinds through search. */
     private void keySetting(String name, int top, KeyMapping mapping, int target) {
-        int row = settingTop(name, top, 20);
+        int row = settingTop(name, top, 24);
         if (row < 0) return;
         var shared = new LinkedHashSet<String>();
         if (!mapping.isUnbound()) {
@@ -1177,8 +1178,8 @@ public final class ToolkitScreen extends Screen {
             button.warning();
             button.setTooltip(Tooltip.create(Component.literal(key + " is also bound to\n" + String.join("\n", shared))));
         }
-        controls.add(new Control(addRenderableWidget(button), row, 20));
-        contentHeight = Math.max(contentHeight, row + 20);
+        controls.add(new Control(addRenderableWidget(button), row, 24));
+        contentHeight = Math.max(contentHeight, row + 24);
     }
 
     private void utilities() {
@@ -1214,10 +1215,11 @@ public final class ToolkitScreen extends Screen {
                 toggleWithDetail("Chat selection", "Drag to select · Ctrl+C / Cmd+C to copy", 16,
                     () -> cfg.chatEnabled, () -> cfg.chatEnabled = !cfg.chatEnabled, "Style", page, "Chat & Sounds", "Chat appearance");
                 toggle("Select word", "Double-click selects a word; triple-click selects a line.", 48, () -> cfg.wordSelect, () -> cfg.wordSelect = !cfg.wordSelect);
-                sectionHeading("Auction & sounds", 80);
-                toggle("Sale alert", 96, () -> cfg.ahSoundEnabled, () -> cfg.ahSoundEnabled = !cfg.ahSoundEnabled);
-                slider("Volume", 120, cfg.ahSoundVolume, 1, v -> cfg.ahSoundVolume = v);
-                drill("Sound Library & alerts", 148, () -> cfg.audioChoice(ToolkitAudio.Cue.AUCTION).label, "Sound Library & alerts");
+                toggle("Pause chat while selecting", "Freeze incoming chat scroll while hovering, dragging, or selecting text.", 74, () -> cfg.chatPauseOnSelect, () -> cfg.chatPauseOnSelect = !cfg.chatPauseOnSelect);
+                sectionHeading("Auction & sounds", 106);
+                toggle("Sale alert", 122, () -> cfg.ahSoundEnabled, () -> cfg.ahSoundEnabled = !cfg.ahSoundEnabled);
+                slider("Volume", 146, cfg.ahSoundVolume, 1, v -> cfg.ahSoundVolume = v);
+                drill("Sound Library & alerts", 174, () -> cfg.audioChoice(ToolkitAudio.Cue.AUCTION).label, "Sound Library & alerts");
             }
             if (inSub("Chat appearance")) {
                 setting("Highlight color", 16, cfg::highlightName, cfg::cycleHighlight);
@@ -1412,8 +1414,25 @@ public final class ToolkitScreen extends Screen {
                 b -> openTarget(PRICES_PAGE, FISH_HISTORY, null), overviewActionsX, y, historyWidth, 20);
         var edit = ToolkitButton.action("Edit grid", unit >= 70 ? "overview" : null,
                 b -> editOverviewGrid(), right - unit * 2 - 5, y, unit, 20);
-        var pins = ToolkitButton.action("Manage pins", b -> openTarget(OVERVIEW_PAGE, null, "Manage pins"),
-                right - unit, y, unit, 20);
+        ToolkitButton pins;
+        if (layout.compact() && unit < 72) {
+            int px = right - unit;
+            ToolkitButton[] ref = new ToolkitButton[1];
+            pins = ToolkitButton.overview("Manage pins", px, unit, b -> openTarget(OVERVIEW_PAGE, null, "Manage pins"), (g, hot) -> {
+                var p = ToolkitTheme.palette();
+                ToolkitTheme.fillRound(g, px, y, unit, 20, 6, hot ? p.hover() : p.surface());
+                if (ref[0] != null && ref[0].isFocused()) ToolkitTheme.outlineRound(g, px, y, unit, 20, 6, p.accent());
+                String text = ToolkitTheme.clipText(font, Component.literal("Pins"), unit - 16);
+                int tw = ToolkitTheme.textWidth(font, text);
+                ToolkitTheme.text(g, font, text, px + (unit - tw) / 2, y + (20 - 8) / 2, p.text());
+            });
+            pins.setY(y);
+            pins.setHeight(20);
+            ref[0] = pins;
+        } else {
+            pins = ToolkitButton.action("Manage pins", b -> openTarget(OVERVIEW_PAGE, null, "Manage pins"),
+                    right - unit, y, unit, 20);
+        }
         for (var button : List.of(history, edit, pins)) {
             button.setTooltip(Tooltip.create(button.getMessage()));
             subTabButtons.add(addRenderableWidget(button));
@@ -1776,8 +1795,8 @@ public final class ToolkitScreen extends Screen {
         int row = relativeTop(top);
         var button = addRenderableWidget(ToolkitButton.setting(title, () -> summary.get() + "  >",
             b -> openTarget(page, activeTopic(), detail), layout.bodyX(), layout.bodyY(), layout.bodyWidth()));
-        controls.add(new Control(button, row, 20));
-        contentHeight = Math.max(contentHeight, row + 20);
+        controls.add(new Control(button, row, 24));
+        contentHeight = Math.max(contentHeight, row + 24);
     }
 
     private <T> int styleSetting(String name, int top, T[] choices, Supplier<T> selected, Consumer<T> choose,
@@ -1798,7 +1817,7 @@ public final class ToolkitScreen extends Screen {
     }
 
     private void link(String title, int top, int target, String topic) { button(title, top, () -> openTarget(target, topic, null)); }
-    private void sectionHeading(String name, int top) { if (searchTopic != null) return; int r = relativeTop(top); labels.add(new Label(() -> name, r, ToolkitTheme.palette().text(), 1, 6)); dividers.add(ToolkitLayout.settingY(r + 9)); }
+    private void sectionHeading(String name, int top) { if (searchTopic != null) return; int r = relativeTop(top); labels.add(new Label(() -> name, r + 1, ToolkitTheme.palette().muted(), .92f, 2, true)); }
     private void label(Supplier<String> text, int top, int color, float scale) { if (searchTopic != null) return; top = relativeTop(top); labels.add(new Label(text, top, color, scale)); contentHeight = Math.max(contentHeight, top + (int) (10 * scale)); }
     private void label(String text, int top) { label(() -> text, top, ToolkitTheme.palette().muted(), 1); }
     private void cardText(Supplier<String> text, int top, int color, float scale, int offset) { top = relativeTop(top); labels.add(new Label(text, top, color, scale, offset)); contentHeight = Math.max(contentHeight, top + (int) (10 * scale)); }
@@ -1812,28 +1831,28 @@ public final class ToolkitScreen extends Screen {
     }
 
     private void button(String text, int top, Runnable action) {
-        int w = Math.min(layout.bodyWidth(), Math.max((layout.bodyWidth() - 8) / 2, ToolkitTheme.textWidth(font, text) + 24));
-        int rt = settingTop(text, top, 20); if (rt >= 0) addAction(() -> text, rt, 0, w, action, false);
+        int w = Math.min(layout.bodyWidth(), Math.max((layout.bodyWidth() - 8) / 2, ToolkitTheme.textWidth(font, text) + 28));
+        int rt = settingTop(text, top, 24); if (rt >= 0) addAction(() -> text, rt, 0, w, action, false);
     }
     private Button addAction(Supplier<String> text, int top, int offset, int w, Runnable action) { return addAction(text, top, offset, w, action, false); }
     private Button addAction(Supplier<String> text, int top, int offset, int w, Runnable action, boolean primary) {
         String init = text.get();
-        Button b = addRenderableWidget(primary ? ToolkitButton.primaryAction(init, u -> { action.run(); persist(); updateControls(); }, layout.bodyX() + offset, layout.bodyY() + top - scroll, w, 20)
-            : ToolkitButton.action(init, u -> { action.run(); persist(); updateControls(); }, layout.bodyX() + offset, layout.bodyY() + top - scroll, w, 20));
-        controls.add(new Control(b, top, 20)); contentHeight = Math.max(contentHeight, top + 20);
+        Button b = addRenderableWidget(primary ? ToolkitButton.primaryAction(init, u -> { action.run(); persist(); updateControls(); }, layout.bodyX() + offset, layout.bodyY() + top - scroll, w, 24)
+            : ToolkitButton.action(init, u -> { action.run(); persist(); updateControls(); }, layout.bodyX() + offset, layout.bodyY() + top - scroll, w, 24));
+        controls.add(new Control(b, top, 24)); contentHeight = Math.max(contentHeight, top + 24);
         String[] last = {init};
         labels.add(new Label(() -> { String n = text.get(); if (!n.equals(last[0])) { last[0] = n; b.setMessage(Component.literal(n)); } return ""; }, top, 0, 1));
         return b;
     }
     private void pair(Supplier<String> a, Runnable aa, Supplier<String> b, Runnable bb, int top) {
         int aw = (layout.bodyWidth() - 8) / 2, bw = layout.bodyWidth() - 8 - aw;
-        int ta = settingTop(a.get(), top, 20); if (ta >= 0) addAction(a, ta, 0, searchTopic == null ? aw : layout.bodyWidth(), aa, false);
-        int tb = settingTop(b.get(), top, 20); if (tb >= 0) addAction(b, tb, searchTopic == null ? aw + 8 : 0, searchTopic == null ? bw : layout.bodyWidth(), bb, false);
+        int ta = settingTop(a.get(), top, 24); if (ta >= 0) addAction(a, ta, 0, searchTopic == null ? aw : layout.bodyWidth(), aa, false);
+        int tb = settingTop(b.get(), top, 24); if (tb >= 0) addAction(b, tb, searchTopic == null ? aw + 8 : 0, searchTopic == null ? bw : layout.bodyWidth(), bb, false);
     }
     private Button pillSetting(String name, int top, int offset, int w, boolean selected, Runnable action) {
-        int rt = settingTop(name, top, 20); if (rt < 0) return null;
-        var b = addRenderableWidget(ToolkitButton.pill(name, u -> action.run(), layout.bodyX() + (searchTopic == null ? offset : 0), layout.bodyY(), searchTopic == null ? w : layout.bodyWidth(), 20, selected));
-        controls.add(new Control(b, rt, 20)); contentHeight = Math.max(contentHeight, rt + 20); return b;
+        int rt = settingTop(name, top, 24); if (rt < 0) return null;
+        var b = addRenderableWidget(ToolkitButton.pill(name, u -> action.run(), layout.bodyX() + (searchTopic == null ? offset : 0), layout.bodyY(), searchTopic == null ? w : layout.bodyWidth(), 24, selected));
+        controls.add(new Control(b, rt, 24)); contentHeight = Math.max(contentHeight, rt + 24); return b;
     }
     private void toggle(String text, int top, BooleanSupplier state, Runnable change) {
         toggle(text, null, top, state, change, null);
@@ -1868,11 +1887,10 @@ public final class ToolkitScreen extends Screen {
     private void toggleWithDetail(String text, String description, int top, BooleanSupplier state, Runnable change,
                                   String action, int targetPage, String section, String detail, ItemStack sprite) {
         int inset = 6;
-        int buttonWidth = Math.min(layout.bodyWidth() / 3, Math.max(50, ToolkitTheme.textWidth(font, action) + 18));
+        int buttonWidth = Math.min(layout.bodyWidth() / 3, Math.max(54, ToolkitTheme.textWidth(font, action) + 20));
         int toggleWidth = layout.bodyWidth() - buttonWidth - inset;
-        toggleAt(text, description, top, 0, toggleWidth, state, change, sprite);
-        if (searchTopic != null) return;
-        int h = 20;
+        int h = toggleAt(text, description, top, 0, toggleWidth, state, change, sprite);
+        if (searchTopic != null || h <= 0) return;
         var button = ToolkitButton.pill(action + " >", b -> openTarget(targetPage, section, detail),
             layout.bodyX() + toggleWidth + inset, layout.bodyY(), buttonWidth, h, false);
         var name = Component.literal(detail);
@@ -1882,10 +1900,9 @@ public final class ToolkitScreen extends Screen {
         controls.add(new Control(button, relativeTop(top), h));
     }
 
-    private void toggleAt(String text, String description, int top, int offset, int width, BooleanSupplier state, Runnable change, ItemStack sprite) {
-        int h = 20;
-        int row = settingTop(text, top, h);
-        if (row < 0) return;
+    private int toggleAt(String text, String description, int top, int offset, int width, BooleanSupplier state, Runnable change, ItemStack sprite) {
+        int row = settingTop(text, top, 26);
+        if (row < 0) return 0;
         if (searchTopic != null) {
             offset = 0;
             width = layout.bodyWidth();
@@ -1894,11 +1911,14 @@ public final class ToolkitScreen extends Screen {
             change.run();
             persist();
             updateControls();
-        }, layout.bodyX() + offset, layout.bodyY(), width, h, state).sprite(sprite);
+        }, layout.bodyX() + offset, layout.bodyY(), width, 24, state).sprite(sprite);
         button.prepareDescription(font);
+        int h = button.hasInlineDescription() ? 26 : 24;
+        button.setHeight(h);
         addRenderableWidget(button);
         controls.add(new Control(button, row, h));
         contentHeight = Math.max(contentHeight, row + h);
+        return h;
     }
 
     private void setting(String name, int top, Supplier<String> val, Runnable act) {
@@ -1906,84 +1926,88 @@ public final class ToolkitScreen extends Screen {
     }
 
     private void setting(String name, int top, Supplier<String> val, Runnable act, ItemStack sprite) {
-        int rt = settingTop(name, top, 20); if (rt < 0) return;
+        int rt = settingTop(name, top, 24); if (rt < 0) return;
         var b = addRenderableWidget(ToolkitButton.setting(name, val, u -> { act.run(); persist(); }, layout.bodyX(), layout.bodyY() + rt - scroll, layout.bodyWidth()).sprite(sprite));
-        controls.add(new Control(b, rt, 20)); contentHeight = Math.max(contentHeight, rt + 20);
+        controls.add(new Control(b, rt, 24)); contentHeight = Math.max(contentHeight, rt + 24);
     }
 
     private void soundBlock(String name, int top, ToolkitAudio.Cue cue) {
         var cfg = ToolkitConfig.get();
         dropdown(name, top, () -> cfg.audioChoice(cue).label, a -> openAudioSamples(a, cue));
-        slider("Volume", top + 17, cfg.audioVolume(cue), 3.0, v -> cfg.setAudioVolume(cue, (float) v));
+        slider("Volume", top + 22, cfg.audioVolume(cue), 3.0, v -> cfg.setAudioVolume(cue, (float) v));
     }
 
     private void biteSoundBlock(int top) {
         var fc = ToolkitMod.FISHING.settings();
         dropdown("Bite sound", top, () -> fc.biteSound.label, this::openBiteSounds);
-        slider("Volume", top + 17, fc.biteSoundVolume, FishingConfig.MAX_BITE_SOUND_VOLUME, v -> fc.biteSoundVolume = (float) v);
+        slider("Volume", top + 22, fc.biteSoundVolume, FishingConfig.MAX_BITE_SOUND_VOLUME, v -> fc.biteSoundVolume = (float) v);
     }
     private void dropdown(String name, int top, Supplier<String> val, Consumer<Button> open) {
-        int rt = settingTop(name, top, 20); if (rt < 0) return;
+        int rt = settingTop(name, top, 24); if (rt < 0) return;
         var b = ToolkitButton.dropdown(name, val, open::accept, layout.bodyX(), layout.bodyY() + rt - scroll, layout.bodyWidth());
         b.expanded(() -> dropdown != null && dropdown.anchor() == b);
-        addRenderableWidget(b); controls.add(new Control(b, rt, 20)); contentHeight = Math.max(contentHeight, rt + 20);
+        addRenderableWidget(b); controls.add(new Control(b, rt, 24)); contentHeight = Math.max(contentHeight, rt + 24);
     }
     private void slider(String name, int top, double setting, double max, DoubleConsumer apply) {
-        int rt = settingTop(name, top, 22); if (rt < 0) return;
-        panels.add(new Panel(ToolkitLayout.settingY(rt), ToolkitLayout.settingY(rt + 20) - ToolkitLayout.settingY(rt)));
-        labels.add(new Label(() -> name, rt + 6, ToolkitTheme.palette().text(), 1, 8));
-        var sl = addRenderableWidget(new AbstractSliderButton(layout.bodyX() + layout.bodyWidth() - 148, layout.bodyY() + rt - scroll, 148, 20, Component.literal(name), setting / max) {
+        int rt = settingTop(name, top, 24); if (rt < 0) return;
+        panels.add(new Panel(ToolkitLayout.settingY(rt), 24));
+        labels.add(new Label(() -> name, rt + 7, ToolkitTheme.palette().text(), 1, 12));
+        var sl = addRenderableWidget(new AbstractSliderButton(layout.bodyX() + layout.bodyWidth() - 154, layout.bodyY() + rt - scroll, 154, 24, Component.literal(name), setting / max) {
             private int lastPct = -1; private String pctStr = "";
             protected void updateMessage() { setMessage(Component.literal(name + ": " + Math.round(value * max * 100) + "%")); }
             protected void applyValue() { apply.accept(value * max); updateMessage(); }
-            private void move(double mx) { value = Math.clamp((mx - getX() - 6) / (getWidth() - 48), 0, 1); applyValue(); }
+            private void move(double mx) { value = Math.clamp((mx - getX() - 8) / (getWidth() - 52), 0, 1); applyValue(); }
             public void onClick(MouseButtonEvent e, boolean dbl) { move(e.x()); }
             protected void onDrag(MouseButtonEvent e, double dx, double dy) { move(e.x()); }
             public void onRelease(MouseButtonEvent e) { super.onRelease(e); persist(); }
             public void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float t) {
                 var p = ToolkitTheme.palette();
                 int pct = (int) Math.round(value * max * 100); if (pct != lastPct) { lastPct = pct; pctStr = pct + "%"; }
-                ToolkitTheme.text(g, font, pctStr, getRight() - 8 - ToolkitTheme.textWidth(font, pctStr), getY() + 6, isHoveredOrFocused() ? p.accent() : p.muted());
-                int s = getX() + 6, e = getRight() - 42, k = s + (int) ((e - s) * value), cy = getY() + 10;
-                g.fill(s, cy - 1, e, cy + 1, p.track());
-                if (k > s) g.fill(s, cy - 1, k, cy + 1, p.accentTrack());
-                int d = isHoveredOrFocused() ? 8 : 6, r = d / 2;
-                ToolkitTheme.fillRound(g, k - r, cy - r, d, d, r, p.onAccent());
+                boolean hot = isHoveredOrFocused();
+                ToolkitTheme.text(g, font, pctStr, getRight() - 10 - ToolkitTheme.textWidth(font, pctStr), getY() + 8, hot ? p.accent() : p.muted());
+                int s = getX() + 8, e = getRight() - 44, k = s + (int) ((e - s) * value), cy = getY() + 12;
+                ToolkitTheme.fillRound(g, s, cy - 1, e - s, 3, 1, p.track());
+                if (k > s) ToolkitTheme.fillRound(g, s, cy - 1, k - s, 3, 1, p.accentTrack());
+                int d = hot ? 10 : 8, r = d / 2;
+                if (hot) ToolkitTheme.circle(g, k - r - 1, cy - r - 1, d + 2, p.accent());
+                ToolkitTheme.circle(g, k - r, cy - r, d, p.onAccent());
             }
         });
         sl.setMessage(Component.literal(name + ": " + Math.round(setting * 100) + "%"));
-        controls.add(new Control(sl, rt, 20)); contentHeight = Math.max(contentHeight, rt + 22);
+        controls.add(new Control(sl, rt, 24)); contentHeight = Math.max(contentHeight, rt + 24);
     }
 
     private void intSlider(String name, int top, int current, int min, int max, String fmt, java.util.function.IntConsumer apply) {
-        int rt = settingTop(name, top, 22); if (rt < 0) return;
-        panels.add(new Panel(ToolkitLayout.settingY(rt), ToolkitLayout.settingY(rt + 20) - ToolkitLayout.settingY(rt)));
-        labels.add(new Label(() -> name, rt + 6, ToolkitTheme.palette().text(), 1, 8));
+        int rt = settingTop(name, top, 24); if (rt < 0) return;
+        panels.add(new Panel(ToolkitLayout.settingY(rt), 24));
+        labels.add(new Label(() -> name, rt + 7, ToolkitTheme.palette().text(), 1, 12));
         double norm = (double) (Math.clamp(current, min, max) - min) / Math.max(1, max - min);
-        int slW = Math.min(184, Math.max(148, layout.bodyWidth() - 120));
-        int valReserve = Math.max(42, ToolkitTheme.textWidth(font, String.format(Locale.ROOT, fmt, max)) + 16);
-        var sl = addRenderableWidget(new AbstractSliderButton(layout.bodyX() + layout.bodyWidth() - slW, layout.bodyY() + rt - scroll, slW, 20, Component.literal(name), norm) {
+        int slW = Math.min(188, Math.max(152, layout.bodyWidth() - 120));
+        int valReserve = Math.max(46, ToolkitTheme.textWidth(font, String.format(Locale.ROOT, fmt, max)) + 18);
+        var sl = addRenderableWidget(new AbstractSliderButton(layout.bodyX() + layout.bodyWidth() - slW, layout.bodyY() + rt - scroll, slW, 24, Component.literal(name), norm) {
             private int lastVal = Integer.MIN_VALUE; private String valStr = "";
             private int currentInt() { return min + (int) Math.round(value * (max - min)); }
             protected void updateMessage() { setMessage(Component.literal(name + ": " + String.format(Locale.ROOT, fmt, currentInt()))); }
             protected void applyValue() { apply.accept(currentInt()); updateMessage(); }
-            private void move(double mx) { value = Math.clamp((mx - getX() - 6) / Math.max(1, getWidth() - valReserve - 6), 0, 1); applyValue(); }
+            private void move(double mx) { value = Math.clamp((mx - getX() - 8) / Math.max(1, getWidth() - valReserve - 8), 0, 1); applyValue(); }
             public void onClick(MouseButtonEvent e, boolean dbl) { move(e.x()); }
             protected void onDrag(MouseButtonEvent e, double dx, double dy) { move(e.x()); }
             public void onRelease(MouseButtonEvent e) { super.onRelease(e); persist(); }
             public void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float t) {
                 var p = ToolkitTheme.palette();
                 int v = currentInt(); if (v != lastVal) { lastVal = v; valStr = String.format(Locale.ROOT, fmt, v); }
-                ToolkitTheme.text(g, font, valStr, getRight() - 8 - ToolkitTheme.textWidth(font, valStr), getY() + 6, isHoveredOrFocused() ? p.accent() : p.muted());
-                int s = getX() + 6, e = getRight() - valReserve, k = s + (int) ((e - s) * value), cy = getY() + 10;
-                g.fill(s, cy - 1, e, cy + 1, p.track());
-                if (k > s) g.fill(s, cy - 1, k, cy + 1, p.accentTrack());
-                int d = isHoveredOrFocused() ? 8 : 6, r = d / 2;
-                ToolkitTheme.fillRound(g, k - r, cy - r, d, d, r, p.onAccent());
+                boolean hot = isHoveredOrFocused();
+                ToolkitTheme.text(g, font, valStr, getRight() - 10 - ToolkitTheme.textWidth(font, valStr), getY() + 8, hot ? p.accent() : p.muted());
+                int s = getX() + 8, e = getRight() - valReserve, k = s + (int) ((e - s) * value), cy = getY() + 12;
+                ToolkitTheme.fillRound(g, s, cy - 1, e - s, 3, 1, p.track());
+                if (k > s) ToolkitTheme.fillRound(g, s, cy - 1, k - s, 3, 1, p.accentTrack());
+                int d = hot ? 10 : 8, r = d / 2;
+                if (hot) ToolkitTheme.circle(g, k - r - 1, cy - r - 1, d + 2, p.accent());
+                ToolkitTheme.circle(g, k - r, cy - r, d, p.onAccent());
             }
         });
         sl.setMessage(Component.literal(name + ": " + String.format(Locale.ROOT, fmt, Math.clamp(current, min, max))));
-        controls.add(new Control(sl, rt, 20)); contentHeight = Math.max(contentHeight, rt + 22);
+        controls.add(new Control(sl, rt, 24)); contentHeight = Math.max(contentHeight, rt + 24);
     }
 
     private void reelDepth(int top) {
@@ -2243,8 +2267,8 @@ public final class ToolkitScreen extends Screen {
         int x = searchBox.getX() - 18, y = searchBox.getY() - 3;
         int w = compact ? layout.bodyWidth() - (clearSearch.visible ? 24 : 0) : 118;
         int h = compact ? 18 : 19;
-        ToolkitTheme.fillRound(g, x, y, w, h, 5, p.recessed());
-        ToolkitTheme.outlineRound(g, x, y, w, h, 5, focused ? p.accent() : p.border());
+        ToolkitTheme.fillRound(g, x, y, w, h, 6, p.recessed());
+        if (focused) ToolkitTheme.outlineRound(g, x, y, w, h, 6, p.accent());
         ToolkitTheme.navIcon(g, "search", x + 6, y + (h - 9) / 2, 9, focused ? p.accent() : p.muted());
         if (!query.isEmpty() || focused) return;
 
@@ -2255,7 +2279,7 @@ public final class ToolkitScreen extends Screen {
         ToolkitTheme.text(g, font, ToolkitTheme.ellipsize(font, ToolkitTheme.uiText(hint), space, ToolkitTheme.MENU_TEXT_SCALE),
                 searchBox.getX(), y + h - 13, p.muted());
         if (showKey) {
-            ToolkitTheme.fillRound(g, x + w - keyWidth - 4, y + 3, keyWidth, 12, 3, p.hover());
+            ToolkitTheme.fillRound(g, x + w - keyWidth - 4, y + 3, keyWidth, 12, 3, p.surface());
             ToolkitTheme.text(g, font, SEARCH_SHORTCUT, x + w - keyWidth, y + 6, p.muted(), .7f);
         }
     }
@@ -2287,8 +2311,7 @@ public final class ToolkitScreen extends Screen {
         var p = ToolkitTheme.palette();
         g.fill(0, 0, width, height, p.scrim());
         ToolkitTheme.shadow(g, x, y, w, h, rad);
-        ToolkitTheme.rounded(g, x - 1, y - 1, w + 2, h + 2, rad + 1, p.border());
-        ToolkitTheme.rounded(g, x, y, w, h, rad, p.panel());
+        ToolkitTheme.fillRound(g, x, y, w, h, rad, p.panel());
         ToolkitTheme.brandHeader(g, x, y, w, layout.compact());
         if (!layout.compact()) {
             ToolkitTheme.rounded(g, x, y, 138, h, rad, p.sidebar()); g.fill(x + 128, y, x + 138, y + h, p.sidebar());
@@ -2299,32 +2322,31 @@ public final class ToolkitScreen extends Screen {
             for (var sl : sidebarLabels) {
                 ToolkitTheme.drawBoldText(g, font, sl.text(), x + 17, sl.y(), p.muted(), .72f, false);
             }
-            int titleY = y + (overviewSnapshot == null ? 12 : 14);
+            int titleY = y + (overviewSnapshot == null ? 11 : 14);
             int titleWidth = overviewSnapshot == null ? layout.bodyWidth() - 112 : overviewActionsX - layout.bodyX() - 12;
-            ToolkitTheme.boldLabel(g, font, cachedHeaderTitle, layout.bodyX(), titleY - 2, titleWidth, p.text(), 1.35f);
+            ToolkitTheme.boldLabel(g, font, cachedHeaderTitle, layout.bodyX(), titleY - 2, titleWidth, p.text(), 1.42f);
             if (overviewSnapshot == null) {
-                ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(cachedHeaderDesc), layout.bodyWidth() - 104), layout.bodyX(), y + 29, p.muted());
-                if (!hasSubTabBar && topicBack == null) g.fill(layout.bodyX(), y + 44, layout.bodyX() + layout.bodyWidth(), y + 45, p.divider());
+                ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(cachedHeaderDesc), layout.bodyWidth() - 104), layout.bodyX(), y + 28, p.muted());
+                if (!hasSubTabBar && topicBack == null) g.fill(layout.bodyX(), y + 43, layout.bodyX() + layout.bodyWidth(), y + 44, p.divider());
             }
-            g.fill(layout.bodyX(), layout.footerY() - 6, layout.bodyX() + layout.bodyWidth(), layout.footerY() - 5, p.divider());
         } else {
             ToolkitTheme.brandFrame(g, x, y, w, h, true);
             ToolkitTheme.fillRound(g, x + 6, y + 34, w - 12, 22, 6, p.sidebar());
             g.blit(LOGO, x + 8, y + 7, x + 26, y + 25, 0f, 1f, 0f, 1f);
             int titleWidth = overviewSnapshot == null ? w - 125 : overviewActionsX - x - 34;
-            if (titleWidth > 35) ToolkitTheme.boldLabel(g, font, overviewSnapshot == null ? cachedHeaderTitle : appearance.compactTitle(), x + 30, y + 11, titleWidth, p.text(), 1.05f);
+            if (titleWidth > 35) ToolkitTheme.boldLabel(g, font, overviewSnapshot == null ? cachedHeaderTitle : appearance.compactTitle(), x + 30, y + 11, titleWidth, p.text(), 1.08f);
         }
         renderSearch(g, p);
         if (hasSubTabBar) {
-            int by = y + (layout.compact() ? 79 : 44);
-            ToolkitTheme.fillRound(g, layout.bodyX(), by, layout.bodyWidth(), 22, 6, p.recessed());
+            int by = y + (layout.compact() ? 78 : 43);
+            ToolkitTheme.fillRound(g, layout.bodyX(), by, layout.bodyWidth(), 24, 7, p.recessed());
         }
         g.enableScissor(layout.bodyX(), layout.bodyY(), layout.bodyX() + layout.bodyWidth(), layout.bodyY() + layout.viewport());
         for (var card : panels) {
             int off = card.top() - scroll;
             if (off < layout.viewport() && off + card.height() > 0) {
                 int cw = card.width() < 0 ? layout.bodyWidth() : card.width();
-                ToolkitTheme.card(g, layout.bodyX() + card.offset(), layout.bodyY() + off, cw, card.height(), 6, p.surface(), p.border());
+                ToolkitTheme.fillRound(g, layout.bodyX() + card.offset(), layout.bodyY() + off, cw, card.height(), 7, p.surface());
             }
         }
         for (var r : haulAmounts) if (layout.fits(r.top(), r.height(), scroll)) {
@@ -2340,7 +2362,9 @@ public final class ToolkitScreen extends Screen {
             if (!layout.fits(l.top(), (int) Math.ceil(10 * l.scale()), scroll)) continue;
             String t = l.text().get();
             if (t.isEmpty()) continue;
-            ToolkitTheme.text(g, font, font.substrByWidth(Component.literal(t), (int) ((layout.bodyWidth() - l.offset()) / l.scale())).getString(), layout.bodyX() + l.offset(), layout.bodyY() + l.top() - scroll, l.color(), l.scale());
+            String clipped = font.substrByWidth(Component.literal(t), (int) ((layout.bodyWidth() - l.offset()) / l.scale())).getString();
+            if (l.bold()) ToolkitTheme.drawBoldText(g, font, clipped, layout.bodyX() + l.offset(), layout.bodyY() + l.top() - scroll, l.color(), l.scale(), false);
+            else ToolkitTheme.text(g, font, clipped, layout.bodyX() + l.offset(), layout.bodyY() + l.top() - scroll, l.color(), l.scale());
         }
         renderStylePreview(g, p);
         for (var stage : contentStages) {
@@ -2350,14 +2374,15 @@ public final class ToolkitScreen extends Screen {
                 layout.bodyWidth(), stage.height());
         }
         for (var f : settingFields) if (f.visible) {
-            ToolkitTheme.fillRound(g, f.getX() - 6, f.getY() - 4, f.getWidth() + 12, 20, 4, f.isFocused() ? p.panel() : p.recessed());
-            ToolkitTheme.outlineRound(g, f.getX() - 6, f.getY() - 4, f.getWidth() + 12, 20, 4, f.isFocused() ? p.accent() : p.border());
+            ToolkitTheme.fillRound(g, f.getX() - 6, f.getY() - 4, f.getWidth() + 12, 20, 6, f.isFocused() ? p.panel() : p.recessed());
+            if (f.isFocused()) ToolkitTheme.outlineRound(g, f.getX() - 6, f.getY() - 4, f.getWidth() + 12, 20, 6, p.accent());
             if (f.getValue().isEmpty() && !f.isFocused()) {
                 String ph = f == bankNewGroupField ? "Group name (e.g. My Islands)" : f == bankRenameField ? "Group name" : null;
                 if (ph != null) ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(ph), f.getWidth()), f.getX(), f.getY() + 2, p.muted());
             }
         }
         g.disableScissor();
+        ToolkitTheme.outlineRound(g, x, y, w, h, rad, p.lightMode() ? p.border() : p.glassEdge());
         int maxS = layout.maxScroll(contentHeight);
         if (maxS > 0) {
             int tr = layout.viewport(), th = scrollbarThumb(tr), ty = scrollbarThumbY(tr, th, maxS), bx = scrollbarX();
@@ -2913,7 +2938,7 @@ public final class ToolkitScreen extends Screen {
         private UpdateFeed.QueueNotice notice;
 
         FooterUpdateButton(int x, int y, int w) {
-            super(x, y, w, 20, Component.literal("Update"), button -> {
+            super(x, y, w, 22, Component.literal("Update"), button -> {
                 if (UpdateManager.queueNotice() == null && UpdateManager.getState() == UpdateManager.State.UPDATE_AVAILABLE)
                     UpdateManager.triggerUpdateFromCommand();
             }, DEFAULT_NARRATION);
@@ -2940,23 +2965,23 @@ public final class ToolkitScreen extends Screen {
             var p = ToolkitTheme.palette();
             int x = getX(), y = getY(), w = getWidth(), h = getHeight();
             if (notice == null) {
-                ToolkitTheme.card(g, x, y, w, h, 5, active ? (isHoveredOrFocused() ? p.accent() : p.accentTrack()) : p.surface(),
-                        isFocused() ? p.text() : active ? p.accent() : p.border());
+                ToolkitTheme.fillRound(g, x, y, w, h, 6, active ? (isHoveredOrFocused() ? p.accent() : p.accentTrack()) : p.surface());
+                if (isFocused()) ToolkitTheme.outlineRound(g, x, y, w, h, 6, p.text());
                 String label = ToolkitTheme.clipText(font, getMessage(), w - 12);
-                ToolkitTheme.text(g, font, label, x + (w - ToolkitTheme.textWidth(font, label)) / 2, y + 6,
+                ToolkitTheme.text(g, font, label, x + (w - ToolkitTheme.textWidth(font, label)) / 2, y + (h - 8) / 2,
                         active ? p.onAccent() : p.muted());
                 return;
             }
 
             // Inactive on purpose: this indicates state and exposes a native hover tooltip, never restarts.
-            ToolkitTheme.card(g, x, y, w, h, 5, isHovered() ? p.hover() : p.surface(), p.border());
+            ToolkitTheme.fillRound(g, x, y, w, h, 6, isHovered() ? p.hover() : p.surface());
             String label = (w >= 75 ? "Queued " : "") + notice.count();
             int textWidth = ToolkitTheme.textWidth(font, label);
             int start = x + (w - textWidth - 13) / 2, cx = start + 3;
-            int color = p.muted(), top = y + 5;
+            int color = p.muted(), top = y + (h - 9) / 2;
             for (int i = 0; i < 4; i++) g.fill(cx - i, top + i, cx + i + 1, top + i + 1, color);
             g.fill(cx - 1, top + 4, cx + 2, top + 9, color);
-            ToolkitTheme.text(g, font, label, start + 13, y + 6, color);
+            ToolkitTheme.text(g, font, label, start + 13, y + (h - 8) / 2, color);
         }
     }
 

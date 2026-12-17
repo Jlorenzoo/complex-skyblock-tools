@@ -13,4 +13,10 @@ public interface ChatComponentAccessor {
 
     @Accessor("chatScrollbarPos")
     int toolkit$getChatScrollbarPos();
+
+    @Accessor("chatScrollbarPos")
+    void toolkit$setChatScrollbarPos(int pos);
+
+    @Accessor("newMessageSinceScroll")
+    void toolkit$setNewMessageSinceScroll(boolean value);
 }

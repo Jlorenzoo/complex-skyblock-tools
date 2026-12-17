@@ -297,10 +297,11 @@ public final class ToolkitMod implements ClientModInitializer {
             }
             if(!(screen instanceof TitleScreen)&&!(screen instanceof OptionsScreen)&&!(screen instanceof PauseScreen p&&p.showsPauseMenu()))return;
             var widgets = Screens.getWidgets(screen);
-            if (screen instanceof TitleScreen && PackMenus.themed(screen)) PackMenus.alignTitleRow(widgets, width, height);
-            int bw = Math.min(98, width - 16), bh = 20;
+            if (screen instanceof TitleScreen && PackMenus.themed(screen)) PackMenus.layoutTitle(widgets, width, height);
+            if (screen instanceof PauseScreen && PackMenus.themed(screen)) PackMenus.layoutPause(widgets, width, height);
+            int bw = width < 460 ? 94 : Math.min(98, width - 16), bh = width < 460 ? 18 : 20;
             int[] pos=findComplexifyButtonPos(screen,widgets,width,height,bw,bh);
-            var complexify=PackMenus.launcher(pos[0], pos[1], bw, b -> mc.setScreenAndShow(ToolkitScreen.reopen(screen)));
+            var complexify=PackMenus.launcher(pos[0], pos[1], bw, bh, b -> mc.setScreenAndShow(ToolkitScreen.reopen(screen)));
             complexify.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Open Complexify ("+menuKey.getTranslatedKeyMessage().getString()+")")));
             widgets.add(complexify);
         });
@@ -308,10 +309,12 @@ public final class ToolkitMod implements ClientModInitializer {
     }
 
     private static int[] findComplexifyButtonPos(Screen screen,List<AbstractWidget> widgets,int width,int height,int bw,int bh){
-        int rightX=Math.max(8,width-bw-8);
+        int pad = width < 460 ? 6 : 8;
+        int rightX=Math.max(pad,width-bw-pad);
+        int bottomY=Math.max(pad,height-bh-pad);
         int[][] candidates=screen instanceof TitleScreen
-            ? new int[][]{{8,8},{rightX,8},{8,Math.max(8,height-bh-26)},{rightX,Math.max(8,height-bh-18)}}
-            : new int[][]{{rightX,8},{8,8}};
+            ? new int[][]{{pad,pad},{rightX,pad},{pad,Math.max(pad,height-bh-26)},{rightX,Math.max(pad,height-bh-18)}}
+            : new int[][]{{rightX,pad},{pad,pad},{rightX,bottomY},{pad,bottomY}};
         for(int[] candidate:candidates){
             if(!overlapsWidget(widgets,candidate[0],candidate[1],bw,bh))return candidate;
         }
