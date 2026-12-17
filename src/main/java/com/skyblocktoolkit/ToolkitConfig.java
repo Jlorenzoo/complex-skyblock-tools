@@ -126,6 +126,7 @@ public final class ToolkitConfig {
     public BankTracker.Style bankHudStyle=BankTracker.Style.CARD;
     public int bankThreshold=BankTrackerState.DEFAULT_THRESHOLD;
     public double bankHudScale=1.0;
+    public String toggleCrouchChord = "", toggleSprintChord = "", toggleAttackChord = "", toggleUseChord = "";
     public static ToolkitConfig get(){return INSTANCE;}
     private static final Gson GSON=new GsonBuilder().setPrettyPrinting().serializeNulls().create();
     private final Path path;
@@ -261,6 +262,10 @@ public final class ToolkitConfig {
                 }
             }
             if(j.has("startupServer")&&!j.get("startupServer").isJsonNull())startupServer=j.get("startupServer").getAsString().trim();
+            toggleCrouchChord=readChord(j,"toggleCrouchChord");
+            toggleSprintChord=readChord(j,"toggleSprintChord");
+            toggleAttackChord=readChord(j,"toggleAttackChord");
+            toggleUseChord=readChord(j,"toggleUseChord");
         }catch(Exception e){System.err.println("[SkyblockToolkit] Settings could not be read: "+e.getMessage());}
         if(path!=null&&(!sharedPricesSaved||!fishPricesSaved)){
             Path legacy=path.resolveSibling("fishingpings.json");
@@ -286,6 +291,31 @@ public final class ToolkitConfig {
         }
     }
 
+    private static String readChord(JsonObject json,String key){
+        if(json.get(key) instanceof JsonPrimitive value&&value.isString()){
+            return AccessibilityHotkeys.Chord.parse(value.getAsString()).serialize();
+        }
+        return "";
+    }
+    public String accessibilityChord(AccessibilityHotkeys.Action action){
+        if(action==null)return "";
+        return switch(action){
+            case CROUCH->toggleCrouchChord;
+            case SPRINT->toggleSprintChord;
+            case ATTACK->toggleAttackChord;
+            case USE->toggleUseChord;
+        };
+    }
+    public void setAccessibilityChord(AccessibilityHotkeys.Action action,String chord){
+        if(action==null)return;
+        String normalized=AccessibilityHotkeys.Chord.parse(chord).serialize();
+        switch(action){
+            case CROUCH->toggleCrouchChord=normalized;
+            case SPRINT->toggleSprintChord=normalized;
+            case ATTACK->toggleAttackChord=normalized;
+            case USE->toggleUseChord=normalized;
+        }
+    }
     private static double readPrice(JsonObject json,String key){
         var element=json.get(key);
         if(element==null||!element.isJsonPrimitive())return 0;
@@ -515,6 +545,10 @@ public final class ToolkitConfig {
             j.addProperty("bankThreshold",bankThreshold);
             j.addProperty("bankHudStyle",bankHudStyle.name());
             j.addProperty("bankHudScale",bankHudScale);
+            j.addProperty("toggleCrouchChord",toggleCrouchChord==null?"":toggleCrouchChord);
+            j.addProperty("toggleSprintChord",toggleSprintChord==null?"":toggleSprintChord);
+            j.addProperty("toggleAttackChord",toggleAttackChord==null?"":toggleAttackChord);
+            j.addProperty("toggleUseChord",toggleUseChord==null?"":toggleUseChord);
             if(!hudAnchors.isEmpty()){
                 var anchors=new JsonObject();
                 hudAnchors.forEach((id,pin)->anchors.add(id,pin.toJson()));

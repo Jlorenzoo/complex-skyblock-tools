@@ -64,7 +64,8 @@ public final class ToolkitScreen extends Screen {
 
     private final Screen parent;
     private Dropdown dropdown;
-    private int highlighted, firstOption, page, scroll, contentHeight, dragging, selectedHudId, bindingTarget, searchTop, savedScroll;
+    private int highlighted, firstOption, page, scroll, contentHeight, dragging, selectedHudId, bindingTarget, chordHeldKey, searchTop, savedScroll;
+    private AccessibilityHotkeys.Action chordTarget;
     private int scrollbarGrabOffset, statsSessionScroll, boosterHistorySavedScroll, pricingRevision = PricingSync.revision();
     private int hudGuideX = HudSnapGrid.NO_GUIDE, hudGuideY = HudSnapGrid.NO_GUIDE;
     private boolean hudDragMoved;
@@ -294,6 +295,8 @@ public final class ToolkitScreen extends Screen {
         subPage = place.detail();
         scroll = place.scroll();
         bindingTarget = 0;
+        chordTarget = null;
+        chordHeldKey = 0;
         dropdown = null;
         if (!keepQuery) query = "";
         if (rebuild) rebuildWidgets();
@@ -433,14 +436,14 @@ public final class ToolkitScreen extends Screen {
         searchBox.setTextColor(ToolkitTheme.palette().text());
         searchBox.setTooltip(Tooltip.create(Component.literal("Search every category · Ctrl+F / Cmd+F")));
         searchBox.setValue(query);
-        clearSearch = addRenderableWidget(ToolkitButton.action("X", b -> { searchBox.setValue(""); setFocused(searchBox); }, sx + sw - (cmp ? 20 : 18), sy + (cmp ? 0 : 2), cmp ? 20 : 16, cmp ? 18 : 15));
+        clearSearch = addRenderableWidget(ToolkitButton.closeAction("Clear search", b -> { searchBox.setValue(""); setFocused(searchBox); }, sx + sw - (cmp ? 19 : 18), sy + (cmp ? 0 : 2), cmp ? 18 : 15));
         clearSearch.setTooltip(Tooltip.create(Component.literal("Clear search (Escape)")));
         clearSearch.visible = !query.isBlank();
         searchBox.setResponder(text -> {
             boolean wasBlank = query.isBlank();
             if (wasBlank && !text.isBlank()) savedScroll = scroll;
             scroll = !wasBlank && text.isBlank() ? savedScroll : !text.isBlank() ? 0 : scroll;
-            query = text; clearSearch.visible = !text.isBlank(); dropdown = null; bindingTarget = 0;
+            query = text; clearSearch.visible = !text.isBlank(); dropdown = null; bindingTarget = 0; chordTarget = null; chordHeldKey = 0;
             if (wasBlank != text.isBlank()) rebuildNavButtons();
             clearBody(); buildBody();
         });
@@ -448,6 +451,8 @@ public final class ToolkitScreen extends Screen {
 
     private void clearBody() {
         draggingScrollbar = false;
+        chordTarget = null;
+        chordHeldKey = 0;
         removeBodyWidget(topicBack);
         topicBack = null;
         removeBodyWidget(haulResetButton);
@@ -519,11 +524,11 @@ public final class ToolkitScreen extends Screen {
         }
         hasSubTabBar = true;
         String visibleTopic = page == PRICES_PAGE && fishPane(topic) != null ? FISH_TAB : topic;
-        int count = tabs.size(), innerW = layout.bodyWidth() - 4, gap = 2, curX = layout.bodyX() + 2, baseW = (innerW - (count - 1) * gap) / count, rem = (innerW - (count - 1) * gap) % count;
+        int count = tabs.size(), innerW = layout.bodyWidth(), gap = 2, curX = layout.bodyX(), baseW = (innerW - (count - 1) * gap) / count, rem = (innerW - (count - 1) * gap) % count;
         for (int i = 0; i < count; i++) {
             var tab = tabs.get(i); int tw = baseW + (i < rem ? 1 : 0);
             String lbl = layout.compact() ? tab.compact() : tab.label();
-            var btn = addRenderableWidget(ToolkitButton.subTab(lbl, b -> openTopic(tab.label()), curX, barY + 2, tw, 20, tab.label().equals(visibleTopic)));
+            var btn = addRenderableWidget(ToolkitButton.subTab(lbl, b -> openTopic(tab.label()), curX, barY + 2, tw, 22, tab.label().equals(visibleTopic)));
             if (!lbl.equals(tab.label())) { var full = Component.literal(tab.label()); btn.setMessage(full); btn.setTooltip(Tooltip.create(full)); }
             subTabButtons.add(btn); curX += tw + gap;
         }
@@ -1187,6 +1192,20 @@ public final class ToolkitScreen extends Screen {
         contentHeight = Math.max(contentHeight, row + 24);
     }
 
+    private void accessibilityKeySetting(AccessibilityHotkeys.Action action, int top) {
+        int row = settingTop(action.settingLabel, top, 24);
+        if (row < 0) return;
+        var cfg = ToolkitConfig.get();
+        var button = ToolkitButton.setting(action.settingLabel,
+                () -> AccessibilityHotkeys.Chord.format(cfg.accessibilityChord(action)),
+                b -> { chordTarget = action; chordHeldKey = 0; },
+                layout.bodyX(), layout.bodyY() + row - scroll, layout.bodyWidth());
+        button.setTooltip(Tooltip.create(Component.literal(
+                "Click, then tap 1 key or hold a key + tap a 2nd key (e.g. ` + LShift)")));
+        controls.add(new Control(addRenderableWidget(button), row, 24));
+        contentHeight = Math.max(contentHeight, row + 24);
+    }
+
     private void utilities() {
         var cfg = ToolkitConfig.get(); var opts = Minecraft.getInstance().options;
         if (topic("Keybinds")) {
@@ -1195,10 +1214,14 @@ public final class ToolkitScreen extends Screen {
             keySetting("Sell all key", 64, ToolkitMod.sellAllKey, 3);
             keySetting("Fullbright key", 88, ToolkitMod.fullBrightKey, 4);
             keySetting("Chest scan & details key", 112, ToolkitMod.earningsDetailsKey, 5);
+            sectionHeading("Accessibility toggles (vanilla)", 142);
+            var actions = AccessibilityHotkeys.Action.values();
+            int[] tops = {158, 182, 206, 230};
+            for (int i = 0; i < actions.length; i++) accessibilityKeySetting(actions[i], tops[i]);
             if (searchTopic == null) {
-                addPanel(140, 34);
-                cardText(() -> "Hold Tab over an item to pin its tooltip · Ctrl+C copies.", 146, ToolkitTheme.palette().text(), 1, 8);
-                cardText(() -> "Hold Shift with Ctrl+C to copy plain text.", 159, ToolkitTheme.palette().muted(), 1, 8);
+                addPanel(260, 34);
+                cardText(() -> "Hold Tab over an item to pin its tooltip · Ctrl+C copies.", 266, ToolkitTheme.palette().text(), 1, 8);
+                cardText(() -> "Hold Shift with Ctrl+C to copy plain text.", 279, ToolkitTheme.palette().muted(), 1, 8);
             }
         }
         if (topic("Display & AFK")) {
@@ -1416,17 +1439,17 @@ public final class ToolkitScreen extends Screen {
         int historyWidth = Math.min(102, available - unit * 2 - 10);
         overviewActionsX = right - historyWidth - unit * 2 - 10;
         var history = ToolkitButton.action(historyWidth >= 91 ? "Fish price history" : "History", historyWidth >= 101 ? "stats" : null,
-                b -> openTarget(PRICES_PAGE, FISH_HISTORY, null), overviewActionsX, y, historyWidth, 20);
+                b -> openTarget(PRICES_PAGE, FISH_HISTORY, null), overviewActionsX, y, historyWidth, 20).ghost();
         var edit = ToolkitButton.action("Edit grid", unit >= 70 ? "overview" : null,
-                b -> editOverviewGrid(), right - unit * 2 - 5, y, unit, 20);
+                b -> editOverviewGrid(), right - unit * 2 - 5, y, unit, 20).ghost();
         ToolkitButton pins;
         if (layout.compact() && unit < 72) {
             int px = right - unit;
             ToolkitButton[] ref = new ToolkitButton[1];
             pins = ToolkitButton.overview("Manage pins", px, unit, b -> openTarget(OVERVIEW_PAGE, null, "Manage pins"), (g, hot) -> {
                 var p = ToolkitTheme.palette();
-                ToolkitTheme.fillRound(g, px, y, unit, 20, 6, hot ? p.hover() : p.surface());
-                if (ref[0] != null && ref[0].isFocused()) ToolkitTheme.outlineRound(g, px, y, unit, 20, 6, p.accent());
+                if (hot) ToolkitTheme.fillRound(g, px, y, unit, 20, 4, p.hover());
+                if (ref[0] != null && ref[0].isFocused()) ToolkitTheme.outlineRound(g, px, y, unit, 20, 4, p.accent());
                 String text = ToolkitTheme.clipText(font, Component.literal("Pins"), unit - 16);
                 int tw = ToolkitTheme.textWidth(font, text);
                 ToolkitTheme.text(g, font, text, px + (unit - tw) / 2, y + (20 - 8) / 2, p.text());
@@ -1436,7 +1459,7 @@ public final class ToolkitScreen extends Screen {
             ref[0] = pins;
         } else {
             pins = ToolkitButton.action("Manage pins", b -> openTarget(OVERVIEW_PAGE, null, "Manage pins"),
-                    right - unit, y, unit, 20);
+                    right - unit, y, unit, 20).ghost();
         }
         for (var button : List.of(history, edit, pins)) {
             button.setTooltip(Tooltip.create(button.getMessage()));
@@ -1822,7 +1845,7 @@ public final class ToolkitScreen extends Screen {
     }
 
     private void link(String title, int top, int target, String topic) { button(title, top, () -> openTarget(target, topic, null)); }
-    private void sectionHeading(String name, int top) { if (searchTopic != null) return; int r = relativeTop(top); labels.add(new Label(() -> name, r + 1, ToolkitTheme.palette().muted(), .92f, 2, true)); }
+    private void sectionHeading(String name, int top) { if (searchTopic != null) return; int r = relativeTop(top); labels.add(new Label(() -> name, r + 1, ToolkitTheme.palette().muted(), .80f / ToolkitTheme.MENU_TEXT_SCALE, 6, true)); }
     private void label(Supplier<String> text, int top, int color, float scale) { if (searchTopic != null) return; top = relativeTop(top); labels.add(new Label(text, top, color, scale)); contentHeight = Math.max(contentHeight, top + (int) (10 * scale)); }
     private void label(String text, int top) { label(() -> text, top, ToolkitTheme.palette().muted(), 1); }
     private void cardText(Supplier<String> text, int top, int color, float scale, int offset) { top = relativeTop(top); labels.add(new Label(text, top, color, scale, offset)); contentHeight = Math.max(contentHeight, top + (int) (10 * scale)); }
@@ -1918,7 +1941,8 @@ public final class ToolkitScreen extends Screen {
             updateControls();
         }, layout.bodyX() + offset, layout.bodyY(), width, 24, state).sprite(sprite);
         button.prepareDescription(font);
-        int h = button.hasInlineDescription() ? 26 : 24;
+        int h = button.hasInlineDescription() ? 28 : 24;
+        if (searchTopic != null && h > 26) searchTop += h - 26;
         button.setHeight(h);
         addRenderableWidget(button);
         controls.add(new Control(button, row, h));
@@ -1955,8 +1979,7 @@ public final class ToolkitScreen extends Screen {
     }
     private void slider(String name, int top, double setting, double max, DoubleConsumer apply) {
         int rt = settingTop(name, top, 24); if (rt < 0) return;
-        panels.add(new Panel(ToolkitLayout.settingY(rt), 24));
-        labels.add(new Label(() -> name, rt + 7, ToolkitTheme.palette().text(), 1, 12));
+        labels.add(new Label(() -> name, rt + 7, ToolkitTheme.palette().text(), 1, 6));
         var sl = addRenderableWidget(new AbstractSliderButton(layout.bodyX() + layout.bodyWidth() - 154, layout.bodyY() + rt - scroll, 154, 24, Component.literal(name), setting / max) {
             private int lastPct = -1; private String pctStr = "";
             protected void updateMessage() { setMessage(Component.literal(name + ": " + Math.round(value * max * 100) + "%")); }
@@ -1969,13 +1992,13 @@ public final class ToolkitScreen extends Screen {
                 var p = ToolkitTheme.palette();
                 int pct = (int) Math.round(value * max * 100); if (pct != lastPct) { lastPct = pct; pctStr = pct + "%"; }
                 boolean hot = isHoveredOrFocused();
-                ToolkitTheme.text(g, font, pctStr, getRight() - 10 - ToolkitTheme.textWidth(font, pctStr), getY() + 8, hot ? p.accent() : p.muted());
+                ToolkitTheme.text(g, font, pctStr, getRight() - 6 - ToolkitTheme.textWidth(font, pctStr), getY() + 8, hot ? p.accent() : p.muted());
                 int s = getX() + 8, e = getRight() - 44, k = s + (int) ((e - s) * value), cy = getY() + 12;
-                ToolkitTheme.fillRound(g, s, cy - 1, e - s, 3, 1, p.track());
-                if (k > s) ToolkitTheme.fillRound(g, s, cy - 1, k - s, 3, 1, p.accentTrack());
+                ToolkitTheme.fillRound(g, s, cy - 1, e - s, 2, 1, p.track());
+                if (k > s) ToolkitTheme.fillRound(g, s, cy - 1, k - s, 2, 1, p.accentTrack());
                 int d = hot ? 10 : 8, r = d / 2;
                 if (hot) ToolkitTheme.circle(g, k - r - 1, cy - r - 1, d + 2, p.accent());
-                ToolkitTheme.circle(g, k - r, cy - r, d, p.onAccent());
+                ToolkitTheme.circle(g, k - r, cy - r, d, p.lightMode() ? p.accentTrack() : p.onAccent());
             }
         });
         sl.setMessage(Component.literal(name + ": " + Math.round(setting * 100) + "%"));
@@ -1984,8 +2007,7 @@ public final class ToolkitScreen extends Screen {
 
     private void intSlider(String name, int top, int current, int min, int max, String fmt, java.util.function.IntConsumer apply) {
         int rt = settingTop(name, top, 24); if (rt < 0) return;
-        panels.add(new Panel(ToolkitLayout.settingY(rt), 24));
-        labels.add(new Label(() -> name, rt + 7, ToolkitTheme.palette().text(), 1, 12));
+        labels.add(new Label(() -> name, rt + 7, ToolkitTheme.palette().text(), 1, 6));
         double norm = (double) (Math.clamp(current, min, max) - min) / Math.max(1, max - min);
         int slW = Math.min(188, Math.max(152, layout.bodyWidth() - 120));
         int valReserve = Math.max(46, ToolkitTheme.textWidth(font, String.format(Locale.ROOT, fmt, max)) + 18);
@@ -2002,13 +2024,13 @@ public final class ToolkitScreen extends Screen {
                 var p = ToolkitTheme.palette();
                 int v = currentInt(); if (v != lastVal) { lastVal = v; valStr = String.format(Locale.ROOT, fmt, v); }
                 boolean hot = isHoveredOrFocused();
-                ToolkitTheme.text(g, font, valStr, getRight() - 10 - ToolkitTheme.textWidth(font, valStr), getY() + 8, hot ? p.accent() : p.muted());
+                ToolkitTheme.text(g, font, valStr, getRight() - 6 - ToolkitTheme.textWidth(font, valStr), getY() + 8, hot ? p.accent() : p.muted());
                 int s = getX() + 8, e = getRight() - valReserve, k = s + (int) ((e - s) * value), cy = getY() + 12;
-                ToolkitTheme.fillRound(g, s, cy - 1, e - s, 3, 1, p.track());
-                if (k > s) ToolkitTheme.fillRound(g, s, cy - 1, k - s, 3, 1, p.accentTrack());
+                ToolkitTheme.fillRound(g, s, cy - 1, e - s, 2, 1, p.track());
+                if (k > s) ToolkitTheme.fillRound(g, s, cy - 1, k - s, 2, 1, p.accentTrack());
                 int d = hot ? 10 : 8, r = d / 2;
                 if (hot) ToolkitTheme.circle(g, k - r - 1, cy - r - 1, d + 2, p.accent());
-                ToolkitTheme.circle(g, k - r, cy - r, d, p.onAccent());
+                ToolkitTheme.circle(g, k - r, cy - r, d, p.lightMode() ? p.accentTrack() : p.onAccent());
             }
         });
         sl.setMessage(Component.literal(name + ": " + String.format(Locale.ROOT, fmt, Math.clamp(current, min, max))));
@@ -2214,10 +2236,10 @@ public final class ToolkitScreen extends Screen {
         if (footerUpdateButton != null) footerUpdateButton.sync();
         if (page != 5 && dropdown == null && !isDragging()) {
             if (pricingRevision != PricingSync.revision() && !editingSetting()) { pricingRevision = PricingSync.revision(); boolean sf = getFocused() == searchBox; rebuildWidgets(); if (sf) setFocused(searchBox); }
-            if (!ToolkitAppearance.menu().equals(appearance) && bindingTarget == 0 && (!(getFocused() instanceof EditBox) || getFocused() == searchBox)) { boolean sf = getFocused() == searchBox; rebuildWidgets(); if (sf) setFocused(searchBox); }
+            if (!ToolkitAppearance.menu().equals(appearance) && bindingTarget == 0 && chordTarget == null && (!(getFocused() instanceof EditBox) || getFocused() == searchBox)) { boolean sf = getFocused() == searchBox; rebuildWidgets(); if (sf) setFocused(searchBox); }
         }
         long now = System.currentTimeMillis();
-        if (query.isBlank() && dropdown == null && bindingTarget == 0 && subPage == null) {
+        if (query.isBlank() && dropdown == null && bindingTarget == 0 && chordTarget == null && subPage == null) {
             String act = activeTopic();
             boolean showRate = page == 13 && "Rate tests".equals(act), actRate = showRate && (RateTracker.isPreparing() || RateTracker.isRunning() || RateTracker.isSettling());
             long iRev = ItemStatsTracker.history().revision(), bRev = BoosterStatsManager.history().revision();
@@ -2259,20 +2281,19 @@ public final class ToolkitScreen extends Screen {
         int x = searchBox.getX() - 18, y = searchBox.getY() - 3;
         int w = compact ? layout.bodyWidth() - (clearSearch.visible ? 24 : 0) : 118;
         int h = compact ? 18 : 19;
-        ToolkitTheme.fillRound(g, x, y, w, h, 6, p.recessed());
-        if (focused) ToolkitTheme.outlineRound(g, x, y, w, h, 6, p.accent());
+        ToolkitTheme.fillRound(g, x, y, w, h, 4, p.recessed());
+        if (focused) ToolkitTheme.outlineRound(g, x, y, w, h, 4, p.accent());
         ToolkitTheme.navIcon(g, "search", x + 6, y + (h - 9) / 2, 9, focused ? p.accent() : p.muted());
         if (!query.isEmpty() || focused) return;
 
         String hint = compact ? appearance.compactSearchPlaceholder() : appearance.searchPlaceholder();
-        int keyWidth = ToolkitTheme.uiWidth(font, SEARCH_SHORTCUT, .7f) + 8;
-        boolean showKey = ToolkitTheme.textWidth(font, hint) + keyWidth + 28 <= w;
-        int space = w - 24 - (showKey ? keyWidth + 4 : 0);
+        int keyWidth = ToolkitTheme.uiWidth(font, SEARCH_SHORTCUT, .7f);
+        boolean showKey = ToolkitTheme.textWidth(font, hint) + keyWidth + 30 <= w;
+        int space = w - 24 - (showKey ? keyWidth + 8 : 0);
         ToolkitTheme.text(g, font, ToolkitTheme.ellipsize(font, ToolkitTheme.uiText(hint), space, ToolkitTheme.MENU_TEXT_SCALE),
                 searchBox.getX(), y + h - 13, p.muted());
         if (showKey) {
-            ToolkitTheme.fillRound(g, x + w - keyWidth - 4, y + 3, keyWidth, 12, 3, p.surface());
-            ToolkitTheme.text(g, font, SEARCH_SHORTCUT, x + w - keyWidth, y + 6, p.muted(), .7f);
+            ToolkitTheme.text(g, font, SEARCH_SHORTCUT, x + w - keyWidth - 6, y + 6, p.muted(), .7f);
         }
     }
 
@@ -2331,14 +2352,14 @@ public final class ToolkitScreen extends Screen {
         renderSearch(g, p);
         if (hasSubTabBar) {
             int by = y + (layout.compact() ? 78 : 43);
-            ToolkitTheme.fillRound(g, layout.bodyX(), by, layout.bodyWidth(), 24, 7, p.recessed());
+            g.fill(layout.bodyX(), by + 23, layout.bodyX() + layout.bodyWidth(), by + 24, p.divider());
         }
         g.enableScissor(layout.bodyX(), layout.bodyY(), layout.bodyX() + layout.bodyWidth(), layout.bodyY() + layout.viewport());
         for (var card : panels) {
             int off = card.top() - scroll;
             if (off < layout.viewport() && off + card.height() > 0) {
                 int cw = card.width() < 0 ? layout.bodyWidth() : card.width();
-                ToolkitTheme.fillRound(g, layout.bodyX() + card.offset(), layout.bodyY() + off, cw, card.height(), 7, p.surface());
+                ToolkitTheme.fillRound(g, layout.bodyX() + card.offset(), layout.bodyY() + off, cw, card.height(), 6, p.surface());
             }
         }
         for (var r : haulAmounts) if (layout.fits(r.top(), r.height(), scroll)) {
@@ -2366,15 +2387,14 @@ public final class ToolkitScreen extends Screen {
                 layout.bodyWidth(), stage.height());
         }
         for (var f : settingFields) if (f.visible) {
-            ToolkitTheme.fillRound(g, f.getX() - 6, f.getY() - 4, f.getWidth() + 12, 20, 6, f.isFocused() ? p.panel() : p.recessed());
-            if (f.isFocused()) ToolkitTheme.outlineRound(g, f.getX() - 6, f.getY() - 4, f.getWidth() + 12, 20, 6, p.accent());
+            ToolkitTheme.fillRound(g, f.getX() - 6, f.getY() - 4, f.getWidth() + 12, 20, 4, p.recessed());
+            if (f.isFocused()) ToolkitTheme.outlineRound(g, f.getX() - 6, f.getY() - 4, f.getWidth() + 12, 20, 4, p.accent());
             if (f.getValue().isEmpty() && !f.isFocused()) {
                 String ph = f == bankNewGroupField ? "Group name (e.g. My Islands)" : f == bankRenameField ? "Group name" : null;
                 if (ph != null) ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(ph), f.getWidth()), f.getX(), f.getY() + 2, p.muted());
             }
         }
         g.disableScissor();
-        ToolkitTheme.outlineRound(g, x, y, w, h, rad, p.lightMode() ? p.border() : p.glassEdge());
         int maxS = layout.maxScroll(contentHeight);
         if (maxS > 0) {
             int tr = layout.viewport(), th = scrollbarThumb(tr), ty = scrollbarThumbY(tr, th, maxS), bx = scrollbarX();
@@ -2382,29 +2402,40 @@ public final class ToolkitScreen extends Screen {
             ToolkitTheme.fillRound(g, bx, ty, 3, th, 1, draggingScrollbar || (mx >= bx - 4 && mx <= bx + 6 && my >= layout.bodyY() && my <= layout.bodyY() + tr) ? p.accent() : p.muted());
         }
         super.extractRenderState(g, mx, my, tick);
-        if (bindingTarget == 0 && dropdown == null) for (var e : statsItemTooltips.entrySet()) if (e.getKey().visible && e.getKey().isMouseOver(mx, my)) { g.setTooltipForNextFrame(font, e.getValue(), mx, my); break; }
+        if (bindingTarget == 0 && chordTarget == null && dropdown == null) for (var e : statsItemTooltips.entrySet()) if (e.getKey().visible && e.getKey().isMouseOver(mx, my)) { g.setTooltipForNextFrame(font, e.getValue(), mx, my); break; }
         if (bindingTarget > 0) {
             ToolkitTheme.rounded(g, x, y, w, h, rad, p.panel());
             g.centeredText(font, Component.literal(switch (bindingTarget) { case 1 -> "Press your menu key"; case 2 -> "Press your blackout toggle key"; case 4 -> "Press your fullbright key"; case 5 -> "Press your chest scan & details key"; default -> "Press your sell all key"; }), x + w / 2, y + h / 2 - 12, p.text());
             g.centeredText(font, Component.literal("Escape cancels · Delete clears"), x + w / 2, y + h / 2 + 8, p.muted());
+        }
+        if (chordTarget != null) {
+            ToolkitTheme.rounded(g, x, y, w, h, rad, p.panel());
+            String prompt = chordHeldKey == 0
+                    ? "Press a key or hold + tap for " + chordTarget.settingLabel
+                    : "Holding " + AccessibilityHotkeys.Chord.keyName(chordHeldKey)
+                        + " — tap 2nd key, or release for " + AccessibilityHotkeys.Chord.keyName(chordHeldKey);
+            String clippedPrompt = ToolkitTheme.ellipsize(font, ToolkitTheme.uiBoldText(prompt), w - 24, 1.0f);
+            int tw = ToolkitTheme.boldWidth(font, clippedPrompt, 1.0f);
+            ToolkitTheme.drawBoldText(g, font, clippedPrompt, x + (w - tw) / 2f, y + h / 2f - 12, p.text(), 1.0f, false);
+            String sub = "Escape cancels · Delete clears";
+            ToolkitTheme.text(g, font, sub, x + (w - ToolkitTheme.textWidth(font, sub)) / 2, y + h / 2 + 8, p.muted());
         }
         if (VisualAlertOverlay.isActive()) VisualAlertOverlay.render(g, width, height);
         if (CatchPopupHud.isMenuPreviewActive()) CatchPopupHud.render(g, Minecraft.getInstance(), false);
         if (dropdown != null) {
             int dw = dropdownWidth(), dx = dropdown.anchor().getRight() - dw, dy = dropdownY(), hov = optionAt(mx, my), rows = visibleOptions(), dh = rows * OPTION_H + 4;
             boolean hasPreview = dropdown.preview() != null;
-            g.nextStratum(); ToolkitTheme.shadow(g, dx, dy, dw, dh, 4); ToolkitTheme.rounded(g, dx, dy, dw, dh, 4, p.border()); ToolkitTheme.rounded(g, dx + 1, dy + 1, dw - 2, dh - 2, 4, p.surface());
+            g.nextStratum(); ToolkitTheme.shadow(g, dx, dy, dw, dh, 6); ToolkitTheme.fillRound(g, dx, dy, dw, dh, 6, p.surface()); ToolkitTheme.outlineRound(g, dx, dy, dw, dh, 6, p.border());
             for (int r = 0; r < rows; r++) {
                 int idx = firstOption + r, rt = dy + 2 + r * OPTION_H; boolean sel = idx == dropdown.selected(), pt = idx == (hov >= 0 ? hov : highlighted);
-                if (sel || pt) ToolkitTheme.rounded(g, dx + 2, rt, dw - 4, OPTION_H, 3, pt ? p.hover() : p.accentSurface());
+                if (sel || pt) ToolkitTheme.rounded(g, dx + 2, rt, dw - 4, OPTION_H, 4, pt ? p.hover() : p.accentSurface());
                 if (sel) g.fill(dx + 6, rt + 4, dx + 8, rt + 12, p.accent());
                 int textW = dw - (hasPreview ? 38 : 24);
                 ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(dropdown.labels().get(idx)), textW), dx + 13, rt + 4, sel ? p.accent() : p.text());
                 if (hasPreview) {
                     int px = dx + dw - 17, py = rt + 2;
                     boolean playHov = mx >= px - 1 && mx <= px + 14 && my >= rt && my < rt + OPTION_H;
-                    ToolkitTheme.fillRound(g, px, py, 13, 12, 3, playHov ? p.accentSurface() : p.recessed());
-                    ToolkitTheme.outlineRound(g, px, py, 13, 12, 3, playHov ? p.accent() : p.border());
+                    if (playHov) ToolkitTheme.fillRound(g, px, py, 13, 12, 4, p.hover());
                     ToolkitTheme.navIcon(g, "play", px + 3, py + 3, 7, playHov ? p.accent() : p.text());
                 }
             }
@@ -2644,7 +2675,7 @@ public final class ToolkitScreen extends Screen {
         boolean pinnedFishSelector = page == PRICES_PAGE && subPage == null && query.isBlank()
             && fishPane(activeTopic()) != null && fishContentInset == 0;
         int scrollTop = layout.bodyY() - (pinnedFishSelector ? FISH_SELECTOR_SPACE : 0);
-        if (bindingTarget == 0 && page != 5 && mx >= layout.bodyX() && mx <= layout.bodyX() + layout.bodyWidth()
+        if (bindingTarget == 0 && chordTarget == null && page != 5 && mx >= layout.bodyX() && mx <= layout.bodyX() + layout.bodyWidth()
                 && my >= scrollTop && my < layout.footerY()) {
             scroll += (int) (-v * 26);
             updateControls();
@@ -2700,6 +2731,28 @@ public final class ToolkitScreen extends Screen {
             }
             bindingTarget = 0; return true;
         }
+        if (chordTarget != null) {
+            if (e.key() == GLFW.GLFW_KEY_ESCAPE) {
+                chordTarget = null;
+                chordHeldKey = 0;
+            } else if (e.key() == GLFW.GLFW_KEY_DELETE || e.key() == GLFW.GLFW_KEY_BACKSPACE) {
+                ToolkitConfig.get().setAccessibilityChord(chordTarget, "");
+                chordTarget = null;
+                chordHeldKey = 0;
+                persist();
+                refreshBody();
+            } else if (chordHeldKey == 0) {
+                if (e.key() > 0) chordHeldKey = e.key();
+            } else if (e.key() > 0 && e.key() != chordHeldKey) {
+                String serialized = new AccessibilityHotkeys.Chord(chordHeldKey, e.key()).serialize();
+                ToolkitConfig.get().setAccessibilityChord(chordTarget, serialized);
+                chordTarget = null;
+                chordHeldKey = 0;
+                persist();
+                refreshBody();
+            }
+            return true;
+        }
         if (page != 5 && (e.modifiers() & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SUPER)) != 0) {
             if (e.key() == GLFW.GLFW_KEY_F) { setFocused(searchBox); return true; }
             int tab = e.key() - GLFW.GLFW_KEY_1;
@@ -2739,6 +2792,19 @@ public final class ToolkitScreen extends Screen {
         return super.keyPressed(e);
     }
 
+    @Override public boolean keyReleased(KeyEvent e) {
+        if (chordTarget != null && chordHeldKey > 0 && e.key() == chordHeldKey) {
+            String serialized = new AccessibilityHotkeys.Chord(0, chordHeldKey).serialize();
+            ToolkitConfig.get().setAccessibilityChord(chordTarget, serialized);
+            chordTarget = null;
+            chordHeldKey = 0;
+            persist();
+            refreshBody();
+            return true;
+        }
+        return super.keyReleased(e);
+    }
+
     @Override public boolean mouseClicked(MouseButtonEvent e, boolean handled) {
         if (dropdown != null) {
             int i = optionAt(e.x(), e.y());
@@ -2754,7 +2820,7 @@ public final class ToolkitScreen extends Screen {
             }
             return true;
         }
-        if (bindingTarget > 0) return true;
+        if (bindingTarget > 0 || chordTarget != null) return true;
         if ((e.button() == 3 || e.button() == 4) && navigateBack()) return true;
         if (page == 5 && e.button() == 0) {
             if (hitBox(e.x(), e.y(), dockX(), dockY(), DOCK_W, DOCK_H)) {
@@ -2957,8 +3023,8 @@ public final class ToolkitScreen extends Screen {
             var p = ToolkitTheme.palette();
             int x = getX(), y = getY(), w = getWidth(), h = getHeight();
             if (notice == null) {
-                ToolkitTheme.fillRound(g, x, y, w, h, 6, active ? (isHoveredOrFocused() ? p.accent() : p.accentTrack()) : p.surface());
-                if (isFocused()) ToolkitTheme.outlineRound(g, x, y, w, h, 6, p.text());
+                ToolkitTheme.fillRound(g, x, y, w, h, 4, active ? (isHoveredOrFocused() ? p.accent() : p.accentTrack()) : p.surface());
+                if (isFocused()) ToolkitTheme.outlineRound(g, x, y, w, h, 4, p.text());
                 String label = ToolkitTheme.clipText(font, getMessage(), w - 12);
                 ToolkitTheme.text(g, font, label, x + (w - ToolkitTheme.textWidth(font, label)) / 2, y + (h - 8) / 2,
                         active ? p.onAccent() : p.muted());
@@ -2966,7 +3032,7 @@ public final class ToolkitScreen extends Screen {
             }
 
             // Inactive on purpose: this indicates state and exposes a native hover tooltip, never restarts.
-            ToolkitTheme.fillRound(g, x, y, w, h, 6, isHovered() ? p.hover() : p.surface());
+            ToolkitTheme.fillRound(g, x, y, w, h, 4, isHovered() ? p.hover() : p.surface());
             String label = (w >= 75 ? "Queued " : "") + notice.count();
             int textWidth = ToolkitTheme.textWidth(font, label);
             int start = x + (w - textWidth - 13) / 2, cx = start + 3;
@@ -3050,7 +3116,8 @@ public final class ToolkitScreen extends Screen {
         SearchHeaderButton(String h, int x, int y, int w, OnPress p) { super(x, y, w, 16, Component.literal(h), p, DEFAULT_NARRATION); heading = h; }
         @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float t) {
             var p = ToolkitTheme.palette(); boolean hov = isHoveredOrFocused() && active;
-            if (hov) { ToolkitTheme.fillRound(g, getX(), getY(), getWidth(), getHeight(), 3, p.surface()); ToolkitTheme.outlineRound(g, getX(), getY(), getWidth(), getHeight(), 3, isFocused() ? p.accent() : p.border()); }
+            if (hov) ToolkitTheme.fillRound(g, getX(), getY(), getWidth(), getHeight(), 4, p.surface());
+            if (isFocused()) ToolkitTheme.outlineRound(g, getX(), getY(), getWidth(), getHeight(), 4, p.accent());
             int c = hov ? p.accent() : p.muted();
             ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(heading), Math.max(0, getWidth() - 24)), getX() + 6, getY() + 4, c);
             ToolkitTheme.text(g, font, ">", getX() + getWidth() - 12, getY() + 4, c);
@@ -3062,8 +3129,8 @@ public final class ToolkitScreen extends Screen {
         HistoryRowButton(BoosterHistory.Entry e, int x, int y, int w, OnPress p) { super(x, y, w, 28, Component.literal(e.source), p, DEFAULT_NARRATION); this.e = e; }
         @Override protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float t) {
             var p = ToolkitTheme.palette(); int x = getX(), y = getY(), w = getWidth(), h = getHeight(); boolean hov = isHoveredOrFocused() && active;
-            ToolkitTheme.fillRound(g, x, y, w, h, 4, hov ? p.hover() : p.surface());
-            ToolkitTheme.outlineRound(g, x, y, w, h, 4, isFocused() ? p.accent() : hov ? p.accentTrack() : p.border());
+            if (hov) ToolkitTheme.fillRound(g, x, y, w, h, 4, p.hover());
+            if (isFocused()) ToolkitTheme.outlineRound(g, x, y, w, h, 4, p.accent());
             ItemStack icon = historyIcon(e); int tx = x + (!icon.isEmpty() ? 28 : 8); if (!icon.isEmpty()) g.item(icon, x + 7, y + 6);
             String bonus = e.excluded ? "Unavailable" : "+" + BoosterStatsManager.formatMoney(e.bonus);
             int bx = x + w - 20 - ToolkitTheme.textWidth(font, bonus), mw = Math.max(20, bx - tx - 8);
@@ -3080,7 +3147,7 @@ public final class ToolkitScreen extends Screen {
         int offset = bounds.top() - scroll;
         if (offset >= layout.viewport() || offset + bounds.height() <= 0) return;
         int x = layout.bodyX(), y = layout.bodyY() + offset, w = layout.bodyWidth(), h = bounds.height();
-        ToolkitTheme.card(graphics, x, y, w, h, 5, palette.surface(), palette.border());
+        ToolkitTheme.fillRound(graphics, x, y, w, h, 6, palette.surface());
         ToolkitTheme.hint(graphics, font, stylePreview.description().get(), x + 7, y + 6, w - 14);
         int previewX = x + 5, previewY = y + 17, previewW = w - 10, previewH = h - 22;
         ToolkitTheme.fillRound(graphics, previewX, previewY, previewW, previewH, 4, ToolkitPalette.DARK.panel());

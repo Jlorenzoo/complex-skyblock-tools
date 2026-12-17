@@ -29,10 +29,11 @@ public final class ToolkitButton extends Button {
     private Supplier<String> value;
     private String detailValue, lastSettingValue;
     private Boolean lastToggleState;
-    private boolean dropdown, warning, inlineDescription;
+    private boolean dropdown, warning, inlineDescription, ghost;
 
     void warning() { warning = true; }
     boolean hasInlineDescription() { return inlineDescription; }
+    public ToolkitButton ghost() { ghost = true; return this; }
     private BooleanSupplier dropdownOpen;
 
     private ToolkitButton(int x, int y, int w, int h, String label, OnPress press, Kind kind,
@@ -149,8 +150,8 @@ public final class ToolkitButton extends Button {
 
     void prepareDescription(net.minecraft.client.gui.Font font) {
         if (description == null || description.isBlank()) return;
-        int available = getWidth() - (icon != null && !icon.isEmpty() ? 74 : 56);
-        inlineDescription = ToolkitTheme.uiWidth(font, description, .74f) <= available;
+        int available = getWidth() - (icon != null && !icon.isEmpty() ? 64 : 42);
+        inlineDescription = ToolkitTheme.uiWidth(font, description, .72f) <= available;
         if (!inlineDescription) setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(description)));
     }
 
@@ -162,22 +163,21 @@ public final class ToolkitButton extends Button {
     private static void renderBreadcrumb(GuiGraphicsExtractor g,net.minecraft.client.gui.Font font,int x,int y,int w,int h,boolean hover,boolean focused,boolean active,String backLabel,String currentLabel){
         var palette=ToolkitTheme.palette();
         boolean hot=hover&&active;
-        ToolkitTheme.fillRound(g,x,y,w,h,6,hot?palette.hover():palette.surface());
-        if(focused)ToolkitTheme.outlineRound(g,x,y,w,h,6,palette.accent());
+        if(hot)ToolkitTheme.fillRound(g,x,y,w,h,4,palette.hover());
+        if(focused)ToolkitTheme.outlineRound(g,x,y,w,h,4,palette.accent());
         int ty=y+(h-8)/2;
         String back=ToolkitTheme.clipText(font,Component.literal(backLabel),w/2);
-        ToolkitTheme.text(g,font,back,x+10,ty,hot?palette.accent():palette.muted());
+        ToolkitTheme.text(g,font,back,x+6,ty,hot?palette.accent():palette.muted());
         int backW=ToolkitTheme.textWidth(font,back);
         int slashW=ToolkitTheme.textWidth(font,"/");
-        ToolkitTheme.text(g,font,"/",x+10+backW+(12-slashW)/2,ty,palette.muted());
-        int offset=backW+22;
-        ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(currentLabel),Math.max(0,w-offset-10)),x+offset,ty,palette.text());
+        ToolkitTheme.text(g,font,"/",x+6+backW+(12-slashW)/2,ty,palette.muted());
+        int offset=backW+18;
+        ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(currentLabel),Math.max(0,w-offset-6)),x+offset,ty,palette.text());
     }
     @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float tick){
         var font=Minecraft.getInstance().font;boolean hover=isHoveredOrFocused()&&active;
         var palette=ToolkitTheme.palette();
         int x=getX(),y=getY(),w=getWidth(),h=getHeight();
-        int borderColor=isFocused()?palette.accent():hover?palette.accentTrack():palette.border();
         if (kind == Kind.CUSTOM_CARD) {
             g.enableScissor(x, y, x + w, y + h);
             cardRenderer.draw(g, hover);
@@ -189,14 +189,15 @@ public final class ToolkitButton extends Button {
             return;
         }
         if (kind == Kind.SUB_TAB) {
-            if (selected || hover) ToolkitTheme.fillRound(g, x, y, w, h, 5, selected ? palette.surface() : palette.hover());
-            if (isFocused()) ToolkitTheme.outlineRound(g, x, y, w, h, 5, palette.accent());
+            if (!selected && hover) ToolkitTheme.fillRound(g, x, y, w, h, 4, palette.hover());
+            if (isFocused()) ToolkitTheme.outlineRound(g, x, y, w, h, 4, palette.accent());
             var styled = selected ? ToolkitTheme.uiBoldText(label) : ToolkitTheme.uiText(label);
             String clipped = ToolkitTheme.ellipsize(font, styled, w - 8, ToolkitTheme.MENU_TEXT_SCALE);
             int ty = y + (h - 8) / 2;
             if (selected) {
                 int tw = ToolkitTheme.boldWidth(font, clipped, ToolkitTheme.MENU_TEXT_SCALE);
                 ToolkitTheme.drawBoldText(g, font, clipped, x + (w - tw) / 2, ty, palette.accent(), ToolkitTheme.MENU_TEXT_SCALE, false);
+                g.fill(x + 6, y + h - 2, x + w - 6, y + h, palette.accentTrack());
             } else {
                 ToolkitTheme.text(g, font, clipped, x + (w - ToolkitTheme.textWidth(font, clipped)) / 2, ty,
                     hover ? palette.text() : palette.muted());
@@ -205,8 +206,8 @@ public final class ToolkitButton extends Button {
         }
         if (kind == Kind.PRIMARY) {
             int fill=active?(hover?palette.accent():palette.accentTrack()):palette.surface();
-            ToolkitTheme.fillRound(g,x,y,w,h,6,fill);
-            if(isFocused())ToolkitTheme.outlineRound(g,x,y,w,h,6,palette.text());
+            ToolkitTheme.fillRound(g,x,y,w,h,4,fill);
+            if(isFocused())ToolkitTheme.outlineRound(g,x,y,w,h,4,palette.text());
             String text=ToolkitTheme.ellipsize(font,ToolkitTheme.uiBoldText(getMessage().getString()),Math.max(0,w-16),ToolkitTheme.MENU_TEXT_SCALE);
             int tw=ToolkitTheme.boldWidth(font,text,ToolkitTheme.MENU_TEXT_SCALE);
             ToolkitTheme.drawBoldText(g,font,text,x+(w-tw)/2,y+(h-8)/2,active?palette.onAccent():palette.muted(),ToolkitTheme.MENU_TEXT_SCALE,false);
@@ -219,60 +220,66 @@ public final class ToolkitButton extends Button {
                 setMessage(Component.literal(description+": "+current));
             }
             boolean open=dropdown&&dropdownOpen!=null&&dropdownOpen.getAsBoolean();
-            ToolkitTheme.fillRound(g, x, y, w, h, 6, hover ? palette.hover() : palette.surface());
-            if (open || warning || isFocused()) {
-                ToolkitTheme.outlineRound(g, x, y, w, h, 6, open || isFocused() ? palette.accent() : palette.gold());
+            if (hover || open) {
+                ToolkitTheme.fillRound(g, x, y, w, h, 4, open ? palette.accentSurface() : palette.hover());
+            }
+            if (isFocused() || warning) {
+                ToolkitTheme.outlineRound(g, x, y, w, h, 4, isFocused() ? palette.accent() : palette.gold());
             }
             boolean hasSprite=icon!=null&&!icon.isEmpty();
-            int textX=x+(hasSprite?30:12);
-            if(hasSprite)ToolkitTheme.drawItem(g,icon,x+9,y+(h-14)/2,14);
+            int textX=x+(hasSprite?28:6);
+            if(hasSprite)ToolkitTheme.drawItem(g,icon,x+6,y+(h-14)/2,14);
             int arrowSpace=dropdown?14:0;
-            int valueWidth=Math.min(w/2,Math.max(64,ToolkitTheme.textWidth(font,current)+18+arrowSpace));
+            int maxValW=Math.max(40,w/2);
+            String clipped=ToolkitTheme.clipText(font,Component.literal(current),Math.max(0,maxValW-arrowSpace-6));
+            int valW=ToolkitTheme.textWidth(font,clipped);
+            int valX=x+w-6-arrowSpace-valW;
             int ty=y+(h-8)/2;
-            ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(description),Math.max(0,w-valueWidth-(hasSprite?38:20))),textX,ty,palette.text());
-            int chipH=Math.max(14,h-6);
-            int chipY=y+(h-chipH)/2;
-            ToolkitTheme.fillRound(g,x+w-valueWidth-4,chipY,valueWidth,chipH,5,open?palette.accentSurface():palette.recessed());
-
-            String clipped=ToolkitTheme.clipText(font,Component.literal(current),valueWidth-14-arrowSpace);
-            ToolkitTheme.text(g,font,clipped,x+w-4-(valueWidth+arrowSpace+ToolkitTheme.textWidth(font,clipped))/2,ty,warning?palette.gold():palette.accent());
+            ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(description),Math.max(0,valX-textX-8)),textX,ty,palette.text());
+            ToolkitTheme.text(g,font,clipped,valX,ty,warning?palette.gold():(hover||open)?palette.accent():palette.muted());
             if(dropdown){
-                int ax=x+w-4,cy=y+h/2;
+                int ax=x+w-6,cy=y+h/2;
+                int cc=(hover||open)?palette.accent():palette.muted();
                 if(open){
-                    g.fill(ax-10,cy-1,ax-7,cy,palette.accent());
-                    g.fill(ax-11,cy,ax-6,cy+1,palette.accent());
-                    g.fill(ax-12,cy+1,ax-5,cy+2,palette.accent());
+                    g.fill(ax-6,cy-1,ax-3,cy,cc);
+                    g.fill(ax-7,cy,ax-2,cy+1,cc);
+                    g.fill(ax-8,cy+1,ax-1,cy+2,cc);
                 }else{
-                    g.fill(ax-12,cy-1,ax-5,cy,palette.accent());
-                    g.fill(ax-11,cy,ax-6,cy+1,palette.accent());
-                    g.fill(ax-10,cy+1,ax-7,cy+2,palette.accent());
+                    g.fill(ax-8,cy-1,ax-1,cy,cc);
+                    g.fill(ax-7,cy,ax-2,cy+1,cc);
+                    g.fill(ax-6,cy+1,ax-3,cy+2,cc);
                 }
             }
             return;
         }
         if (kind == Kind.PILL) {
             int fill=selected?(hover?palette.hover():palette.accentSurface()):(hover?palette.hover():palette.surface());
-            ToolkitTheme.fillRound(g,x,y,w,h,6,fill);
-            if(isFocused())ToolkitTheme.outlineRound(g,x,y,w,h,6,palette.accent());
+            ToolkitTheme.fillRound(g,x,y,w,h,4,fill);
+            if(isFocused())ToolkitTheme.outlineRound(g,x,y,w,h,4,palette.accent());
             String text=ToolkitTheme.clipText(font,Component.literal(label),Math.max(0,w-12));
             int textColor=selected?palette.accent():active?palette.text():palette.muted();
             ToolkitTheme.text(g,font,text,x+(w-ToolkitTheme.textWidth(font,text))/2,y+(h-8)/2,textColor);
             return;
         }
         if (kind == Kind.THEME) {
-            ToolkitTheme.fillRound(g,x,y,w,h,h/2,palette.recessed());
-            if(isFocused())ToolkitTheme.outlineRound(g,x,y,w,h,h/2,palette.accent());
-            int segment=(w-4)/2;
-            ToolkitTheme.fillRound(g,x+2+(selected?0:segment),y+2,segment,h-4,(h-4)/2,palette.accentTrack());
-            ToolkitTheme.navIcon(g,"sun",x+2+(segment-10)/2,y+(h-10)/2,10,selected?palette.onAccent():palette.muted());
-            ToolkitTheme.navIcon(g,"moon",x+2+segment+(segment-10)/2,y+(h-10)/2,10,selected?palette.muted():palette.onAccent());
+            ToolkitTheme.fillRound(g,x,y,w,h,4,palette.recessed());
+            if(isFocused())ToolkitTheme.outlineRound(g,x,y,w,h,4,palette.accent());
+            int segment=w/2;
+            int segW=selected?segment:w-segment;
+            ToolkitTheme.fillRound(g,x+(selected?0:segment),y,segW,h,4,palette.accentTrack());
+            ToolkitTheme.navIcon(g,"sun",x+(segment-10)/2,y+(h-10)/2,10,selected?palette.onAccent():palette.muted());
+            ToolkitTheme.navIcon(g,"moon",x+segment+(w-segment-10)/2,y+(h-10)/2,10,selected?palette.muted():palette.onAccent());
             return;
         }
         if (kind == Kind.NAV) {
             boolean compact = w < 72;
-            if (selected || hover) ToolkitTheme.fillRound(g, x, y, w, h, 6, selected ? palette.accentTrack() : palette.hover());
-            if (isFocused()) ToolkitTheme.outlineRound(g, x, y, w, h, 6, palette.text());
-            int color = selected ? palette.onAccent() : hover ? palette.text() : palette.muted();
+            if (selected || hover) ToolkitTheme.fillRound(g, x, y, w, h, 4, selected ? palette.accentSurface() : palette.hover());
+            if (selected) {
+                if (compact) g.fill(x + 4, y + h - 2, x + w - 4, y + h, palette.accentTrack());
+                else g.fill(x, y + 4, x + 2, y + h - 4, palette.accentTrack());
+            }
+            if (isFocused()) ToolkitTheme.outlineRound(g, x, y, w, h, 4, palette.accent());
+            int color = selected ? palette.accent() : hover ? palette.text() : palette.muted();
             if (iconId != null) {
                 ToolkitTheme.navIcon(g, iconId, compact ? x + (w - 12) / 2 : x + 9, y + (h - 12) / 2, 12, color);
                 if (compact) return;
@@ -285,16 +292,16 @@ public final class ToolkitButton extends Button {
             return;
         }
         if (kind == Kind.CLOSE) {
-            if(hover)ToolkitTheme.fillRound(g,x,y,w,h,5,palette.hover());
-            if(isFocused())ToolkitTheme.outlineRound(g,x,y,w,h,5,palette.accent());
+            if(hover)ToolkitTheme.fillRound(g,x,y,w,h,4,palette.hover());
+            if(isFocused())ToolkitTheme.outlineRound(g,x,y,w,h,4,palette.accent());
             int cx=x+w/2,cy=y+h/2,color=hover?palette.text():palette.muted();
             ToolkitTheme.line(g,cx-3,cy-3,cx+3,cy+3,color);
             ToolkitTheme.line(g,cx-3,cy+3,cx+3,cy-3,color);
             return;
         }
-        if (kind != Kind.SEASONAL && kind != Kind.STAT && kind != Kind.SESSION) {
-            ToolkitTheme.fillRound(g, x, y, w, h, 6, hover ? palette.hover() : palette.surface());
-            if (isFocused()) ToolkitTheme.outlineRound(g, x, y, w, h, 6, palette.accent());
+        if (kind == Kind.ACTION || kind == Kind.TRASH) {
+            if (!ghost || hover) ToolkitTheme.fillRound(g, x, y, w, h, 4, hover ? palette.hover() : palette.surface());
+            if (isFocused()) ToolkitTheme.outlineRound(g, x, y, w, h, 4, palette.accent());
         }
         if (kind == Kind.TRASH) {
             int cx=x+w/2,cy=y+h/2,color=hover?palette.error():palette.muted();
@@ -308,36 +315,35 @@ public final class ToolkitButton extends Button {
             return;
         }
         if (kind == Kind.TOGGLE) {
+            if (hover) ToolkitTheme.fillRound(g, x, y, w, h, 4, palette.hover());
+            if (isFocused()) ToolkitTheme.outlineRound(g, x, y, w, h, 4, palette.accent());
             boolean enabled=state.getAsBoolean();
             if(lastToggleState==null||lastToggleState!=enabled){
                 lastToggleState=enabled;
                 setMessage(Component.literal(label+": "+(enabled?"on":"off")));
             }
             boolean hasSprite=icon!=null&&!icon.isEmpty();
-            int textX=x+(hasSprite?30:12);
-            if(hasSprite)ToolkitTheme.drawItem(g,icon,x+9,y+(h-14)/2,14);
+            int textX=x+(hasSprite?28:6);
+            if(hasSprite)ToolkitTheme.drawItem(g,icon,x+6,y+(h-14)/2,14);
             int cy=y+h/2;
-            int maxLabelW=Math.max(12,w-(hasSprite?74:56));
+            int maxLabelW=Math.max(12,w-(hasSprite?64:42));
             boolean explain = inlineDescription;
             ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(label), maxLabelW),
-                textX, y + (explain ? 4 : (h - 8) / 2), palette.text());
-            if (explain) ToolkitTheme.text(g, font, description, textX, y + 15, palette.muted(), .74f);
-            ToolkitTheme.fillRound(g,x+w-36,cy-7,26,14,7,enabled?palette.accentTrack():palette.track());
-
-            ToolkitTheme.circle(g,x+w-(enabled?22:34),cy-5,10,palette.onAccent());return;
+                textX, y + (explain ? 3 : (h - 8) / 2), palette.text());
+            if (explain) ToolkitTheme.text(g, font, description, textX, y + 15, palette.muted(), .72f);
+            ToolkitTheme.fillRound(g,x+w-30,cy-6,24,12,6,enabled?palette.accentTrack():palette.track());
+            ToolkitTheme.circle(g,x+w-(enabled?16:28),cy-4,8,palette.onAccent());return;
         }
         if (kind == Kind.SEASONAL) {
-            ToolkitTheme.fillRound(g, x, y, w, h, 7, hover ? palette.hover() : palette.surface());
-            if (isFocused() || selected) {
-                ToolkitTheme.outlineRound(g, x, y, w, h, 7, isFocused() ? palette.accent() : palette.elevatedBorder());
-            }
+            ToolkitTheme.fillRound(g, x, y, w, h, 6, hover ? palette.hover() : palette.surface());
+            if (isFocused()) ToolkitTheme.outlineRound(g, x, y, w, h, 6, palette.accent());
             boolean hasIcon = icon != null && !icon.isEmpty();
             if (hasIcon) {
-                ToolkitTheme.itemBadge(g, x + 7, y + 4, 24, selected || hover || isFocused());
-                g.item(icon, x + 11, y + (h - 16) / 2);
+                ToolkitTheme.itemBadge(g, x + 10, y + 4, 24, selected || hover || isFocused());
+                g.item(icon, x + 14, y + (h - 16) / 2);
             }
-            int textX = x + (hasIcon ? 37 : 10);
-            int maxTextW = w - (hasIcon ? 56 : 28);
+            int textX = x + (hasIcon ? 42 : 12);
+            int maxTextW = w - (hasIcon ? 62 : 30);
             ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(label), maxTextW),
                 textX, y + 6, selected ? palette.accent() : palette.text());
             ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(description), maxTextW),
@@ -348,32 +354,32 @@ public final class ToolkitButton extends Button {
         }
         if (kind == Kind.STAT || kind == Kind.SESSION) {
             int fill=selected?palette.accentSurface():hover?palette.hover():palette.surface();
-            ToolkitTheme.fillRound(g,x,y,w,h,7,fill);
-            if(isFocused())ToolkitTheme.outlineRound(g,x,y,w,h,7,palette.accent());
+            ToolkitTheme.fillRound(g,x,y,w,h,6,fill);
+            if(isFocused())ToolkitTheme.outlineRound(g,x,y,w,h,6,palette.accent());
             if (kind == Kind.STAT && selected) {
-                ToolkitTheme.fillRound(g,x+3,y+5,2,h-10,1,palette.brand());
+                ToolkitTheme.fillRound(g,x+4,y+5,2,h-10,1,palette.brand());
             }
             if (kind == Kind.SESSION) {
                 int textY=y+(h-8)/2;
                 int rateWidth=ToolkitTheme.textWidth(font,detailValue);
                 int rateX=x+w-rateWidth-24;
                 String date=ToolkitTheme.clipText(font,Component.literal(label),w/3);
-                int durationX=Math.max(x+w/3+8,x+18+ToolkitTheme.textWidth(font,date));
-                ToolkitTheme.text(g,font,date,x+10,textY,palette.text());
+                int durationX=Math.max(x+w/3+8,x+20+ToolkitTheme.textWidth(font,date));
+                ToolkitTheme.text(g,font,date,x+12,textY,palette.text());
                 ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(description),rateX-durationX-8),durationX,textY,palette.muted());
                 ToolkitTheme.text(g,font,detailValue,rateX,textY,palette.accent());
                 ToolkitTheme.text(g,font,">",x+w-14,textY,hover?palette.accent():palette.muted());
             }else{
-                g.item(icon,x+9,y+(h-16)/2);
-                int textX=x+32;
-                int valueX=x+w-10-ToolkitTheme.textWidth(font,detailValue);
+                g.item(icon,x+12,y+(h-16)/2);
+                int textX=x+35;
+                int valueX=x+w-12-ToolkitTheme.textWidth(font,detailValue);
                 ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(label),valueX-textX-8),textX,y+(selected?9:6),palette.text());
                 ToolkitTheme.text(g,font,detailValue,valueX,y+(selected?9:6),selected?palette.accent():palette.text());
-                ToolkitTheme.hint(g,font,description,textX,y+(selected?24:18),w-42);
+                ToolkitTheme.hint(g,font,description,textX,y+(selected?24:18),w-47);
             }
             return;
         }
-        String text=ToolkitTheme.clipText(font,getMessage(),w-(iconId!=null?26:16));
+        String text=ToolkitTheme.clipText(font,getMessage(),w-(iconId!=null?26:w<=24?4:16));
         int tw=ToolkitTheme.textWidth(font,text);
         if(iconId!=null){
             int totalW=14+tw;

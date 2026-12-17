@@ -14,7 +14,7 @@ import net.minecraft.world.item.Items;
 final class OverviewPage {
     static final String SESSION = "session", EMPTY = "empty";
     private static final Identifier ISLAND = Identifier.fromNamespaceAndPath("skyblocktoolkit", "textures/gui/island.png");
-    private static final int GAP = 7, ROW_HEIGHT = 11, SUMMARY_ROWS = 3;
+    private static final int GAP = 7, ROW_HEIGHT = 12, SUMMARY_ROWS = 3;
     private static List<CurrentHaul.Entry> cachedHaulEntries;
     private static CurrentHaul.Contents cachedHaulTotals;
     private static final List<PinOption> DEFAULT_OPTIONS = List.of(
@@ -144,8 +144,8 @@ final class OverviewPage {
             default -> p.gold();
         };
         int widest = card.rows().stream().mapToInt(row -> valueWidth(f, row.value())).max().orElse(0);
-        int column = Math.min((width - 18) / 2, widest);
-        int space = width - column - 23;
+        int column = Math.min((width - 24) / 2, widest);
+        int space = width - column - 29;
         int meter = space >= 65 ? Math.min(46, space / 3) : 0;
         var lines = new ArrayList<Line>(card.rows().size());
         for (var row : card.rows()) {
@@ -315,7 +315,7 @@ final class OverviewPage {
             return;
         }
         if (tile.id().equals(EMPTY)) {
-            ToolkitTheme.fillRound(g, x, y, w, h, 8, hot ? p.hover() : p.surface());
+            ToolkitTheme.fillRound(g, x, y, w, h, 6, hot ? p.hover() : p.surface());
             ToolkitTheme.boldLabel(g, f, "Pin your first tracker", x + 12, y + 10, w - 24, p.text(), .94f);
             text(g, f, "Choose what appears here. Your HUD stays the same.", x + 12, y + 27, w - 24, p.muted(), .75f);
             return;
@@ -327,39 +327,39 @@ final class OverviewPage {
         int accent = measured.accent();
         boolean minimal = cell.look() == OverviewGrid.Look.MINIMAL;
         boolean tinted = cell.look() == OverviewGrid.Look.TINTED;
-        ToolkitTheme.fillRound(g, x, y, w, h, 8, hot ? p.hover() : minimal ? p.recessed() : p.surface());
+        ToolkitTheme.fillRound(g, x, y, w, h, 6, hot ? p.hover() : minimal ? p.recessed() : p.surface());
         if (tinted) {
-            ToolkitTheme.fillRound(g, x + 1, y + 1, w - 2, h - 2, 7, (accent & 0xFFFFFF) | 0x16000000);
-            ToolkitTheme.outlineRound(g, x, y, w, h, 8, (accent & 0xFFFFFF) | 0x55000000);
+            ToolkitTheme.fillRound(g, x, y, w, h, 6, (accent & 0xFFFFFF) | 0x16000000);
+            ToolkitTheme.outlineRound(g, x, y, w, h, 6, p.divider());
         }
         boolean small = compact || cell.h() == 1;
-        int badge = small ? 21 : 29;
-        int inset = small ? 6 : 9;
+        int badge = small ? 21 : 28;
+        int inset = small ? 8 : 12;
         boolean inline = cell.h() == 1 && cell.w() == 2 && !measured.lines().isEmpty();
         int tx = x + inset + (minimal ? 2 : badge + 7), space = x + (inline ? w / 2 : w) - tx - 16;
         int valueColor = c.warning() ? p.error() : c.positive() ? p.moneyText() : p.text();
         if (!minimal) {
-            ToolkitTheme.fillRound(g, x + inset, y + inset, badge, badge, 6, (accent & 0xFFFFFF) | 0x21000000);
+            ToolkitTheme.fillRound(g, x + inset, y + inset, badge, badge, 4, (accent & 0xFFFFFF) | 0x21000000);
             ToolkitTheme.drawItem(g, c.icon(), x + inset + 3, y + inset + 3, badge - 6);
         }
         ToolkitTheme.boldLabel(g, f, c.title(), tx, y + inset, space, accent, small ? .75f : .88f);
         ToolkitTheme.boldLabel(g, f, c.value(), tx, y + inset + (small ? 10 : 14), space,
                 valueColor, small ? .94f : 1.22f);
-        chevron(g, x + w - 12, y + inset + badge / 2, hot ? p.accent() : p.muted());
+        chevron(g, x + w - inset - 2, y + inset + badge / 2, hot ? p.accent() : p.muted());
 
         if (cell.h() == 1) {
             if (inline) {
                 int count = Math.min(3, measured.lines().size());
                 int pitch = compact ? 9 : ROW_HEIGHT;
                 g.fill(x + w / 2, y + 5, x + w / 2 + 1, y + h - 5, p.divider());
-                drawRows(g, f, measured, x + w / 2 + 9, x + w - 19, y + (h - count * pitch) / 2 + 1,
+                drawRows(g, f, measured, x + w / 2 + inset, x + w - inset - 8, y + (h - count * pitch) / 2 + 1,
                         pitch, count, clipTop, clipBottom);
             }
-            if (!compact) text(g, f, c.footer(), x + 9, y + 32, (inline ? w / 2 : w) - 18, p.muted(), .69f);
+            if (!compact) text(g, f, c.footer(), x + inset, y + 32, (inline ? w / 2 : w) - inset * 2, p.muted(), .69f);
             return;
         }
         int top = y + (compact ? 31 : 45);
-        g.fill(x + 9, top, x + w - 9, top + 1, p.divider());
+        g.fill(x + inset, top, x + w - inset, top + 1, p.divider());
         if (measured.lines().isEmpty() && !(tile.id().equals(OverviewPins.TREASURE) && treasureProgress >= 0)) {
             String hint = switch (tile.id()) {
                 case OverviewPins.CHEFS -> "Configure chef alerts";
@@ -370,15 +370,15 @@ final class OverviewPage {
                 }
                 default -> "Manage banks and alerts";
             };
-            text(g, f, hint, x + 9, top + (compact ? 8 : 13), w - 18, accent, .79f);
+            text(g, f, hint, x + inset, top + (compact ? 8 : 13), w - inset * 2, accent, .79f);
         } else if (measured.lines().isEmpty()) {
             int meterY = top + (compact ? 9 : 13);
-            ToolkitTheme.progressBar(g, x + 9, meterY, w - 18, 4, 2, treasureProgress, p.track(), accent);
+            ToolkitTheme.progressBar(g, x + inset, meterY, w - inset * 2, 4, 2, treasureProgress, p.track(), accent);
             int pct = (int) (treasureProgress * 100);
-            text(g, f, "2h cycle", x + 9, meterY + 8, w - 48, p.muted(), .7f);
-            text(g, f, pct + "%", x + w - 27, meterY + 8, 21, accent, .7f);
+            text(g, f, "2h cycle", x + inset, meterY + 8, w - inset * 2 - 28, p.muted(), .7f);
+            text(g, f, pct + "%", x + w - inset - 18, meterY + 8, 21, accent, .7f);
         }
-        int footerY = y + h - (compact ? 10 : 13);
+        int footerY = y + h - (compact ? 11 : 14);
         int rowStart = top + (compact ? 3 : 6);
         int pitch = compact ? 9 : ROW_HEIGHT;
         int limit = Math.min(measured.lines().size(), (footerY - rowStart) / pitch);
@@ -386,9 +386,9 @@ final class OverviewPage {
             pitch = Math.min(pitch + 8, (footerY - rowStart) / limit);
             rowStart += (footerY - rowStart - limit * pitch) / 2 + 3;
         }
-        drawRows(g, f, measured, x + 9, x + w - 9, rowStart, pitch, limit, clipTop, clipBottom);
+        drawRows(g, f, measured, x + inset, x + w - inset, rowStart, pitch, limit, clipTop, clipBottom);
         String footer = limit == measured.lines().size() ? c.footer() : "+" + (measured.lines().size() - limit) + " more · hover for details";
-        text(g, f, footer, x + 9, footerY, w - 18, c.warning() ? p.error() : p.muted(), .69f);
+        text(g, f, footer, x + inset, footerY, w - inset * 2, c.warning() ? p.error() : p.muted(), .69f);
     }
 
     private static void drawRows(GuiGraphicsExtractor g, Font f, MeasuredCard measured, int left, int right,
@@ -412,7 +412,7 @@ final class OverviewPage {
         int imageWidth = Math.min(w, h * 3);
         int start = x + w - imageWidth;
         int sky = p.islandSky();
-        ToolkitTheme.fillRound(g, x, y, w, h, 8, sky);
+        ToolkitTheme.fillRound(g, x, y, w, h, 6, sky);
         // Keep the island's aspect ratio. Fade the sky into the numbers on the left.
         g.blit(ISLAND, start, y, x + w, y + h, 0f, 1f, 0f, 1f);
         g.pose().pushMatrix();
@@ -421,11 +421,11 @@ final class OverviewPage {
         g.fillGradient(0, 0, h, imageWidth / 2, sky, sky & 0xFFFFFF);
         g.pose().popMatrix();
         for (int i = 0; i < 4; i++) {
-            int cut = i == 0 ? 6 : 4 - i;
+            int cut = i == 0 ? 5 : 4 - i;
             g.fill(x + w - cut, y + i, x + w, y + i + 1, p.panel());
             g.fill(x + w - cut, y + h - i - 1, x + w, y + h - i, p.panel());
         }
-        ToolkitTheme.outlineRound(g, x, y, w, h, 8, hot ? p.accent() : p.glassEdge());
+        if (hot) ToolkitTheme.outlineRound(g, x, y, w, h, 6, p.accent());
         int left = x + (compact ? 10 : 15);
         int space = Math.max(12, start + imageWidth * 2 / 5 - left);
         int middle = y + h / 2;

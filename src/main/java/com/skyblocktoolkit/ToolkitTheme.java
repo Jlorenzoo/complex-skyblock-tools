@@ -95,7 +95,7 @@ public final class ToolkitTheme {
     public static final int CHEF_TIMER = 0xFFF5A623;
     // Gameplay notifications stay neutral and translucent in either menu theme.
     public static final int ALERT_SURFACE = 0x6613171C, ALERT_TEXT = 0xFFE4E7EC, ALERT_MUTED = 0xFFC1C7D0;
-    public static final float MENU_TEXT_SCALE = .88f, MENU_HELP_SCALE = .76f;
+    public static final float MENU_TEXT_SCALE = .84f, MENU_HELP_SCALE = .72f;
 
     public static Component uiText(String text) {
         return Component.literal(text == null ? "" : text).withStyle(MENU_FONT);
@@ -246,8 +246,8 @@ public final class ToolkitTheme {
 
     public static void itemBadge(GuiGraphicsExtractor g, int x, int y, int size, boolean highlighted) {
         var p = palette();
-        fillRound(g, x, y, size, size, 6, p.recessed());
-        if (highlighted) outlineRound(g, x, y, size, size, 6, p.accentTrack());
+        fillRound(g, x, y, size, size, 4, p.recessed());
+        if (highlighted) outlineRound(g, x, y, size, size, 4, p.accentTrack());
     }
 
     public static void circle(GuiGraphicsExtractor g, int x, int y, int size, int color) {

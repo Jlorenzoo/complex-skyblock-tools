@@ -125,6 +125,7 @@ def regressionClasses = [
     'com.skyblocktoolkit.ItemStatsHistoryTest', 'com.skyblocktoolkit.ItemStatsAutomationTest', 'com.skyblocktoolkit.ItemStatsLocationTest',
     'com.skyblocktoolkit.ItemStatsVisibilityTest', 'com.skyblocktoolkit.VoiceMusicStateTest', 'com.skyblocktoolkit.BankTrackerStateTest',
     'com.skyblocktoolkit.AuctionSlotOverlayTest', 'com.skyblocktoolkit.PackMenusTest',
+    'com.skyblocktoolkit.AccessibilityHotkeysTest',
     'com.skyblocktoolkit.chat.ChatScrollPauseTest'
 ]
 regressionClasses.each { className ->

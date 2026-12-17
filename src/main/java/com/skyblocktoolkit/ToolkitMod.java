@@ -219,6 +219,7 @@ public final class ToolkitMod implements ClientModInitializer {
             if(sellClicked&&mc.player!=null&&mc.getConnection()!=null&&mc.gui.screen()==null)
                 mc.getConnection().sendCommand("sellall");
             BlackoutManager.updateKey(blackoutKey.isDown(),blackoutClicked,mc.gui.screen()==null);
+            AccessibilityHotkeys.tick(mc);
             if(requested||clicked){
                 if(clicked&&!requested){requestedPage=0;requestedTopic=null;}
                 requested=false;
@@ -299,7 +300,7 @@ public final class ToolkitMod implements ClientModInitializer {
             var widgets = Screens.getWidgets(screen);
             if (screen instanceof TitleScreen && PackMenus.themed(screen)) PackMenus.layoutTitle(widgets, width, height);
             if (screen instanceof PauseScreen && PackMenus.themed(screen)) PackMenus.layoutPause(widgets, width, height);
-            int bw = width < 460 ? 94 : Math.min(98, width - 16), bh = width < 460 ? 18 : 20;
+            int bw = width < 460 ? 96 : Math.min(102, width - 16), bh = width < 460 ? 18 : 20;
             int[] pos=findComplexifyButtonPos(screen,widgets,width,height,bw,bh);
             var complexify=PackMenus.launcher(pos[0], pos[1], bw, bh, b -> mc.setScreenAndShow(ToolkitScreen.reopen(screen)));
             complexify.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Open Complexify ("+menuKey.getTranslatedKeyMessage().getString()+")")));
