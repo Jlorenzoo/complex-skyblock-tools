@@ -81,7 +81,7 @@ public final class ChestHaul {
         if (!inventory && panels.add() != null) {
             var add = panels.add();
             addButton = action("Add to Haul", this::capture, add, true);
-            addButton.setTooltip(Tooltip.create(Component.literal("Scan chest & shulkers into Current Haul")));
+            addButton.setTooltip(Tooltip.create(Component.literal("Scan this container and its shulkers into Current Haul")));
         }
         ScreenKeyboardEvents.allowKeyPress(screen).register((cur, key) -> {
             if (screen.getFocused() instanceof EditBox || !ToolkitMod.earningsDetailsKey.matches(key)) return true;
@@ -159,12 +159,22 @@ public final class ChestHaul {
         boolean shulker = screen.getMenu() instanceof ShulkerBoxMenu;
         var total = haul.totals();
         var style = registeredStyle;
-        if (style == Style.CARD) ChestHaulIntegrated.frame(g, panels);
+        if (style == Style.CARD) ChestHaulIntegrated.frame(g, panels, height);
         var colors = ToolkitTheme.palette();
         boolean icons = cfg.haulOverlayShowIcons;
         if (panels.left().visible()) {
-            renderRail(g, client.font, panels, panels.left(), false,
-                shulker ? "This shulker" : "This chest", shulker ? shulkerIcon() : chestIcon(),
+            String title = shulker ? "This shulker" : "This chest";
+            ItemStack icon = shulker ? shulkerIcon() : chestIcon();
+            if (screen.getMenu() instanceof HopperMenu) {
+                title = "This hopper";
+                icon = ToolkitTheme.iconStack(Items.HOPPER);
+            } else if (screen.getMenu() instanceof DispenserMenu) {
+                // Droppers and dispensers share a menu. Keep the actual container name.
+                title = screen.getTitle().getString();
+                icon = ToolkitTheme.iconStack(title.equals(Component.translatable("container.dropper").getString())
+                        ? Items.DROPPER : Items.DISPENSER);
+            }
+            renderRail(g, client.font, panels, panels.left(), false, title, icon,
                 preview.countLabel(),
                 stats(preview, cfg, market).metrics(), style, icons, shulker);
             renderPriceChecks(g, client.font, panels.left(), panels.summaryY(), panels.summaryHeight(),
@@ -485,12 +495,19 @@ public final class ChestHaul {
     }
 
     private static int storageSlots(AbstractContainerMenu menu) {
-        return menu instanceof ChestMenu c ? c.getRowCount() * 9 : menu instanceof ShulkerBoxMenu ? 27 : 0;
+        // Only the leading storage grid belongs to the container. Player slots follow it.
+        return switch (menu) {
+            case ChestMenu chest -> chest.getRowCount() * 9;
+            case ShulkerBoxMenu box -> 27;
+            case HopperMenu hopper -> HopperMenu.CONTAINER_SIZE;
+            case DispenserMenu dispenser -> 9;
+            default -> 0;
+        };
     }
 
     static CurrentHaul.Contents scan(AbstractContainerMenu menu) {
         var counts = new FishCounts();
-        for (int slot = 0; slot < storageSlots(menu); slot++) counts.scanStack(menu.getSlot(slot).getItem());
+        for (int slot = 0, size = storageSlots(menu); slot < size; slot++) counts.scanStack(menu.getSlot(slot).getItem());
         return counts.contents();
     }
 

@@ -6,6 +6,8 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.DispenserMenu;
+import net.minecraft.world.inventory.HopperMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
@@ -26,6 +28,12 @@ public final class ChestHaulLayoutTest {
             check(layout.add().x() + layout.add().width() < 339, "add button leaves chest slots clear");
             check(layout.reset().x() > 515, "reset button leaves chest slots clear");
             check(layout.reset().y() + ChestHaulLayout.BUTTON_H < layout.bottom(), "actions stay inside the frame");
+        }
+        for (boolean integrated : new boolean[] {false, true}) {
+            var hopper = ChestHaulLayout.at(78, 53, 176, 133, 333, 240, integrated);
+            check(hopper.height() == 166 && hopper.add() != null && hopper.reset() != null
+                    && hopper.left().x() + hopper.left().width() == 78 && hopper.right().x() == 254,
+                    "short hopper screen has readable panels and both actions outside its slots");
         }
         var compact = ChestHaulLayout.at(78, 9, 176, 222, 333, 240);
         check(compact.left().width() == compact.right().width(), "one-pixel centering difference does not skew the rails");
@@ -151,6 +159,17 @@ public final class ChestHaulLayoutTest {
         var stored = ChestHaul.scan(chest);
         check(stored.fish() == 4 && stored.salmon() == 4 && stored.unknownBoxes() == 0,
                 "a chest scan still ignores the player inventory");
+
+        for (var menu : List.of(new HopperMenu(2, inventory), new DispenserMenu(3, inventory))) {
+            int size = menu instanceof HopperMenu ? 5 : 9;
+            menu.getSlot(0).set(new ItemStack(Items.COD, 5));
+            menu.getSlot(1).set(new ItemStack(Items.SHULKER_BOX));
+            menu.getSlot(size - 1).set(shulker.copy());
+            check(ChestHaul.scan(menu).equals(new CurrentHaul.Contents(5, 0, 8, 9, 0, 0, 1)),
+                    "scan includes the last storage slot and skips player fish and shulkers");
+            menu.getSlot(size - 1).set(ItemStack.EMPTY);
+            check(ChestHaul.scan(menu).fish() == 5, "a transferred shulker leaves the live preview");
+        }
     }
 
     private static void check(boolean valid, String description) {

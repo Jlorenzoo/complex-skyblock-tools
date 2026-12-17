@@ -12,7 +12,10 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
+import net.minecraft.client.gui.screens.inventory.DispenserScreen;
+import net.minecraft.client.gui.screens.inventory.HopperScreen;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
 import net.minecraft.client.gui.screens.inventory.tooltip.DefaultTooltipPositioner;
 import net.minecraft.client.input.KeyEvent;
@@ -25,6 +28,8 @@ import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.DispenserMenu;
+import net.minecraft.world.inventory.HopperMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
@@ -304,11 +309,11 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
 
     private void haulPreview(Minecraft mc, int step) throws Exception {
         var haul = CurrentHaul.get();
-        int sample = step / 14;
+        int sample = step / 17;
         boolean compact = sample >= 2;
         String suffix = (sample % 2 == 0 ? "dark" : "light") + (compact ? "-compact" : "");
         var key = new KeyEvent(GLFW.GLFW_KEY_GRAVE_ACCENT, 0, 0);
-        switch (step % 14) {
+        switch (step % 17) {
             case 0 -> {
                 haul.reset();
                 var config = ToolkitConfig.get();
@@ -332,7 +337,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 mc.setScreenAndShow(new HaulPreview(compact, 10));
             }
             case 1 -> {
-                var chest = ((HaulPreview) mc.gui.screen()).chest;
+                var chest = ((HaulPreview) mc.gui.screen()).container;
                 var click = chest.haulClick();
                 var reset = chest.haulResetClick();
                 var clicks = ScreenMouseEvents.allowMouseClick(chest).invoker();
@@ -347,7 +352,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 chest.getMenu().setCarried(ItemStack.EMPTY);
             }
             case 2 -> {
-                var chest = ((HaulPreview) mc.gui.screen()).chest;
+                var chest = ((HaulPreview) mc.gui.screen()).container;
                 capture(mc, "haul-chest-" + suffix);
                 check(haul.totals().cod() == 1728, "Showing an open chest leaves the saved haul untouched");
                 var click = chest.haulClick();
@@ -487,7 +492,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             case 6 -> {
                 var preview = new HaulPreview(compact, 20);
                 mc.setScreenAndShow(preview);
-                var chest = preview.chest;
+                var chest = preview.container;
                 chest.fillShulkers();
                 ToolkitConfig.get().setShopFishPrice(PriceSettings.Item.TROPICAL_FISH, 4000);
                 ScreenKeyboardEvents.allowKeyPress(chest).invoker().allowKeyPress(chest, key);
@@ -577,7 +582,30 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 clickWidget(mc, "Edit fish prices");
                 scrollHaul(mc, -8);
             }
-            case 13 -> capture(mc, "haul-player-prices-" + suffix);
+            case 13 -> {
+                capture(mc, "haul-player-prices-" + suffix);
+                haul.reset();
+                openSmallStorage(mc, "hopper", key);
+            }
+            case 14, 15, 16 -> {
+                int index = step % 17 - 14;
+                String kind = switch (index) { case 0 -> "hopper"; case 1 -> "dispenser"; default -> "dropper"; };
+                var screen = ((ContainerPreview<?>) mc.gui.screen()).container;
+                capture(mc, "haul-" + kind + "-" + suffix);
+                int h = index == 0 ? 133 : 166;
+                var layout = ChestHaulLayout.at((screen.width - 176) / 2, (screen.height - h) / 2,
+                        176, h, screen.width, screen.height, ToolkitConfig.get().haulOverlayStyle == ChestHaul.Style.CARD);
+                var add = layout.add();
+                check(add != null && layout.reset() != null, "Both actions fit beside the " + kind);
+                var click = new MouseButtonEvent(add.centerX(), add.centerY(), new MouseButtonInfo(GLFW.GLFW_MOUSE_BUTTON_LEFT, 0));
+                var clicks = ScreenMouseEvents.allowMouseClick(screen).invoker();
+                check(!clicks.allowMouseClick(screen, click) && !clicks.allowMouseClick(screen, click)
+                        && haul.entries().size() == index + 1
+                        && haul.entries().getLast().title().equals(screen.getTitle().getString())
+                        && haul.entries().getLast().contents().equals(new CurrentHaul.Contents(3, 64, 0, 0, 0, 0, 0)),
+                        "Save loose and boxed fish from the " + kind + " exactly once, excluding inventory");
+                if (index < 2) openSmallStorage(mc, index == 0 ? "dispenser" : "dropper", key);
+            }
             default -> throw new AssertionError(step);
         }
     }
@@ -947,7 +975,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 cfg.setShopFishPrice(PriceSettings.Item.COOKED_COD, 5000);
                 cfg.setShopFishPrice(PriceSettings.Item.COOKED_SALMON, 6000);
                 haul.capture("Fishing Chest #1", new CurrentHaul.Contents(1728, 864, 120, 64, 320, 128, 0));
-                var chest = ((HaulPreview) mc.gui.screen()).chest;
+                var chest = ((HaulPreview) mc.gui.screen()).container;
                 ScreenKeyboardEvents.allowKeyPress(chest).invoker().allowKeyPress(chest, new KeyEvent(GLFW.GLFW_KEY_GRAVE_ACCENT, 0, 0));
             }
             case 24 -> {
@@ -1038,21 +1066,44 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         }
     }
 
-    private static final class HaulPreview extends Screen {
-        private final HaulChest chest;
+    private static void openSmallStorage(Minecraft mc, String kind, KeyEvent key) {
+        var inventory = new Inventory(null, null) {
+            @Override public Component getDisplayName() { return Component.translatable("container.inventory"); }
+        };
+        boolean hopper = kind.equals("hopper");
+        var title = Component.translatable("container." + kind);
+        AbstractContainerScreen<?> screen = hopper
+                ? new HopperScreen(new HopperMenu(1, inventory), inventory, title)
+                : new DispenserScreen(new DispenserMenu(1, inventory), inventory, title);
+        var box = new ItemStack(Items.BLUE_SHULKER_BOX);
+        box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(java.util.List.of(new ItemStack(Items.SALMON, 64))));
+        screen.getMenu().getSlot(0).set(new ItemStack(Items.COD, 3));
+        screen.getMenu().getSlot(hopper ? 4 : 8).set(box);
+        inventory.setItem(9, box.copy());
+        mc.setScreenAndShow(new ContainerPreview<>(screen));
+        check(!ScreenKeyboardEvents.allowKeyPress(screen).invoker().allowKeyPress(screen, key),
+                "The details key opens the " + kind + " overlay");
+    }
 
-        HaulPreview(boolean large, int looseCod) {
+    private static class ContainerPreview<T extends AbstractContainerScreen<?>> extends Screen {
+        final T container;
+
+        ContainerPreview(T container) {
             super(Component.literal("Current Haul fixture"));
-            chest = new HaulChest(large, looseCod);
+            this.container = container;
         }
 
         // Render the real container without its player-dependent tick in this offline fixture.
-        @Override protected void init() { chest.init(width, height); }
+        @Override protected void init() { container.init(width, height); }
 
         @Override public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float tick) {
-            chest.extractBackground(g, mouseX, mouseY, tick);
-            chest.extractRenderState(g, mouseX, mouseY, tick);
+            container.extractBackground(g, mouseX, mouseY, tick);
+            container.extractRenderState(g, mouseX, mouseY, tick);
         }
+    }
+
+    private static final class HaulPreview extends ContainerPreview<HaulChest> {
+        HaulPreview(boolean large, int looseCod) { super(new HaulChest(large, looseCod)); }
     }
 
     private static final class HaulChest extends ContainerScreen {
@@ -2498,9 +2549,9 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 }
                 if(Boolean.getBoolean("toolkit.haulPreviewOnly")) {
                     mc.setWindowActive(true);
-                    if(stage < 56) haulPreview(mc, stage++);
-                    else if(Files.exists(output.resolve("screenshots/haul-player-prices-light-compact.png"))) {
-                        Files.writeString(output.resolve("PASS.txt"), "PASS: 20 full shulkers, Artisan grade multipliers, distinct raw and cooked /sell prices, shared best player-shop rates, combined IGM and rounded GC totals, booster profit against the best alternative, compact fish breakdown and removable scan cards, selectable sell bonuses and persistence, legacy scans, per-fish icons, totals, delete and re-add, confirmation and four layouts\n");
+                    if(stage < 68) haulPreview(mc, stage++);
+                    else if(Files.exists(output.resolve("screenshots/haul-dropper-light-compact.png"))) {
+                        Files.writeString(output.resolve("PASS.txt"), "PASS: hoppers, dispensers, droppers, 20 full shulkers, Artisan grade multipliers, distinct raw and cooked /sell prices, shared best player-shop rates, combined IGM and rounded GC totals, booster profit against the best alternative, compact fish breakdown and removable scan cards, selectable sell bonuses and persistence, legacy scans, per-fish icons, totals, delete and re-add, confirmation and four layouts\n");
                         System.exit(0);
                     }
                     return;

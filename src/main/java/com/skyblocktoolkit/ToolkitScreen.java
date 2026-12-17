@@ -583,7 +583,7 @@ public final class ToolkitScreen extends Screen {
                 : (page == 1 && "History".equals(topic) && boosterHistorySelectedId >= 0 && BoosterStatsManager.history().find(boosterHistorySelectedId) != null) ? "Extra booster earnings · shop trades excluded"
                 : subTabs().stream().filter(t -> t.label().equals(topic)).map(SubTab::summary).findFirst().orElse(
                     page == OVERVIEW_PAGE ? "Your pinned tools, off the HUD"
-                    : page == HAUL_PAGE ? "Chest scans, /sell values & booster profit"
+                    : page == HAUL_PAGE ? "Saved scans, /sell values & booster profit"
                     : page == 2 ? "Toggle what Complexify tracks across farming, fishing & XP"
                     : page == 4 ? "Toggle HUDs and click Edit to configure settings & appearance" : "");
             buildTopic(page);
@@ -1338,7 +1338,7 @@ public final class ToolkitScreen extends Screen {
         if (value.unknownBoxes() > 0) { label(value.unknownBoxes() + " shulker" + (value.unknownBoxes() == 1 ? "" : "s") + " without data", top); top += 12; }
         if (!haul.error().isEmpty()) { label(haul::error, top, colors.error(), 1); top += 14; }
         var key = ToolkitMod.earningsDetailsKey;
-        label(key.isUnbound() ? "Set the Chest scan & details key in Keybinds." : "Hold " + key.getTranslatedKeyMessage().getString() + " in an open chest to add it.", top); top += 16;
+        label(key.isUnbound() ? "Set the Chest scan & details key in Keybinds." : "Hold " + key.getTranslatedKeyMessage().getString() + " in a container to add it.", top); top += 16;
         for (var entry : entries.reversed()) {
             int rel = relativeTop(top); addPanel(top, 29);
             String name = ToolkitTheme.clipText(font, Component.literal(entry.name()), Math.max(0, layout.bodyWidth() - 36));

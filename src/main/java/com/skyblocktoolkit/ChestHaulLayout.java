@@ -62,9 +62,16 @@ final class ChestHaulLayout {
         }
         int top = Math.clamp(chestTop, 0, screenHeight);
         int bottom = Math.clamp(chestTop + chestHeight, top, screenHeight);
+        // A hopper is only 133 pixels tall. Center full-size rails beside short grids
+        // while keeping the original bounds for clipped screens and the fallback button.
+        boolean clipped = top != chestTop || bottom != chestTop + chestHeight;
+        if (!clipped && chestHeight < 150 && screenHeight >= 166) {
+            top = Math.clamp(chestTop - (166 - chestHeight) / 2, 0, screenHeight - 166);
+            bottom = top + 166;
+        }
         if (leftWidth < minimum) leftWidth = 0;
         if (rightWidth < minimum) rightWidth = 0;
-        if (bottom - top < 150 || integrated && (top != chestTop || bottom != chestTop + chestHeight)) leftWidth = rightWidth = 0;
+        if (bottom - top < 150 || integrated && clipped) leftWidth = rightWidth = 0;
         var left = new Rail(chestLeft - leftWidth, leftWidth);
         var right = new Rail(chestRight, rightWidth);
         int footerY = integrated ? bottom - 3 - INTEGRATED_FOOTER_H : bottom - PAD - BUTTON_H;
@@ -74,7 +81,7 @@ final class ChestHaulLayout {
 
         ActionBounds add = integrated ? flush(left, footerY, false) : button(left, footerY, 62);
         if (add == null) {
-            int below = bottom + GAP, above = top - GAP - BUTTON_H;
+            int below = chestTop + chestHeight + GAP, above = chestTop - GAP - BUTTON_H;
             int y = below + BUTTON_H <= screenHeight - EDGE ? below : above;
             int width = Math.min(104, chestWidth);
             if (y >= EDGE && width >= 62) add = new ActionBounds(chestLeft + (chestWidth - width) / 2, y, width);

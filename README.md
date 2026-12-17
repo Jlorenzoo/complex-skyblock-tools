@@ -38,7 +38,7 @@
 | **`/complexify hud`** *(or **Edit HUD** button)* | Drag, resize (scroll), reorder, and hide any HUD element |
 | **`Ctrl+F` / `Cmd+F`** | Search settings (`Esc` clears search before closing) |
 | **Hold `` ` `` (Backtick)** *(in-game)* | Open the live hourly earnings breakdown |
-| **Hold `` ` `` (Backtick)** *(in a chest or shulker)* | Show **This chest** and **Current Haul** fish totals |
+| **Hold `` ` `` (Backtick)** *(in a chest, shulker, hopper, dispenser or dropper)* | Show the open container and **Current Haul** fish totals |
 | **Hold `Tab`** *(in `/ah` or `/bw`)* | Show market price glows and item tier numbers |
 | **Hold `Tab`** *(over any item)* | Pin the tooltip to drag-copy text or formatting codes (`Ctrl+C`), or see crate info |
 | **`F6`** *(tap / hold + scroll wheel)* | Toggle Blackout screen dimming; hold + scroll adjusts darkness |
@@ -115,7 +115,7 @@
   <img src="assets/screenshots/current-haul.gif" width="720" alt="Current Haul Chest Scanner & Fish Market Comparison" />
 </div>
 
-- **Hold Backtick (`) in Chests:** Opens **This chest** on the left (updates live as you move fish) and **Current Haul** on the right with **Add to Haul** and two-click **Reset Haul** buttons.
+- **Hold Backtick (`) in storage containers:** Shows fish in the open container and its readable shulkers on the left (updates as you move fish) and **Current Haul** on the right with **Add to Haul** and two-click **Reset Haul** buttons.
 - **Scans Nested Shulkers & Artisan Fish:** Counts loose fish, cooked fish, fish inside shulker boxes, and **Artisan fish** bonus percentages from their tooltips.
 - **`/sell` vs. `/pw` & Booster Check:** Applies your selected `/sell` bonuses (`+200% Booster`, `+15% Mission`, `+5% Pharaoh`, `+10% Pond`, `+10% Outpost PvP`), compares against live `/pw` player-shop rates in cash and GC, and shows whether a 15 GC booster is worth it.
 

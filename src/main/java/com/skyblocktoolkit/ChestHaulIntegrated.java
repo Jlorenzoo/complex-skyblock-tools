@@ -20,7 +20,7 @@ final class ChestHaulIntegrated {
 
     private ChestHaulIntegrated() {}
 
-    static void frame(GuiGraphicsExtractor g, Panels p) {
+    static void frame(GuiGraphicsExtractor g, Panels p, int containerHeight) {
         boolean left = p.left().visible(), right = p.right().visible();
         if (!left && !right) return;
         // Render above the existing screen chrome, touching only its outer three pixels.
@@ -28,16 +28,20 @@ final class ChestHaulIntegrated {
         int x = left ? p.left().x() : innerRight;
         int end = right ? p.right().x() + p.right().width() : innerLeft;
         int top = p.top(), bottom = p.bottom();
+        boolean separate = p.height() > containerHeight;
         if (left) {
             g.fill(p.left().x(), top, innerLeft, bottom, BODY);
             g.fill(p.left().x(), top + 2, p.left().x() + 1, bottom - 2, RIM_INNER);
-            join(g, innerLeft, top, bottom, false);
+            if (separate) strip(g, x, innerLeft, top, bottom);
+            else join(g, innerLeft, top, bottom, false);
         }
         if (right) {
             g.fill(innerRight, top, end, bottom, BODY);
             g.fill(end - 1, top + 2, end, bottom - 2, RIM_INNER);
-            join(g, innerRight, top, bottom, true);
+            if (separate) strip(g, innerRight, end, top, bottom);
+            else join(g, innerRight, top, bottom, true);
         }
+        if (separate) return;
         // When only one side fits, preserve the native frame along the other side.
         if (left != right) {
             if (left) end += 3;

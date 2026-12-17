@@ -364,7 +364,7 @@ final class OverviewPage {
                 case OverviewPins.TREASURE -> "Set up treasure tracking";
                 case OverviewPins.HAUL -> {
                     var key = ToolkitMod.earningsDetailsKey;
-                    yield key.isUnbound() ? "Set a chest scan key" : "Hold " + key.getTranslatedKeyMessage().getString() + " in an open chest";
+                    yield key.isUnbound() ? "Set a chest scan key" : "Hold " + key.getTranslatedKeyMessage().getString() + " in a container";
                 }
                 default -> "Manage banks and alerts";
             };

@@ -91,7 +91,7 @@ public final class ToolkitSearch {
         new Entry(1,"History","Rate tests","booster history hourly average base rate test tracker statistics"),
 
         // Page 15: Current Haul
-        new Entry(ToolkitScreen.HAUL_PAGE,"Current Haul","Open Current Haul","chest shulker fish contents saved total estimate valuation server shop"),
+        new Entry(ToolkitScreen.HAUL_PAGE,"Current Haul","Open Current Haul","chest shulker hopper dispenser dropper fish contents saved total estimate valuation server shop"),
         new Entry(ToolkitScreen.HAUL_PAGE,"Current Haul","Sell bonuses","Sell bonuses","booster mission pharaoh pond outpost pvp event haul multiplier"),
         new Entry(ToolkitScreen.HAUL_PAGE,"Current Haul","Overlay style","Show overlay icons","chest haul side panel icons chest emerald diamond toggle"),
         new Entry(ToolkitScreen.HAUL_PAGE,"Current Haul","Overlay style","Chest overlay style","chest haul side panel style unified card clean text slim strips complexify card classic panel preview"),
