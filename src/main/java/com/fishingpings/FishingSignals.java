@@ -5,8 +5,9 @@ import java.util.UUID;
 import java.util.regex.*;
 /** Server text parser and per-cast/cooldown state, independent of Minecraft. */
 public final class FishingSignals {
-    private static final Pattern VOID_ROD = Pattern.compile("(?i)^[֎✦★\\[(]?\\s*Void (?:Fishing )?Rod\\s*[\\])★✦֎]?$");
-    private static final Pattern DEPTH=Pattern.compile("(?i)\\bDepth\\s*:?\\s*(\\d+(?:\\.\\d+)?)\\s*(?:blocks?\\b|/\\s*\\d+(?:\\.\\d+)?)");
+    private static final Pattern VOID_ROD = Pattern.compile("(?i)^[^\\p{L}\\p{N}]*Void (?:Fishing )?Rod[^\\p{L}\\p{N}]*$");
+    private static final Pattern DEPTH=Pattern.compile("(?i)\\bDepth\\s*:?\\s*(\\d+(?:\\.\\d+)?)\\s*(?:blocks?\\b|m(?:eters?)?\\b|/\\s*\\d+(?:\\.\\d+)?)");
+    public static final long STOP_SETTLE_MS = 650L;
     private static final String LOW="You sense that there might not be many fish left in this area. Try fishing at least 3 blocks away.";
     private static final String EMPTY="This area is suffering from overfishing, cast your rod in a different spot for more fish. At least 3 blocks away.";
     private static final Pattern SNAP=Pattern.compile("(?i)^[^\\p{L}\\p{N}]*What Lurks Below\\s+[IVXLCDM]+\\s*[┃|]\\s*[✘✗×]?\\s*The fishing line snapped\\.?$");
@@ -21,6 +22,9 @@ public final class FishingSignals {
         "(?i)^[^\\p{L}\\p{N}\\[]*Cursed Spirits [IVXLCDM]+\\s*┃\\s*✔\\s*(?:Consuming cursed energy\\.|You found [0-9,]+x\\s+.+!)$");
     private long lastSnap=Long.MIN_VALUE;
     private UUID cast;private boolean notified,sawBelowTarget;private long castSince,lastWarning=Long.MIN_VALUE;
+    private double lastDepth = Double.NaN;
+    private long lastDepthChangeAt = -1;
+    private boolean sawDescent = false;
     private Energy previousEnergy;
     private long chargeStep;
     private OniCue lastOniCue=OniCue.NONE;
@@ -129,7 +133,38 @@ public final class FishingSignals {
         if(!snappedText(text)||(lastSnap!=Long.MIN_VALUE&&(lastSnap<0||now-lastSnap<2000)))return false;
         lastSnap=now;return true;
     }
-    public void cast(UUID id,long now){if(id==null){cast=null;notified=false;sawBelowTarget=false;return;}if(!id.equals(cast)){cast=id;notified=false;sawBelowTarget=false;castSince=now;if(lastSnap<0&&lastSnap!=Long.MIN_VALUE)lastSnap=Long.MIN_VALUE;}}
+    public boolean hasDepthBarForCast(UUID id) { return id != null && id.equals(cast) && castSince < 0; }
+    public void cast(UUID id,long now){if(id==null){cast=null;notified=false;sawBelowTarget=false;lastDepth=Double.NaN;lastDepthChangeAt=-1;sawDescent=false;return;}if(!id.equals(cast)){cast=id;notified=false;sawBelowTarget=false;lastDepth=Double.NaN;lastDepthChangeAt=-1;sawDescent=false;castSince=now;if(lastSnap<0&&lastSnap!=Long.MIN_VALUE)lastSnap=Long.MIN_VALUE;}}
+    public boolean readyWhenStopped(UUID id, double depth, long now) {
+        cast(id, now);
+        if (cast == null || !Double.isFinite(depth)) return false;
+        if (castSince >= 0) castSince = -(castSince + 1);
+        if (notified) return false;
+        long start = castSince < 0 ? -castSince - 1 : castSince;
+        if (Double.isNaN(lastDepth)) {
+            lastDepth = depth;
+            lastDepthChangeAt = now;
+            return false;
+        }
+        if (depth > lastDepth + 0.01) {
+            sawDescent = true;
+            lastDepth = depth;
+            lastDepthChangeAt = now;
+            return false;
+        }
+        if (depth < lastDepth - 0.01) {
+            if (!sawDescent || depth < lastDepth - 0.5) {
+                lastDepth = depth;
+                lastDepthChangeAt = now;
+            }
+            return false;
+        }
+        if (sawDescent && now - start >= 750L && now - lastDepthChangeAt >= STOP_SETTLE_MS) {
+            notified = true;
+            return true;
+        }
+        return false;
+    }
     public boolean ready(UUID id,double depth,double target,long now){
         cast(id,now);
         if(cast!=null&&Double.isFinite(depth)){if(castSince>=0)castSince=-(castSince+1);if(depth<target)sawBelowTarget=true;}
@@ -140,5 +175,5 @@ public final class FishingSignals {
         if(!depleted(text)||(lastWarning!=Long.MIN_VALUE&&now-lastWarning<15000))return false;
         lastWarning=now;return true;
     }
-    public void reset(){cast=null;notified=false;sawBelowTarget=false;resetOni();lastWarning=lastSnap=Long.MIN_VALUE;}
+    public void reset(){cast=null;notified=false;sawBelowTarget=false;lastDepth=Double.NaN;lastDepthChangeAt=-1;sawDescent=false;resetOni();lastWarning=lastSnap=Long.MIN_VALUE;}
 }

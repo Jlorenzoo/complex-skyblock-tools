@@ -1417,20 +1417,22 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
     private void checkVoidRod() throws Exception {
         var rod=new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.FISHING_ROD);
         rod.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,
-                net.minecraft.network.chat.Component.literal("֎ ").append(
+                net.minecraft.network.chat.Component.literal("✵ ").append(
                     net.minecraft.network.chat.Component.literal("Void Fishing Rod").withStyle(net.minecraft.ChatFormatting.DARK_PURPLE))
-                    .append(" ֎"));
+                    .append(" ✵"));
         check(com.fishingpings.FishingSignals.voidRod(rod.getHoverName().getString()),"Actual server rod component passes the seasonal sound guard");
         var meter=new net.minecraft.client.gui.components.LerpingBossEvent(java.util.UUID.randomUUID(),
                 net.minecraft.network.chat.Component.literal("֎ What Lurks Below X - Depth 1.5 blocks"),
                 0.05f,net.minecraft.world.BossEvent.BossBarColor.PURPLE,net.minecraft.world.BossEvent.BossBarOverlay.PROGRESS,false,false,false);
         var signals=new com.fishingpings.FishingSignals();var hook=java.util.UUID.randomUUID();
-        check(!signals.ready(hook,com.fishingpings.FishingSignals.depth(meter.getName().getString()),30,0),"Server meter starts shallow");
-        meter.setName(net.minecraft.network.chat.Component.literal("֎ What Lurks Below X - Depth: 30.0 blocks ✔"));
-        check(signals.ready(hook,com.fishingpings.FishingSignals.depth(meter.getName().getString()),30,1000),"Server rod and bossbar reach ready cue");
-        check(!signals.ready(hook,30,30,1100),"Server ready cue fires once");
+        check(!signals.readyWhenStopped(hook,com.fishingpings.FishingSignals.depth(meter.getName().getString()),0),"Server meter starts shallow");
+        meter.setName(net.minecraft.network.chat.Component.literal("֎ What Lurks Below X - Depth: 7.8 blocks ✔"));
+        check(!signals.readyWhenStopped(hook,com.fishingpings.FishingSignals.depth(meter.getName().getString()),500),"Early checkmark while descending stays quiet");
+        check(!signals.readyWhenStopped(hook,com.fishingpings.FishingSignals.depth(meter.getName().getString()),500+com.fishingpings.FishingSignals.STOP_SETTLE_MS-1),"Stopped depth stays quiet before settle window");
+        check(signals.readyWhenStopped(hook,com.fishingpings.FishingSignals.depth(meter.getName().getString()),500+com.fishingpings.FishingSignals.STOP_SETTLE_MS),"Server rod and bossbar fire when depth stops increasing");
+        check(!signals.readyWhenStopped(hook,7.8,1500),"Server ready cue fires once");
         ToolkitMod.FISHING.previewDepth();
-        Files.writeString(output.resolve("void-rod.txt"),"PASS: server Void Fishing Rod custom-name component, real bossbar depth threshold, single ready cue and sound preview submission\n");
+        Files.writeString(output.resolve("void-rod.txt"),"PASS: server Void Fishing Rod custom-name component, real bossbar stopped-depth alert, single ready cue and sound preview submission\n");
     }
     private void checkPassiveIncome(net.minecraft.client.Minecraft mc) throws Exception {
         check(java.util.Arrays.stream(net.minecraft.client.multiplayer.ClientPacketListener.class.getDeclaredMethods())
@@ -3038,15 +3040,16 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     // Every indexed setting must build a real control inside search.
                     for(var entry:ToolkitSearch.ENTRIES){
                         search(mc,entry.title());
-                        String control=entry.setting().equals("Reel depth")?"+ 1 block":entry.setting();
+                        String control=entry.setting();
                         check(mc.gui.screen().children().stream().anyMatch(c->c instanceof AbstractWidget w&&matchesSetting(w,control)),"Search shows setting: "+entry.title());
                         assertControls(mc);
                     }
-                    search(mc,"reel depth");press(mc,"+ 1 block");
+                    search(mc,"ready to reel");
                     var fishing=ToolkitMod.FISHING.settings();
-                    double depth=fishing.target;
-                    press(mc,"- 1 block");
-                    check(fishing.target==depth-1&&searchField(mc).getValue().equals("reel depth"),"Reel depth changes in search");
+                    boolean oldDepth=fishing.depthEnabled;
+                    clickWidget(mc,"Ready to reel");
+                    check(fishing.depthEnabled!=oldDepth&&searchField(mc).getValue().equals("ready to reel"),"Ready to reel toggles in search");
+                    fishing.depthEnabled=oldDepth;
                     search(mc,"bite sound");
                     var originalSound=fishing.biteSound;
                     selectDropdown(mc,"Bite sound",0);

@@ -954,10 +954,15 @@ public final class ToolkitScreen extends Screen {
         }
         if (topic("Void Rod")) {
             if (inMain()) {
-                toggleCell("Ready to reel", 16, 0, () -> fc.depthEnabled, () -> fc.depthEnabled = !fc.depthEnabled, ToolkitTheme.customModelStack(Items.FISHING_ROD, 50f));
-                toggleCell("Snapped line (Void Rod)", 16, 1, () -> fc.snapEnabled, () -> fc.snapEnabled = !fc.snapEnabled, ToolkitTheme.iconStack(Items.FISHING_ROD));
-                reelDepth(44);
-                drill("Sounds & volume", 86, () -> tk.audioChoice(ToolkitAudio.Cue.READY).label, "Sounds & previews");
+                toggle("Ready to reel", "Play alert when the depth meter stops going down.", 16, () -> fc.depthEnabled, () -> fc.depthEnabled = !fc.depthEnabled, ToolkitTheme.customModelStack(Items.FISHING_ROD, 50f));
+                toggle("Snapped line (Void Rod)", "Alert when the Void Rod fishing line snaps.", 42, () -> fc.snapEnabled, () -> fc.snapEnabled = !fc.snapEnabled, ToolkitTheme.iconStack(Items.FISHING_ROD));
+                drill("Sounds & volume", 68, () -> tk.audioChoice(ToolkitAudio.Cue.READY).label, "Sounds & previews");
+                label(() -> {
+                    double obs = f.observedBossbarDepth();
+                    return Double.isFinite(obs)
+                        ? String.format(Locale.ROOT, "Bossbar depth: %.1f blocks · alerts when it stops", obs)
+                        : "Reads bossbar depth automatically — alerts when it stops going down";
+                }, 96, ToolkitTheme.palette().muted(), ToolkitTheme.MENU_HELP_SCALE / ToolkitTheme.MENU_TEXT_SCALE);
             }
             if (inSub("Sounds & previews")) {
                 soundBlock("Ready alert sound", 16, ToolkitAudio.Cue.READY);
@@ -2008,19 +2013,6 @@ public final class ToolkitScreen extends Screen {
         });
         sl.setMessage(Component.literal(name + ": " + String.format(Locale.ROOT, fmt, Math.clamp(current, min, max))));
         controls.add(new Control(sl, rt, 24)); contentHeight = Math.max(contentHeight, rt + 24);
-    }
-
-    private void reelDepth(int top) {
-        int rt = settingTop("Reel depth", top, 38); if (rt < 0) return;
-        var c = ToolkitMod.FISHING.settings();
-        labels.add(new Label(() -> {
-            double obs = ToolkitMod.FISHING.observedBossbarDepth();
-            String live = Double.isFinite(obs) ? String.format(Locale.ROOT, " · Bossbar: %.1f", obs) : " · Reads from bossbar";
-            return "Target depth: " + (int) c.target + " blocks" + live;
-        }, rt, ToolkitTheme.palette().text(), 1, 6));
-        int w = (layout.bodyWidth() - 8) / 2;
-        addAction(() -> "- 1 block", rt + 14, 0, w, () -> c.target = Math.max(1, c.target - 1));
-        addAction(() -> "+ 1 block", rt + 14, w + 8, w, () -> c.target = Math.min(1000, c.target + 1));
     }
 
     private void thresholdField(int top) {

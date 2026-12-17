@@ -12,12 +12,15 @@ import com.skyblocktoolkit.ToolkitConfig;
 import com.skyblocktoolkit.ToolkitAudio;
 import com.skyblocktoolkit.ToolkitAudio.Cue;
 import com.moneybooster.BoosterStatsManager;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.phys.AABB;
 import com.skyblocktoolkit.mixin.BossHealthOverlayAccessor;
@@ -146,13 +149,25 @@ public final class FishingPingsMod implements ClientModInitializer {
         double depth=FishingSignals.depth(text);
         if(Double.isFinite(depth))observedBossbarDepth=depth;
         if(mc.player.fishing==null)return;
-        if(signals.ready(mc.player.fishing.getUUID(),depth,config.target,now)&&config.depthEnabled)readySound(mc);
+        if(signals.readyWhenStopped(mc.player.fishing.getUUID(),depth,now)&&config.depthEnabled)readySound(mc);
     }
-    private static boolean holdingVoidRod(Minecraft mc){
+    private static boolean hasWhatLurksBelow(ItemStack stack){
+        if(stack==null||stack.isEmpty())return false;
+        CustomData data=stack.get(DataComponents.CUSTOM_DATA);
+        if(data==null||data.isEmpty())return false;
+        var tag=data.copyTag();
+        return tag.contains("scrptr:cenchant_what_lurks_below")
+            ||tag.getCompoundOrEmpty("PublicBukkitValues").contains("scrptr:cenchant_what_lurks_below");
+    }
+    private static boolean isVoidRodItem(ItemStack stack){
+        return stack!=null&&!stack.isEmpty()&&stack.is(Items.FISHING_ROD)
+            &&(FishingSignals.voidRod(stack.getHoverName().getString())||hasWhatLurksBelow(stack));
+    }
+    private boolean holdingVoidRod(Minecraft mc){
         if(mc.player==null)return false;
         var main=mc.player.getMainHandItem();var off=mc.player.getOffhandItem();
-        return (main.is(Items.FISHING_ROD)&&FishingSignals.voidRod(main.getHoverName().getString()))
-            ||(off.is(Items.FISHING_ROD)&&FishingSignals.voidRod(off.getHoverName().getString()));
+        return isVoidRodItem(main)||isVoidRodItem(off)
+            ||(mc.player.fishing!=null&&signals.hasDepthBarForCast(mc.player.fishing.getUUID()));
     }
     public boolean holdingOniRod(Minecraft mc){
         String name=heldRodName(mc);
@@ -248,13 +263,14 @@ public final class FishingPingsMod implements ClientModInitializer {
         float volume=config.biteSound==FishingConfig.BiteSound.VANILLA_SPLASH?0.25f:0.30f;
         return new AlertSound(event,source,1,volume,config.biteSoundVolume);
     }
-    private static boolean isOwnBite(SoundInstance sound){
+    private boolean isOwnBite(SoundInstance sound){
         if(sound.isRelative()||!sound.getIdentifier().equals(SoundEvents.FISHING_BOBBER_SPLASH.location()))return false;
         var mc=Minecraft.getInstance();
         if(mc==null||mc.level==null||mc.player==null||mc.player.fishing==null)return false;
         var rod=mc.player.getMainHandItem();
         if(!rod.is(Items.FISHING_ROD))rod=mc.player.getOffhandItem();
-        if(!rod.is(Items.FISHING_ROD)||FishingSignals.voidRod(rod.getHoverName().getString()))return false;
+        if(!rod.is(Items.FISHING_ROD)||isVoidRodItem(rod)
+            ||signals.hasDepthBarForCast(mc.player.fishing.getUUID()))return false;
         double x=sound.getX(),y=sound.getY(),z=sound.getZ();
         var hook=mc.player.fishing;
         double distance=hook.distanceToSqr(x,y,z);
