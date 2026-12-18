@@ -175,15 +175,18 @@ final class OverviewGridScreen extends Screen {
         int x = layout.x(), y = layout.y(), w = layout.width(), h = layout.height();
         g.fill(0, 0, width, height, p.scrim());
         ToolkitTheme.shadow(g, x, y, w, h, 6);
-        ToolkitTheme.fillRound(g, x, y, w, h, 6, p.panel());
-        ToolkitTheme.boldLabel(g, font, "Edit grid", x + 11, y + 12, w - 185, p.text(), 1.15f);
-        ToolkitTheme.hint(g, font, "Drag to move · Drag bottom right to resize · [ ] select · Shift + arrows resize", x + 11, y + 31, w - 22);
+        ToolkitTheme.fillRound(g, x, y, w, h, 6, p.hubPanel());
+        ToolkitTheme.outlineRound(g, x, y, w, h, 6, p.glassBorder());
+        g.fill(x + 6, y + 1, x + w - 6, y + 2, p.glassSheen());
+        ToolkitTheme.boldLabel(g, font, "Edit grid", x + 11, y + 12, w - 185, p.text(), 1.08f);
+        ToolkitTheme.hint(g, font, "Drag to move · Drag bottom right to resize · [ ] select · Shift + arrows resize", x + 11, y + 30, w - 22);
         int left = layout.bodyX(), top = layout.bodyY(), bottom = top + layout.viewport();
         g.enableScissor(left, top, left + layout.bodyWidth(), bottom);
         int column = (layout.bodyWidth() + 7) / 2;
         for (int row = top - scroll % step; row < bottom; row += step) {
             for (int i = 0; i < 2; i++) {
-                ToolkitTheme.fillRound(g, left + i * column, row, column - 7, step - 7, 6, p.recessed());
+                ToolkitTheme.fillRound(g, left + i * column, row, column - 7, step - 7, 6, p.hubSurface());
+                ToolkitTheme.outlineRound(g, left + i * column, row, column - 7, step - 7, 6, p.glassBorder());
             }
         }
         int hover = hit(mx, my);
@@ -202,7 +205,7 @@ final class OverviewGridScreen extends Screen {
         if (maxScroll() > 0) {
             int thumb = Math.max(12, layout.viewport() * layout.viewport() / (preview.height() + step));
             int ty = top + (layout.viewport() - thumb) * scroll / maxScroll();
-            g.fill(x + w - 6, ty, x + w - 4, ty + thumb, p.muted());
+            ToolkitTheme.fillRound(g, x + w - 6, ty, 2, thumb, 1, p.lightMode() ? 0x3614171F : 0x34FFFFFF);
         }
         super.extractRenderState(g, mx, my, tick);
     }

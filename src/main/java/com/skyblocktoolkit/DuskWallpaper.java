@@ -33,7 +33,7 @@ public final class DuskWallpaper {
     private static final float[] RAY_TILT = {-0.03f, 0.0f, 0.02f, 0.04f};
     private static final float[] RAY_PERIOD = {12.5f, 15.8f, 13.7f, 17.4f};
     private static final float[] RAY_PHASE = {0.15f, 0.52f, 0.81f, 0.34f};
-    private static final float[] RAY_MAX_ALPHA = {0.075f, 0.090f, 0.080f, 0.065f};
+    private static final float[] RAY_MAX_ALPHA = {0.115f, 0.140f, 0.125f, 0.110f};
     private static final int[] RAY_RGB = {0xFFA888, 0xFFB896, 0xFFA284, 0xFFBC9C};
 
     // Layer 4: Flowing waterfalls (left u: 0.718..0.735 v: 0.535..0.905, right u: 0.842..0.851 v: 0.575..0.890)
@@ -41,16 +41,18 @@ public final class DuskWallpaper {
     private static final float[] STREAK_U = {0.721f, 0.725f, 0.729f, 0.733f, 0.727f, 0.844f, 0.847f, 0.849f};
     private static final float[] STREAK_V0 = {0.538f, 0.535f, 0.540f, 0.542f, 0.536f, 0.576f, 0.575f, 0.580f};
     private static final float[] STREAK_V1 = {0.902f, 0.905f, 0.898f, 0.895f, 0.904f, 0.888f, 0.890f, 0.884f};
-    private static final float[] STREAK_PERIOD = {2.1f, 2.5f, 2.3f, 2.8f, 3.1f, 2.2f, 2.7f, 3.0f};
+    private static final float[] STREAK_PERIOD = {1.6f, 1.9f, 1.75f, 2.1f, 2.3f, 1.65f, 2.0f, 2.2f};
     private static final float[] STREAK_PHASE = {0.05f, 0.38f, 0.71f, 0.19f, 0.56f, 0.14f, 0.49f, 0.83f};
     private static final float[] STREAK_W = {0.008f, 0.010f, 0.009f, 0.008f, 0.011f, 0.006f, 0.007f, 0.006f};
+    private static final float[] STREAK_ALPHA = {0.34f, 0.42f, 0.36f, 0.28f, 0.40f, 0.26f, 0.34f, 0.24f};
 
     private static final int MIST_COUNT = 4;
     private static final float[] MIST_U = {0.722f, 0.727f, 0.732f, 0.846f};
     private static final float[] MIST_V = {0.905f, 0.915f, 0.900f, 0.885f};
-    private static final float[] MIST_PERIOD = {3.4f, 4.1f, 3.7f, 3.9f};
+    private static final float[] MIST_PERIOD = {2.8f, 3.4f, 3.0f, 3.2f};
     private static final float[] MIST_PHASE = {0.00f, 0.33f, 0.67f, 0.45f};
     private static final float[] MIST_SIZE = {0.055f, 0.068f, 0.052f, 0.044f};
+    private static final float[] MIST_ALPHA = {0.22f, 0.28f, 0.20f, 0.16f};
 
     // Layer 5: Warm beacon & shrine lantern halos
     private static final int HALO_COUNT = 3;
@@ -67,12 +69,12 @@ public final class DuskWallpaper {
     private static final float[] WISP_V = {0.72f, 0.84f, 0.68f, 0.91f, 0.94f, 0.79f};
     private static final float[] WISP_W = {0.26f, 0.32f, 0.24f, 0.34f, 0.28f, 0.30f};
     private static final float[] WISP_H = {0.10f, 0.12f, 0.09f, 0.13f, 0.11f, 0.11f};
-    private static final float[] WISP_PERIOD = {52f, 68f, 46f, 82f, 61f, 74f};
-    private static final float[] WISP_ALPHA = {0.070f, 0.085f, 0.060f, 0.095f, 0.075f, 0.065f};
+    private static final float[] WISP_PERIOD = {32f, 42f, 28f, 48f, 36f, 44f};
+    private static final float[] WISP_ALPHA = {0.115f, 0.135f, 0.105f, 0.150f, 0.125f, 0.110f};
     private static final int[] WISP_RGB = {0xFFD2DC, 0xE8C8E2, 0xFFC6CC, 0xFFD9C8, 0xDFC4E0, 0xFFCECE};
 
     // Layer 7: Gentle wind-drifting maple petals from canopy (u: 0.64..0.88, v: 0.14..0.34)
-    private static final int PETAL_COUNT = 14;
+    private static final int PETAL_COUNT = 18;
     private static final float[] PETAL_U = new float[PETAL_COUNT];
     private static final float[] PETAL_V = new float[PETAL_COUNT];
     private static final float[] PETAL_PERIOD = new float[PETAL_COUNT];
@@ -80,6 +82,7 @@ public final class DuskWallpaper {
     private static final float[] PETAL_DRIFT_U = new float[PETAL_COUNT];
     private static final float[] PETAL_DRIFT_V = new float[PETAL_COUNT];
     private static final float[] PETAL_SIZE = new float[PETAL_COUNT];
+    private static final float[] PETAL_ALPHA = new float[PETAL_COUNT];
     private static final int[] PETAL_RGB = new int[PETAL_COUNT];
 
     static {
@@ -115,11 +118,12 @@ public final class DuskWallpaper {
             float c = frac(seed);
             PETAL_U[i] = 0.64f + a * 0.24f;
             PETAL_V[i] = 0.14f + b * 0.20f;
-            PETAL_PERIOD[i] = 7.5f + c * 5.5f;
+            PETAL_PERIOD[i] = 6.5f + c * 4.5f;
             PETAL_PHASE[i] = (i / (float) PETAL_COUNT + a * 0.2f) % 1f;
             PETAL_DRIFT_U[i] = -(0.14f + b * 0.12f);
             PETAL_DRIFT_V[i] = 0.22f + c * 0.16f;
-            PETAL_SIZE[i] = 4.0f + (i % 3) * 0.8f; // 2..3px visible core
+            PETAL_SIZE[i] = 5.5f + (i % 4) * 0.56f;
+            PETAL_ALPHA[i] = 0.45f + (i % 4) * 0.10f;
             PETAL_RGB[i] = petalColors[i % petalColors.length];
         }
     }
@@ -154,7 +158,7 @@ public final class DuskWallpaper {
             float sy = screenY(STAR_V[i], v0, vSpan, h);
             if (sx < -16f || sx > w + 16f || sy < -16f || sy > h + 16f) continue;
             double wave = 0.5 + 0.5 * Math.sin((t / STAR_PERIOD[i] + STAR_PHASE[i]) * (Math.PI * 2.0));
-            float alpha = 0.12f + (float) (wave * wave) * 0.30f;
+            float alpha = 0.14f + (float) (wave * wave) * 0.44f;
             int size = Math.max(3, Math.round(STAR_SIZE[i] * uiScale));
             drawTex(g, SOFT_GLOW, sx, sy, size, size, 64, 64, 0f, argb(alpha, STAR_RGB[i]));
         }
@@ -164,7 +168,7 @@ public final class DuskWallpaper {
             float sx = screenX(RAY_U[i], u0, uSpan, w);
             float sy = screenY(RAY_V[i], v0, vSpan, h);
             double wave = 0.5 + 0.5 * Math.sin((t / RAY_PERIOD[i] + RAY_PHASE[i]) * (Math.PI * 2.0));
-            float alpha = 0.04f + (float) wave * (RAY_MAX_ALPHA[i] - 0.04f);
+            float alpha = 0.055f + (float) wave * (RAY_MAX_ALPHA[i] - 0.055f);
             int rw = Math.max(20, Math.round(RAY_W[i] * sceneW));
             int rh = Math.max(64, Math.round(RAY_H[i] * sceneH));
             drawTex(g, LIGHT_RAY, sx, sy, rw, rh, 64, 256, RAY_ANGLE_RAD + RAY_TILT[i], argb(alpha, RAY_RGB[i]));
@@ -175,7 +179,7 @@ public final class DuskWallpaper {
             float phase = (float) ((t / STREAK_PERIOD[i] + STREAK_PHASE[i]) % 1.0);
             float fadeIn = smoothstep(0f, 0.18f, phase);
             float fadeOut = smoothstep(1f, 0.76f, phase);
-            float alpha = 0.24f * fadeIn * fadeOut;
+            float alpha = STREAK_ALPHA[i] * fadeIn * fadeOut;
             float imgV = STREAK_V0[i] + phase * (STREAK_V1[i] - STREAK_V0[i]);
             float sx = screenX(STREAK_U[i], u0, uSpan, w);
             float sy = screenY(imgV, v0, vSpan, h);
@@ -186,7 +190,7 @@ public final class DuskWallpaper {
         for (int i = 0; i < MIST_COUNT; i++) {
             float phase = (float) ((t / MIST_PERIOD[i] + MIST_PHASE[i]) % 1.0);
             float envelope = (float) Math.sin(Math.PI * phase);
-            float alpha = 0.13f * envelope * envelope;
+            float alpha = MIST_ALPHA[i] * envelope * envelope;
             float imgU = MIST_U[i] + (float) Math.sin(phase * Math.PI * 2.0) * 0.003f;
             float imgV = MIST_V[i] - phase * 0.030f;
             float sx = screenX(imgU, u0, uSpan, w);
@@ -202,7 +206,7 @@ public final class DuskWallpaper {
             float sx = screenX(HALO_U[i], u0, uSpan, w);
             float sy = screenY(HALO_V[i], v0, vSpan, h);
             double wave = 0.5 + 0.5 * Math.sin((t / HALO_PERIOD[i] + HALO_PHASE[i]) * (Math.PI * 2.0));
-            float alpha = 0.07f + (float) wave * 0.07f;
+            float alpha = 0.18f + (float) wave * 0.16f;
             int size = Math.max(16, Math.round(HALO_SIZE[i] * sceneH * (0.96f + 0.06f * (float) wave)));
             drawTex(g, SOFT_GLOW, sx, sy, size, size, 64, 64, 0f, argb(alpha, HALO_RGB[i]));
         }
@@ -226,7 +230,7 @@ public final class DuskWallpaper {
         for (int i = 0; i < PETAL_COUNT; i++) {
             float phase = (float) ((t / PETAL_PERIOD[i] + PETAL_PHASE[i]) % 1.0);
             float fade = smoothstep(0f, 0.12f, phase) * smoothstep(1f, 0.72f, phase);
-            float alpha = 0.78f * fade;
+            float alpha = PETAL_ALPHA[i] * fade;
             float flutter = (float) Math.sin(phase * 11.0 + i * 1.7);
             float imgU = PETAL_U[i] + PETAL_DRIFT_U[i] * phase + flutter * 0.008f;
             float imgV = PETAL_V[i] + PETAL_DRIFT_V[i] * phase + (float) Math.cos(phase * 8.0 + i) * 0.005f;

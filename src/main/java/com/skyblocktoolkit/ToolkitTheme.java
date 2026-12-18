@@ -95,7 +95,7 @@ public final class ToolkitTheme {
     public static final int CHEF_TIMER = 0xFFF5A623;
     // Gameplay notifications stay neutral and translucent in either menu theme.
     public static final int ALERT_SURFACE = 0x6613171C, ALERT_TEXT = 0xFFE4E7EC, ALERT_MUTED = 0xFFC1C7D0;
-    public static final float MENU_TEXT_SCALE = .84f, MENU_HELP_SCALE = .72f;
+    public static final float MENU_TEXT_SCALE = .76f, MENU_HELP_SCALE = .65f;
 
     public static Component uiText(String text) {
         return Component.literal(text == null ? "" : text).withStyle(MENU_FONT);
@@ -222,11 +222,11 @@ public final class ToolkitTheme {
     }
 
     public static void brandFrame(GuiGraphicsExtractor g, int x, int y, int w, int h, boolean compact) {
-        if (!compact) g.fill(x + 138, y + 1, x + 139, y + h - 1, palette().divider());
+        if (!compact) g.fill(x + 138, y + 1, x + 139, y + h - 1, palette().glassBorder());
     }
 
     public static void brandHeader(GuiGraphicsExtractor g, int x, int y, int w, boolean compact) {
-        if (compact) g.fill(x + 1, y + 32, x + w - 1, y + 33, palette().divider());
+        if (compact) g.fill(x + 1, y + 32, x + w - 1, y + 33, palette().glassBorder());
     }
 
     public static void shadow(GuiGraphicsExtractor g, int x, int y, int w, int h, int radius) {
@@ -246,8 +246,8 @@ public final class ToolkitTheme {
 
     public static void itemBadge(GuiGraphicsExtractor g, int x, int y, int size, boolean highlighted) {
         var p = palette();
-        fillRound(g, x, y, size, size, 4, p.recessed());
-        if (highlighted) outlineRound(g, x, y, size, size, 4, p.accentTrack());
+        fillRound(g, x, y, size, size, 4, p.hubSurface());
+        outlineRound(g, x, y, size, size, 4, highlighted ? p.accentTrack() : p.glassBorder());
     }
 
     public static void circle(GuiGraphicsExtractor g, int x, int y, int size, int color) {

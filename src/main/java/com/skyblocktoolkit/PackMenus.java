@@ -83,10 +83,10 @@ public final class PackMenus {
                 || options.getWidth() != 98 || quit.getWidth() != 98
                 || options.getX() != center - 100 || quit.getX() != center + 2
                 || language.getY() != options.getY() || access.getY() != options.getY() || quit.getY() != options.getY()) return;
-        int bh = height >= 280 ? 26 : height >= 260 ? 24 : 20;
-        int mainW = 212;
-        int gap = height >= 280 ? 7 : 6;
-        int rowGap = height >= 280 ? 12 : 10;
+        int bh = height >= 280 ? 24 : height >= 260 ? 22 : 20;
+        int mainW = 204;
+        int gap = 6;
+        int rowGap = 10;
         boolean stockMain = single != null && multi != null && realms != null
                 && single.getWidth() == 200 && multi.getWidth() == 200 && realms.getWidth() == 200
                 && single.getX() == center - 100 && multi.getX() == center - 100 && realms.getX() == center - 100;
@@ -196,9 +196,10 @@ public final class PackMenus {
         var p = ToolkitTheme.palette();
         int w = screen.width, h = screen.height;
         if (Minecraft.getInstance().level == null) wallpaper(g, w, h);
-        if (!(screen instanceof TitleScreen)) g.fill(0, 0, w, h, p.menuShade());
+        int shade = (screen instanceof TitleScreen || screen instanceof PauseScreen) ? p.menuShade() : 0x78070A12;
+        if (!(screen instanceof TitleScreen)) g.fill(0, 0, w, h, shade);
         if (screen instanceof TitleScreen)
-            g.fillGradient(0, h - 34, w, h, p.menuShade() & 0xFFFFFF, p.menuShade());
+            g.fillGradient(0, h - 34, w, h, 0x00070A12, 0x78070A12);
         if (screen instanceof TitleScreen || screen instanceof PauseScreen) {
             // Derive one unified floating glass frame from the centered native controls.
             int left = w, right = 0, top = h, bottom = 0;
@@ -217,6 +218,8 @@ public final class PackMenus {
                 int x = left - padX, y = top - padY, cardW = right - left + padX * 2, height = bottom - top + padY * 2;
                 ToolkitTheme.shadow(g, x, y, cardW, height, 8);
                 ToolkitTheme.fillRound(g, x, y, cardW, height, 8, p.menuGlass());
+                ToolkitTheme.outlineRound(g, x, y, cardW, height, 8, p.glassEdge());
+                g.fill(x + 8, y + 1, x + cardW - 8, y + 2, p.lightMode() ? 0x60FFFFFF : 0x16FFFFFF);
             }
         }
     }
@@ -236,7 +239,7 @@ public final class PackMenus {
         boolean header = widget.getY() < 36;
         if (header) {
             var styled = ToolkitTheme.uiBoldText(label);
-            float scale = 1.14f;
+            float scale = 1.04f;
             int tw = ToolkitTheme.boldWidth(mc.font, label, scale);
             boolean screenTitle = screen.getTitle() != null && label.equals(cleanLabel(screen.getTitle().getString()));
             int cx = screenTitle ? screen.width / 2 : widget.getX() + widget.getWidth() / 2;
@@ -246,7 +249,7 @@ public final class PackMenus {
             return true;
         }
         var styled = ToolkitTheme.uiText(label);
-        float scale = .94f;
+        float scale = .80f;
         int tw = ToolkitTheme.uiWidth(mc.font, label, scale);
         int tx = widget.getWidth() > tw + 8 ? widget.getX() + (widget.getWidth() - tw) / 2 : widget.getX();
         int ty = widget.getY() + Math.max(0, (widget.getHeight() - 8) / 2);
@@ -266,9 +269,10 @@ public final class PackMenus {
             if (glyph == null || !(screen instanceof TitleScreen) || w < 20 || w > 26) return false;
             var p = ToolkitTheme.palette();
             boolean hot = widget.isHoveredOrFocused();
-            int fill = hot ? (p.lightMode() ? 0xFFFFFFFF : 0x26FFFFFF) : (p.lightMode() ? 0xCCFFFFFF : 0x16FFFFFF);
+            int fill = hot ? (p.lightMode() ? 0xEAFFFFFF : 0x24FFFFFF) : (p.lightMode() ? 0xB8FFFFFF : 0x14FFFFFF);
+            int rim = widget.isFocused() ? p.accent() : (p.lightMode() ? 0x2014171F : 0x14FFFFFF);
             ToolkitTheme.fillRound(g, widget.getX(), widget.getY(), w, h, 4, fill);
-            if (widget.isFocused()) ToolkitTheme.outlineRound(g, widget.getX(), widget.getY(), w, h, 4, p.accent());
+            ToolkitTheme.outlineRound(g, widget.getX(), widget.getY(), w, h, 4, rim);
             ToolkitTheme.navIcon(g, glyph, widget.getX() + (w - 12) / 2, widget.getY() + (h - 12) / 2, 12, hot ? p.accent() : p.text());
             return true;
         }
@@ -291,10 +295,10 @@ public final class PackMenus {
         int x = widget.getX(), y = widget.getY();
         boolean hover = widget.active && widget.isHoveredOrFocused();
         if (slider) {
-            float scale = .86f;
-            int baseFill = !widget.active ? (p.lightMode() ? 0x99F3F5FA : 0x88161922)
-                    : hover ? (p.lightMode() ? 0xFFFFFFFF : 0xE6222634)
-                    : (p.lightMode() ? 0xE6FFFFFF : 0xCC161922);
+            float scale = .76f;
+            int baseFill = !widget.active ? (p.lightMode() ? 0x88F3F5FA : 0x6E0D1018)
+                    : hover ? (p.lightMode() ? 0xF2FFFFFF : 0xC6181D2B)
+                    : (p.lightMode() ? 0xD4FFFFFF : 0x9E0D1018);
             ToolkitTheme.fillRound(g, x, y, w, h, 4, baseFill);
             boolean hovered = widget.active && widget.isHovered();
             if (progress > 0.01) {
@@ -309,7 +313,8 @@ public final class PackMenus {
             g.fill(x + 8, y + h - 2, x + w - 8, y + h, railColor);
             int barW = (int) Math.round((w - 16) * progress);
             if (barW > 0) g.fill(x + 8, y + h - 2, x + 8 + barW, y + h, barColor);
-            if (widget.isFocused()) ToolkitTheme.outlineRound(g, x, y, w, h, 4, p.accent());
+            int rim = widget.isFocused() ? p.accent() : (p.lightMode() ? 0x1E14171F : 0x18FFFFFF);
+            ToolkitTheme.outlineRound(g, x, y, w, h, 4, rim);
             int ink = widget.active ? p.text() : p.muted();
             int split = label.indexOf(": ");
             if (split > 0 && split + 2 < label.length()) {
@@ -327,33 +332,37 @@ public final class PackMenus {
             var text = ToolkitTheme.uiText(label);
             int textWidth = mc.font.width(text);
             float fit = Math.min(scale, (w - 18f) / Math.max(1, textWidth));
-            if (fit < .72f) return false;
+            if (fit < .66f) return false;
             ToolkitTheme.drawStyled(g, mc.font, text, x + Math.round((w - textWidth * fit) / 2), y + (h - 8) / 2, ink, fit, false);
             return true;
         }
         boolean cardScreen = screen instanceof TitleScreen || screen instanceof PauseScreen;
         var text = primary ? ToolkitTheme.uiBoldText(label) : ToolkitTheme.uiText(label);
         int textWidth = mc.font.width(text);
-        float maxScale = cardScreen ? .88f : .86f;
+        float maxScale = cardScreen ? .78f : .76f;
         boolean leading = screen instanceof OptionsScreen && glyph != null && !primary
-                && textWidth * .76f <= w - 42f;
+                && textWidth * .72f <= w - 42f;
         float scale = Math.min(maxScale, (w - (leading ? 42f : 18f)) / Math.max(1, textWidth));
-        if (scale < .74f) return false;
+        if (scale < .66f) return false;
         int fill;
+        int rim;
         if (primary) {
-            fill = hover ? p.accent() : p.accentTrack();
+            fill = hover ? ((p.accent() & 0xFFFFFF) | 0xE6000000) : ((p.accentTrack() & 0xFFFFFF) | 0xD2000000);
+            rim = widget.isFocused() ? p.text() : 0x28FFFFFF;
         } else if (cardScreen) {
-            fill = !widget.active ? (p.lightMode() ? 0x88EAEFF7 : 0x0CFFFFFF)
-                    : hover ? (p.lightMode() ? 0xFFFFFFFF : 0x26FFFFFF)
-                    : (p.lightMode() ? 0xCCFFFFFF : 0x16FFFFFF);
+            fill = !widget.active ? (p.lightMode() ? 0x78EAEFF7 : 0x0AFFFFFF)
+                    : hover ? (p.lightMode() ? 0xEAFFFFFF : 0x24FFFFFF)
+                    : (p.lightMode() ? 0xB8FFFFFF : 0x14FFFFFF);
+            rim = widget.isFocused() ? p.accent() : (p.lightMode() ? 0x2014171F : 0x14FFFFFF);
         } else {
-            fill = !widget.active ? (p.lightMode() ? 0x99F3F5FA : 0x88161922)
-                    : hover ? (p.lightMode() ? 0xFFFFFFFF : 0xE6222634)
-                    : (p.lightMode() ? 0xE6FFFFFF : 0xCC161922);
+            fill = !widget.active ? (p.lightMode() ? 0x88F3F5FA : 0x6E0D1018)
+                    : hover ? (p.lightMode() ? 0xF2FFFFFF : 0xC6181D2B)
+                    : (p.lightMode() ? 0xD4FFFFFF : 0x9E0D1018);
+            rim = widget.isFocused() ? p.accent() : (p.lightMode() ? 0x1E14171F : 0x18FFFFFF);
         }
         int ink = primary ? p.onAccent() : widget.active ? p.text() : p.muted();
         ToolkitTheme.fillRound(g, x, y, w, h, 4, fill);
-        if (widget.isFocused()) ToolkitTheme.outlineRound(g, x, y, w, h, 4, primary ? p.text() : p.accent());
+        ToolkitTheme.outlineRound(g, x, y, w, h, 4, rim);
         int split = !primary && glyph == null && w >= 120 && (widget instanceof CycleButton || screen instanceof OptionsScreen || screen instanceof OptionsSubScreen)
                 ? label.indexOf(": ") : -1;
         if (split > 0 && split + 2 < label.length()) {
@@ -379,11 +388,14 @@ public final class PackMenus {
         return ToolkitButton.launcher(x, y, w, h, press, (g, hover) -> {
             var p = ToolkitTheme.palette();
             var font = Minecraft.getInstance().font;
-            ToolkitTheme.fillRound(g, x, y, w, h, 4, hover ? p.hover() : (p.lightMode() ? 0xE6FFFFFF : 0xCC12141B));
+            int bg = hover ? (p.lightMode() ? 0xEAFFFFFF : 0xB8181D2B)
+                    : (p.lightMode() ? 0xCCFFFFFF : 0x940C0F17);
+            ToolkitTheme.fillRound(g, x, y, w, h, 4, bg);
+            ToolkitTheme.outlineRound(g, x, y, w, h, 4, p.glassEdge());
             int iconSize = Math.min(11, h - 6);
             int padX = 6;
             g.blit(LOGO, x + padX, y + (h - iconSize) / 2, x + padX + iconSize, y + (h + iconSize) / 2, 0f, 1f, 0f, 1f);
-            float labelScale = w < 98 ? .82f : .86f;
+            float labelScale = .76f;
             int labelX = x + padX + iconSize + 4;
             ToolkitTheme.boldLabel(g, font, "Complexify", labelX, y + (h - 8) / 2, w - (labelX - x) - 18, p.text(), labelScale);
             ToolkitTheme.navIcon(g, "utils", x + w - 15, y + (h - 10) / 2, 10, hover ? p.accent() : p.muted());

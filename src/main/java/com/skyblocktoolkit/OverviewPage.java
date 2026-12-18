@@ -32,7 +32,7 @@ final class OverviewPage {
     private record Card(String title, String value, String footer,
                         ItemStack icon, List<Row> rows, boolean warning, boolean positive) {}
 
-    private static final float ROW_SCALE = .72f;
+    static final float ROW_SCALE = .64f;
 
     record Tile(String id, String title, int left, int top, int width, int height) {
         int bottom() { return top + height; }
@@ -315,9 +315,10 @@ final class OverviewPage {
             return;
         }
         if (tile.id().equals(EMPTY)) {
-            ToolkitTheme.fillRound(g, x, y, w, h, 6, hot ? p.hover() : p.surface());
-            ToolkitTheme.boldLabel(g, f, "Pin your first tracker", x + 12, y + 10, w - 24, p.text(), .94f);
-            text(g, f, "Choose what appears here. Your HUD stays the same.", x + 12, y + 27, w - 24, p.muted(), .75f);
+            ToolkitTheme.fillRound(g, x, y, w, h, 6, hot ? p.hubHover() : p.hubSurface());
+            ToolkitTheme.outlineRound(g, x, y, w, h, 6, p.glassBorder());
+            ToolkitTheme.boldLabel(g, f, "Pin your first tracker", x + 12, y + 11, w - 24, p.text(), .82f);
+            text(g, f, "Choose what appears here. Your HUD stays the same.", x + 12, y + 26, w - 24, p.muted(), .65f);
             return;
         }
         int cardIndex = index - (bannerVisible ? 1 : 0);
@@ -327,11 +328,11 @@ final class OverviewPage {
         int accent = measured.accent();
         boolean minimal = cell.look() == OverviewGrid.Look.MINIMAL;
         boolean tinted = cell.look() == OverviewGrid.Look.TINTED;
-        ToolkitTheme.fillRound(g, x, y, w, h, 6, hot ? p.hover() : minimal ? p.recessed() : p.surface());
+        ToolkitTheme.fillRound(g, x, y, w, h, 6, hot ? p.hubHover() : p.hubSurface());
         if (tinted) {
-            ToolkitTheme.fillRound(g, x, y, w, h, 6, (accent & 0xFFFFFF) | 0x16000000);
-            ToolkitTheme.outlineRound(g, x, y, w, h, 6, p.divider());
+            ToolkitTheme.fillRound(g, x, y, w, h, 6, (accent & 0xFFFFFF) | 0x14000000);
         }
+        ToolkitTheme.outlineRound(g, x, y, w, h, 6, p.glassBorder());
         boolean small = compact || cell.h() == 1;
         int badge = small ? 21 : 28;
         int inset = small ? 8 : 12;
@@ -339,27 +340,27 @@ final class OverviewPage {
         int tx = x + inset + (minimal ? 2 : badge + 7), space = x + (inline ? w / 2 : w) - tx - 16;
         int valueColor = c.warning() ? p.error() : c.positive() ? p.moneyText() : p.text();
         if (!minimal) {
-            ToolkitTheme.fillRound(g, x + inset, y + inset, badge, badge, 4, (accent & 0xFFFFFF) | 0x21000000);
+            ToolkitTheme.fillRound(g, x + inset, y + inset, badge, badge, 4, (accent & 0xFFFFFF) | 0x20000000);
             ToolkitTheme.drawItem(g, c.icon(), x + inset + 3, y + inset + 3, badge - 6);
         }
-        ToolkitTheme.boldLabel(g, f, c.title(), tx, y + inset, space, accent, small ? .75f : .88f);
-        ToolkitTheme.boldLabel(g, f, c.value(), tx, y + inset + (small ? 10 : 14), space,
-                valueColor, small ? .94f : 1.22f);
+        ToolkitTheme.boldLabel(g, f, c.title(), tx, y + inset, space, accent, small ? .68f : .72f);
+        ToolkitTheme.boldLabel(g, f, c.value(), tx, y + inset + (small ? 10 : 13), space,
+                valueColor, small ? .86f : 1.08f);
         chevron(g, x + w - inset - 2, y + inset + badge / 2, hot ? p.accent() : p.muted());
 
         if (cell.h() == 1) {
             if (inline) {
                 int count = Math.min(3, measured.lines().size());
                 int pitch = compact ? 9 : ROW_HEIGHT;
-                g.fill(x + w / 2, y + 5, x + w / 2 + 1, y + h - 5, p.divider());
+                g.fill(x + w / 2, y + 6, x + w / 2 + 1, y + h - 6, p.glassBorder());
                 drawRows(g, f, measured, x + w / 2 + inset, x + w - inset - 8, y + (h - count * pitch) / 2 + 1,
                         pitch, count, clipTop, clipBottom);
             }
-            if (!compact) text(g, f, c.footer(), x + inset, y + 32, (inline ? w / 2 : w) - inset * 2, p.muted(), .69f);
+            if (!compact) text(g, f, c.footer(), x + inset, y + 32, (inline ? w / 2 : w) - inset * 2, p.muted(), .62f);
             return;
         }
         int top = y + (compact ? 31 : 45);
-        g.fill(x + inset, top, x + w - inset, top + 1, p.divider());
+        g.fill(x + inset, top, x + w - inset, top + 1, p.glassBorder());
         if (measured.lines().isEmpty() && !(tile.id().equals(OverviewPins.TREASURE) && treasureProgress >= 0)) {
             String hint = switch (tile.id()) {
                 case OverviewPins.CHEFS -> "Configure chef alerts";
@@ -370,13 +371,14 @@ final class OverviewPage {
                 }
                 default -> "Manage banks and alerts";
             };
-            text(g, f, hint, x + inset, top + (compact ? 8 : 13), w - inset * 2, accent, .79f);
+            text(g, f, hint, x + inset, top + (compact ? 8 : 13), w - inset * 2, accent, .70f);
         } else if (measured.lines().isEmpty()) {
             int meterY = top + (compact ? 9 : 13);
-            ToolkitTheme.progressBar(g, x + inset, meterY, w - inset * 2, 4, 2, treasureProgress, p.track(), accent);
+            int barTrack = p.lightMode() ? 0x1C14171F : 0x1AFFFFFF;
+            ToolkitTheme.progressBar(g, x + inset, meterY, w - inset * 2, 3, 1, treasureProgress, barTrack, accent);
             int pct = (int) (treasureProgress * 100);
-            text(g, f, "2h cycle", x + inset, meterY + 8, w - inset * 2 - 28, p.muted(), .7f);
-            text(g, f, pct + "%", x + w - inset - 18, meterY + 8, 21, accent, .7f);
+            text(g, f, "2h cycle", x + inset, meterY + 8, w - inset * 2 - 28, p.muted(), .64f);
+            text(g, f, pct + "%", x + w - inset - 18, meterY + 8, 21, accent, .64f);
         }
         int footerY = y + h - (compact ? 11 : 14);
         int rowStart = top + (compact ? 3 : 6);
@@ -388,12 +390,13 @@ final class OverviewPage {
         }
         drawRows(g, f, measured, x + inset, x + w - inset, rowStart, pitch, limit, clipTop, clipBottom);
         String footer = limit == measured.lines().size() ? c.footer() : "+" + (measured.lines().size() - limit) + " more · hover for details";
-        text(g, f, footer, x + inset, footerY, w - inset * 2, c.warning() ? p.error() : p.muted(), .69f);
+        text(g, f, footer, x + inset, footerY, w - inset * 2, c.warning() ? p.error() : p.muted(), .62f);
     }
 
     private static void drawRows(GuiGraphicsExtractor g, Font f, MeasuredCard measured, int left, int right,
                                  int rowStart, int pitch, int limit, int clipTop, int clipBottom) {
         var p = ToolkitTheme.palette();
+        int barTrack = p.lightMode() ? 0x1C14171F : 0x1AFFFFFF;
         for (int i = 0; i < limit; i++) {
             int rowY = rowStart + i * pitch;
             if (rowY + 9 <= clipTop || rowY >= clipBottom) continue;
@@ -401,7 +404,7 @@ final class OverviewPage {
             if (line.fill() >= 0 && measured.meterWidth() > 0) {
                 int barX = right - measured.columnWidth() - 5 - measured.meterWidth();
                 ToolkitTheme.progressBar(g, barX, rowY + 2, measured.meterWidth(), 3, 1, line.fill(),
-                        p.track(), line.color() == p.error() ? p.error() : measured.accent());
+                        barTrack, line.color() == p.error() ? p.error() : measured.accent());
             }
             ToolkitTheme.drawStyled(g, f, line.name(), left, rowY, p.muted(), ROW_SCALE, false);
             ToolkitTheme.drawStyled(g, f, line.value(), right - line.width(), rowY, line.color(), ROW_SCALE, false);
@@ -414,29 +417,24 @@ final class OverviewPage {
         int sky = p.islandSky();
         ToolkitTheme.fillRound(g, x, y, w, h, 6, sky);
         // Keep the island's aspect ratio. Fade the sky into the numbers on the left.
-        g.blit(ISLAND, start, y, x + w, y + h, 0f, 1f, 0f, 1f);
+        g.blit(ISLAND, start, y + 1, x + w - 1, y + h - 1, 0f, 1f, 0f, 1f);
         g.pose().pushMatrix();
         g.pose().translate(start, y + h);
         g.pose().rotate((float) (-Math.PI / 2));
         g.fillGradient(0, 0, h, imageWidth / 2, sky, sky & 0xFFFFFF);
         g.pose().popMatrix();
-        for (int i = 0; i < 4; i++) {
-            int cut = i == 0 ? 5 : 4 - i;
-            g.fill(x + w - cut, y + i, x + w, y + i + 1, p.panel());
-            g.fill(x + w - cut, y + h - i - 1, x + w, y + h - i, p.panel());
-        }
-        if (hot) ToolkitTheme.outlineRound(g, x, y, w, h, 6, p.accent());
+        ToolkitTheme.outlineRound(g, x, y, w, h, 6, hot ? p.accent() : p.glassBorder());
         int left = x + (compact ? 10 : 15);
         int space = Math.max(12, start + imageWidth * 2 / 5 - left);
         int middle = y + h / 2;
-        int header = middle - (compact ? 18 : 26);
+        int header = middle - (compact ? 18 : 25);
         ToolkitTheme.drawItem(g, ToolkitTheme.iconStack(bannerTarget.equals(SESSION) ? Items.EMERALD : Items.COMPASS),
-                left, header - 1, compact ? 9 : 12);
-        ToolkitTheme.boldLabel(g, f, bannerTitle, left + (compact ? 12 : 16), header, space - 18,
-                p.islandMuted(), compact ? .75f : .9f);
-        float size = Math.min(compact ? 1.32f : 2.05f, space / (float) Math.max(1, f.width(ToolkitTheme.uiBoldText(headline))));
-        ToolkitTheme.boldLabel(g, f, headline, left, middle - (compact ? 8 : 10), space, p.islandText(), size);
-        text(g, f, subtitle, left, middle + (compact ? 9 : 16), space, p.islandHighlight(), compact ? .76f : .86f);
+                left, header - 1, compact ? 9 : 11);
+        ToolkitTheme.boldLabel(g, f, bannerTitle, left + (compact ? 12 : 15), header, space - 18,
+                p.islandMuted(), compact ? .70f : .78f);
+        float size = Math.min(compact ? 1.24f : 1.78f, space / (float) Math.max(1, f.width(ToolkitTheme.uiBoldText(headline))));
+        ToolkitTheme.boldLabel(g, f, headline, left, middle - (compact ? 7 : 9), space, p.islandText(), size);
+        text(g, f, subtitle, left, middle + (compact ? 9 : 15), space, p.islandHighlight(), compact ? .68f : .76f);
     }
 
     String details(int index) {

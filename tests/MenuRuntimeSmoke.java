@@ -155,7 +155,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             for (String value : java.util.List.of("320/2500", "14:52", "207.36M")) {
                 var styled = ToolkitTheme.uiText(value);
                 int width = OverviewPage.valueWidth(mc.font, value);
-                check(ToolkitTheme.ellipsize(mc.font, styled, width, .72f).equals(value),
+                check(ToolkitTheme.ellipsize(mc.font, styled, width, OverviewPage.ROW_SCALE).equals(value),
                         "Fractional widths preserve complete Overview values");
             }
             cfg.liveFishPrices = false;
