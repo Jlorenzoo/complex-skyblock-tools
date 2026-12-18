@@ -274,7 +274,7 @@ public final class ToolkitMod implements ClientModInitializer {
                     new CommandRoute("utils",6,null),
                     new CommandRoute("keybinds",6,"Keybinds"),
                     new CommandRoute("blackout",6,"Display & AFK"),
-                    new CommandRoute("chat",6,"Chat & tooltips"),
+                    new CommandRoute("chat",6,"Chat"),
                     new CommandRoute("auction",6,"Sounds"),
                     new CommandRoute("sounds",6,"Sounds"),
                     new CommandRoute("startup",6,"Updates"),

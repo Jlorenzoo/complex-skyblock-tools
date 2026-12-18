@@ -107,9 +107,9 @@ public final class ToolkitScreen extends Screen {
             new SubTab("Trackers", "Track", "Toggle what Complexify tracks across farming, fishing & XP"),
             new SubTab("Bank tracker", "Bank", "Per-island gold shard banks, groups & low alerts")),
         3, List.of(
-            new SubTab("Regular", "Regular", "Fishing earnings window, alerts & catch popup"),
-            new SubTab("Void Rod", "Void", seasonalSubtitle("void_rod", "Seasonal Fishing Rod · Bossbar depth & line-snap cues")),
-            new SubTab("Oni Rod", "Oni", seasonalSubtitle("oni_rod", "Seasonal Fishing Rod · Cursed Energy chime"))),
+            new SubTab("Regular", "Regular", "Bite sound, depleted area alert, earnings & catch popup"),
+            new SubTab("Void Rod", "Void", seasonalSubtitle("void_rod", "Seasonal Fishing Rod · Bossbar depth, line-snap & sounds")),
+            new SubTab("Oni Rod", "Oni", seasonalSubtitle("oni_rod", "Seasonal Fishing Rod · Cursed Energy chime & sounds"))),
         1, List.of(
             new SubTab("Timers & alerts", "Timers", "Money & XP timers, appearance & alert banners"),
             new SubTab("Coconuts", "Coconuts", "Sound, banners & minimum boost threshold"),
@@ -122,9 +122,10 @@ public final class ToolkitScreen extends Screen {
             new SubTab(FISH_TAB, FISH_TAB, "Shop prices, player shops & price history"),
             new SubTab("Shared", "Sync", "Automatic updates for everyone using the mod")),
         6, List.of(
+            new SubTab("Sounds", "Audio", "Sound Library, volumes & auction sale alerts"),
             new SubTab("Keybinds", "Keys", "Global keybinds & tooltip copy"),
             new SubTab("Display & AFK", "AFK", "Clear Harvest, fullbright, potion icons & AFK blackout"),
-            new SubTab("Chat & Sounds", "Chat", "Chat copy, appearance, sale alerts & Sound Library"),
+            new SubTab("Chat", "Chat", "Chat drag-select, copy, pause & appearance"),
             new SubTab("Updates", "Update", "Auto-join, resource packs & mod updates")));
 
     private record Category(int page, String title, String compact, String icon) {}
@@ -159,7 +160,16 @@ public final class ToolkitScreen extends Screen {
         this.parent = parent;
         if (page == 3 && "Current Haul".equals(topic)) { this.page = HAUL_PAGE; topic = null; }
         else this.page = routePage(page);
-        if (this.page == 4 && "Events".equals(topic)) subPage = "Events";
+        if (this.page == 4 && topic != null) {
+            subPage = switch (topic) {
+                case "Events" -> "Events";
+                case "Bone Leggings", "Bone Pants" -> "Bone Leggings";
+                case "Cooldowns", "Seasonal cooldowns", "Rune cooldowns" -> "Rune cooldowns";
+                case "Treasure", "Treasure chests" -> "Treasure chests";
+                case "Chef", "Chef timer" -> "Chef timer";
+                default -> subPage;
+            };
+        }
         String resolved = resolveTopic(this.page, topic);
         if (resolved != null) selectedTopics.put(this.page, resolved);
         refreshMarketOnOpen(this.page);
@@ -175,6 +185,15 @@ public final class ToolkitScreen extends Screen {
         var s = new ToolkitScreen(parent, targetPage);
         if (view.topics() != null) view.topics().forEach((pg, t) -> { if (pg != null) { String r = resolveTopic(pg, t); if (r != null) s.selectedTopics.put(pg, r); } });
         s.subPage = view.subPage();
+        if (s.subPage != null) {
+            if (s.page == 6 && "Sound Library & alerts".equals(s.subPage)) {
+                s.selectedTopics.put(6, "Sounds");
+                s.subPage = null;
+            } else if ((s.page == 3 && ("Sounds & volume".equals(s.subPage) || "Sounds & previews".equals(s.subPage) || "Chime sounds & previews".equals(s.subPage)))
+                    || (s.page == 1 && "Sound & previews".equals(s.subPage))) {
+                s.subPage = null;
+            }
+        }
         s.detailReturn = view.detailReturn();
         if (s.detailReturn == null && s.subPage != null) {
             s.detailReturn = new MenuPlace(s.page, s.activeTopic(), null, Math.max(0, view.subPageSavedScroll()));
@@ -232,7 +251,8 @@ public final class ToolkitScreen extends Screen {
             case "Treasure chests" -> "Treasure";
             case "Chef timer" -> "Chef";
             case "Display & Blackout (AFK)" -> "Display & AFK";
-            case "Chat & tooltips", "Sounds", "Auction & sounds" -> "Chat & Sounds";
+            case "Chat & tooltips", "Chat & Sounds" -> "Chat";
+            case "Sounds", "Auction & sounds" -> "Sounds";
             case "Startup & updates" -> "Updates";
             default -> raw;
         };
@@ -944,47 +964,35 @@ public final class ToolkitScreen extends Screen {
     private void fishing() {
         var f = ToolkitMod.FISHING; var fc = f.settings(); var tk = ToolkitConfig.get();
         if (topic("Regular")) {
-            if (inMain()) {
-                setting("Earnings window", 16, () -> fc.earningsWindow == 60 ? "60 seconds" : "5 minutes", () -> fc.earningsWindow = fc.earningsWindow == 60 ? 300 : 60, ToolkitTheme.iconStack(Items.CLOCK));
-                toggleWithDetail("Depleted area", null, 40, () -> fc.warningEnabled, () -> { fc.warningEnabled = !fc.warningEnabled; f.warningChanged(); },
-                    "Sounds", page, "Regular", "Sounds & volume", ToolkitTheme.iconStack(Items.BELL));
-                toggleWithDetail("Catch popup", null, 64, () -> tk.catchPopupHud, () -> tk.catchPopupHud = !tk.catchPopupHud,
-                    "Edit", 4, null, "Catch popup", ToolkitTheme.iconStack(Items.TROPICAL_FISH));
-                link("Edit fish prices", 88, PRICES_PAGE, "Fish (/pw)");
-            }
-            if (inSub("Sounds & volume")) {
-                biteSoundBlock(16);
-                soundBlock("Depleted alert sound", 64, ToolkitAudio.Cue.DEPLETED);
-            }
+            sectionHeading("Bite & alert sounds", 16);
+            biteSoundBlock(30);
+            toggle("Depleted area", "Alert when your fishing spot is overfished.", 80, () -> fc.warningEnabled, () -> { fc.warningEnabled = !fc.warningEnabled; f.warningChanged(); }, ToolkitTheme.iconStack(Items.BELL));
+            soundBlock("Depleted alert sound", 104, ToolkitAudio.Cue.DEPLETED);
+            sectionHeading("Earnings & catch popup", 156);
+            setting("Earnings window", 170, () -> fc.earningsWindow == 60 ? "60 seconds" : "5 minutes", () -> fc.earningsWindow = fc.earningsWindow == 60 ? 300 : 60, ToolkitTheme.iconStack(Items.CLOCK));
+            toggleWithDetail("Catch popup", null, 194, () -> tk.catchPopupHud, () -> tk.catchPopupHud = !tk.catchPopupHud,
+                "Edit", 4, null, "Catch popup", ToolkitTheme.iconStack(Items.TROPICAL_FISH));
+            link("Edit fish prices", 218, PRICES_PAGE, "Fish (/pw)");
         }
         if (topic("Void Rod")) {
-            if (inMain()) {
-                toggle("Ready to reel", "Play alert when the depth meter stops going down.", 16, () -> fc.depthEnabled, () -> fc.depthEnabled = !fc.depthEnabled, ToolkitTheme.customModelStack(Items.FISHING_ROD, 50f));
-                toggle("Snapped line (Void Rod)", "Alert when the Void Rod fishing line snaps.", 42, () -> fc.snapEnabled, () -> fc.snapEnabled = !fc.snapEnabled, ToolkitTheme.iconStack(Items.FISHING_ROD));
-                drill("Sounds & volume", 68, () -> tk.audioChoice(ToolkitAudio.Cue.READY).label, "Sounds & previews");
-                label(() -> {
-                    double obs = f.observedBossbarDepth();
-                    return Double.isFinite(obs)
-                        ? String.format(Locale.ROOT, "Bossbar depth: %.1f blocks · alerts when it stops", obs)
-                        : "Reads bossbar depth automatically — alerts when it stops going down";
-                }, 96, ToolkitTheme.palette().muted(), ToolkitTheme.MENU_HELP_SCALE / ToolkitTheme.MENU_TEXT_SCALE);
-            }
-            if (inSub("Sounds & previews")) {
-                soundBlock("Ready alert sound", 16, ToolkitAudio.Cue.READY);
-                soundBlock("Snap alert sound", 64, ToolkitAudio.Cue.SNAP);
-            }
+            toggle("Ready to reel", "Play alert when the depth meter stops going down.", 16, () -> fc.depthEnabled, () -> fc.depthEnabled = !fc.depthEnabled, ToolkitTheme.customModelStack(Items.FISHING_ROD, 50f));
+            soundBlock("Ready alert sound", 42, ToolkitAudio.Cue.READY);
+            toggle("Snapped line (Void Rod)", "Alert when the Void Rod fishing line snaps.", 92, () -> fc.snapEnabled, () -> fc.snapEnabled = !fc.snapEnabled, ToolkitTheme.iconStack(Items.FISHING_ROD));
+            soundBlock("Snap alert sound", 118, ToolkitAudio.Cue.SNAP);
+            label(() -> {
+                double obs = f.observedBossbarDepth();
+                return Double.isFinite(obs)
+                    ? String.format(Locale.ROOT, "Bossbar depth: %.1f blocks · alerts when it stops", obs)
+                    : "Reads bossbar depth automatically — alerts when it stops going down";
+            }, 168, ToolkitTheme.palette().muted(), ToolkitTheme.MENU_HELP_SCALE / ToolkitTheme.MENU_TEXT_SCALE);
         }
         if (topic("Oni Rod")) {
-            if (inMain()) {
-                toggleWithDetail("Oni Rod full-energy chime", "Two rising cues lead into the full-energy chime.", 16,
-                    () -> fc.oniEnergyAlert, () -> fc.oniEnergyAlert = !fc.oniEnergyAlert, "Sounds", page, "Oni Rod", "Chime sounds & previews", ToolkitTheme.iconStack(Items.BLAZE_POWDER));
-                link("Edit fish prices", 40, PRICES_PAGE, "Fish (/pw)");
-            }
-            if (inSub("Chime sounds & previews")) {
-                soundBlock("Two away sound", 16, ToolkitAudio.Cue.ONI_TWO);
-                soundBlock("One away sound", 64, ToolkitAudio.Cue.ONI_ONE);
-                soundBlock("Full energy sound", 112, ToolkitAudio.Cue.ONI_FULL);
-            }
+            toggle("Oni Rod full-energy chime", "Two rising cues lead into the full-energy chime.", 16,
+                () -> fc.oniEnergyAlert, () -> fc.oniEnergyAlert = !fc.oniEnergyAlert, ToolkitTheme.iconStack(Items.BLAZE_POWDER));
+            soundBlock("Two away sound", 42, ToolkitAudio.Cue.ONI_TWO);
+            soundBlock("One away sound", 90, ToolkitAudio.Cue.ONI_ONE);
+            soundBlock("Full energy sound", 138, ToolkitAudio.Cue.ONI_FULL);
+            link("Edit fish prices", 190, PRICES_PAGE, "Fish (/pw)");
         }
     }
 
@@ -1015,18 +1023,13 @@ public final class ToolkitScreen extends Screen {
             }
         }
         if (topic("Coconuts")) {
-            if (inMain()) {
-                var coco = ToolkitTheme.customModelStack(Items.COOKIE, 25f);
-                toggleCell("Coconut sound", 16, 0, () -> tk.coconutSoundEnabled, () -> tk.coconutSoundEnabled = !tk.coconutSoundEnabled, coco);
-                toggleCell("Coconut banner", 16, 1, () -> tk.coconutVisualAlert, () -> tk.coconutVisualAlert = !tk.coconutVisualAlert, coco);
-                toggle("Coconut screen flash", 40, () -> tk.coconutFlash, () -> tk.coconutFlash = !tk.coconutFlash, ToolkitTheme.iconStack(Items.GLOWSTONE_DUST));
-                thresholdField(64);
-                drill("Sound & previews", 88, () -> tk.audioChoice(ToolkitAudio.Cue.COCONUT).label, "Sound & previews");
-            }
-            if (inSub("Sound & previews")) {
-                soundBlock("Coconut alert sound", 16, ToolkitAudio.Cue.COCONUT);
-                button("Preview coconut", 64, VisualAlertOverlay::previewCoconutAlert);
-            }
+            var coco = ToolkitTheme.customModelStack(Items.COOKIE, 25f);
+            toggleCell("Coconut sound", 16, 0, () -> tk.coconutSoundEnabled, () -> tk.coconutSoundEnabled = !tk.coconutSoundEnabled, coco);
+            toggleCell("Coconut banner", 16, 1, () -> tk.coconutVisualAlert, () -> tk.coconutVisualAlert = !tk.coconutVisualAlert, coco);
+            toggle("Coconut screen flash", 40, () -> tk.coconutFlash, () -> tk.coconutFlash = !tk.coconutFlash, ToolkitTheme.iconStack(Items.GLOWSTONE_DUST));
+            thresholdField(64);
+            soundBlock("Coconut alert sound", 92, ToolkitAudio.Cue.COCONUT);
+            button("Preview coconut", 142, VisualAlertOverlay::previewCoconutAlert);
         }
         if (topic("History")) boosterHistory();
     }
@@ -1238,16 +1241,26 @@ public final class ToolkitScreen extends Screen {
             link("Keyboard shortcuts", 222, 6, "Keybinds");
             if (searchTopic != null) toggle("Light mode", 250, () -> cfg.lightMode, () -> { cfg.lightMode = !cfg.lightMode; cfg.save(); rebuildWidgets(); });
         }
-        if (topic("Chat & Sounds")) {
+        if (topic("Sounds")) {
+            sectionHeading("Sound Library", 16);
+            dropdown("Alert event", 30, () -> audioCue.label, a -> openDropdown(a, List.of(ToolkitAudio.Cue.values()), audioCue, c -> c.label, c -> audioCue = c));
+            if (audioCue == ToolkitAudio.Cue.BITE) {
+                biteSoundBlock(54);
+            } else {
+                soundBlock("Alert sound", 54, audioCue);
+            }
+            sectionHeading("Auction sale alerts", 108);
+            toggle("Sale alert", 122, () -> cfg.ahSoundEnabled, () -> cfg.ahSoundEnabled = !cfg.ahSoundEnabled);
+            dropdown("Auction sound", 146, () -> cfg.audioChoice(ToolkitAudio.Cue.AUCTION).label, a -> openAudioSamples(a, ToolkitAudio.Cue.AUCTION));
+            slider("Sale alert volume", 170, cfg.ahSoundVolume, 1, v -> cfg.ahSoundVolume = v);
+            button("Preview sale sound", 196, AhSaleNotifier::playPreviewSound);
+        }
+        if (topic("Chat")) {
             if (inMain()) {
                 toggleWithDetail("Chat selection", "Drag to select · Ctrl+C / Cmd+C to copy", 16,
-                    () -> cfg.chatEnabled, () -> cfg.chatEnabled = !cfg.chatEnabled, "Style", page, "Chat & Sounds", "Chat appearance");
+                    () -> cfg.chatEnabled, () -> cfg.chatEnabled = !cfg.chatEnabled, "Style", page, "Chat", "Chat appearance");
                 toggle("Select word", "Double-click selects a word; triple-click selects a line.", 48, () -> cfg.wordSelect, () -> cfg.wordSelect = !cfg.wordSelect);
                 toggle("Pause chat while selecting", "Freeze incoming chat scroll while hovering, dragging, or selecting text.", 74, () -> cfg.chatPauseOnSelect, () -> cfg.chatPauseOnSelect = !cfg.chatPauseOnSelect);
-                sectionHeading("Auction & sounds", 106);
-                toggle("Sale alert", 122, () -> cfg.ahSoundEnabled, () -> cfg.ahSoundEnabled = !cfg.ahSoundEnabled);
-                slider("Volume", 146, cfg.ahSoundVolume, 1, v -> cfg.ahSoundVolume = v);
-                drill("Sound Library & alerts", 174, () -> cfg.audioChoice(ToolkitAudio.Cue.AUCTION).label, "Sound Library & alerts");
             }
             if (inSub("Chat appearance")) {
                 setting("Highlight color", 16, cfg::highlightName, cfg::cycleHighlight);
@@ -1256,16 +1269,6 @@ public final class ToolkitScreen extends Screen {
                 slider("Chat width", 92, opts.chatWidth().get(), 1, v -> { opts.chatWidth().set(v); opts.save(); });
                 slider("Chat opacity", 118, opts.chatOpacity().get(), 1, v -> { opts.chatOpacity().set(v); opts.save(); });
                 label("Hold Tab over an item to pin its tooltip and copy with Ctrl+C.", 148);
-            }
-            if (inSub("Sound Library & alerts")) {
-                soundBlock("Auction sound", 16, ToolkitAudio.Cue.AUCTION);
-                sectionHeading("Sound Library", 68);
-                dropdown("Alert event", 82, () -> audioCue.label, a -> openDropdown(a, List.of(ToolkitAudio.Cue.values()), audioCue, c -> c.label, c -> audioCue = c));
-                if (audioCue == ToolkitAudio.Cue.BITE) {
-                    biteSoundBlock(106);
-                } else {
-                    soundBlock("Alert sound", 106, audioCue);
-                }
             }
         }
         if (topic("Updates")) {

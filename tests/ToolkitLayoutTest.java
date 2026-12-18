@@ -71,10 +71,11 @@ public final class ToolkitLayoutTest {
      ||ToolkitSearch.find("keybinds chest scan & details key").stream().noneMatch(e->e.page()==6&&e.section().equals("Keybinds"))
      ||ToolkitSearch.find("earnings details key").stream().noneMatch(e->e.setting().equals("Chest scan & details key")))
    throw new AssertionError("Updated keybind labels must live in Utilities / Keybinds (page 6)");
-  if(ToolkitSearch.find("alert event").stream().noneMatch(e->e.page()==6&&e.section().equals("Chat & Sounds")))
-   throw new AssertionError("Sound Library merged into Utilities / Chat & Sounds (page 6)");
-  if(ToolkitSearch.find("depleted alert sound").stream().noneMatch(e->e.page()==3&&e.section().equals("Regular")))
-   throw new AssertionError("Depleted alert sound must be searchable in Fishing (page 3)");
+  if(ToolkitSearch.find("alert event").stream().noneMatch(e->e.page()==6&&e.section().equals("Sounds")))
+   throw new AssertionError("Sound Library lives in Utilities / Sounds (page 6)");
+  if(ToolkitSearch.find("bite sound").stream().noneMatch(e->e.page()==3&&e.section().equals("Regular")&&e.subPage()==null)
+     ||ToolkitSearch.find("depleted alert sound").stream().noneMatch(e->e.page()==3&&e.section().equals("Regular")&&e.subPage()==null))
+   throw new AssertionError("Bite sound and depleted alert sound must live directly on Fishing / Regular (page 3)");
   if(ToolkitSearch.find("catch popup").stream().noneMatch(e->e.page()==3&&e.section().equals("Regular")&&e.setting().equals("Catch popup"))
      ||ToolkitSearch.find("catch popup").stream().noneMatch(e->e.page()==4&&e.section().equals("HUD & Overlays")&&e.setting().equals("Catch popup"))
      ||ToolkitSearch.find("catch popup position").stream().noneMatch(e->e.page()==4&&"Catch popup".equals(e.subPage())))
