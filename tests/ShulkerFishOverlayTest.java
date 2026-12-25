@@ -15,9 +15,10 @@ import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.item.component.TooltipDisplay;
 
 public final class ShulkerFishOverlayTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+        PlayerWarpShopTrackerTest.bindFixtureComponents();
 
         // 1. Non-shulker returns null
         check(ShulkerFishOverlay.analyze(new ItemStack(Items.COD, 16)) == null,
