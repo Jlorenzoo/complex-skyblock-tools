@@ -209,7 +209,13 @@ test covers resizing, collisions, changed styles, banner modes and saved layouts
 
 ### Overlay editing and pack controls
 
-In **Edit HUD**, press F or click Solo to isolate a preview. Prev and Next, or
+In **Edit HUD**, right-click an overlay to choose a style. Press S to cycle
+through the selected overlay's designs or Shift+S to go back. Escape closes
+the picker without changing the style. Choices preview and save immediately
+using the same preferences as the settings pages. Bank groups share one style.
+Voice & music and mcMMO timers have a single design.
+
+Press F or click Solo to isolate a preview. Prev and Next, or
 the bracket keys, cycle through overlays, including hidden ones. Show all restores
 the full layout. Solo affects editor visibility and hit testing only. It never
 changes which overlays appear in gameplay.

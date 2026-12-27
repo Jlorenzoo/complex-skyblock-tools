@@ -2262,11 +2262,11 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         }
     }
 
-    private void editorToolsPreview(Minecraft mc, int step) {
-        int sample = step / 4;
+    private void editorToolsPreview(Minecraft mc, int step) throws Exception {
+        int sample = step / 5;
         var cfg = ToolkitConfig.get();
         var key = ToolkitMod.sellAllKey;
-        switch (step % 4) {
+        switch (step % 5) {
             case 0 -> {
                 cfg.lightMode = sample % 2 == 1;
                 mc.getWindow().setWindowed(sample >= 2 ? 1000 : 1280, 800);
@@ -2284,18 +2284,52 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_BACKSPACE, 0, 0));
                 check(key.isUnbound() && !visibleWidget(mc, "Sell all key").getMessage().getString().contains("Shared"),
                         "Unbinding clears conflict without changing other keys");
+                cfg.hudGridMode = HudSnapGrid.Mode.SNAP;
+                cfg.earningsHudStyle = EarningsHud.Style.CLEAN;
+                ModConfig.getInstance().setAveragePosition(12, 42);
+                cfg.setHudAnchor("earnings", null);
                 pressTopic(mc, "Edit HUD");
                 check(mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_RIGHT_BRACKET, 0, 0)), "Solo earnings");
+                var screen = mc.gui.screen();
+                var rightClick = new MouseButtonEvent(22, 48, new MouseButtonInfo(1, 0));
+                check(screen.mouseClicked(rightClick, false), "Right-click opens grid styles");
+                screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_DOWN, 0, 0));
+                check(screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE, 0, 0)) && mc.gui.screen() == screen
+                        && cfg.earningsHudStyle == EarningsHud.Style.CLEAN, "Escape cancels just the style picker");
+                check(screen.mouseClicked(rightClick, false), "Reopen grid styles");
             }
             case 2 -> {
+                capture(mc, "grid-styles-" + sample);
+                var screen = mc.gui.screen();
+                int size = cfg.earningsHudSize;
+                boolean visible = cfg.cropEarningsHud;
+                check(screen.mouseClicked(new MouseButtonEvent(44, 76, new MouseButtonInfo(0, 0)), false)
+                        && cfg.earningsHudStyle == EarningsHud.Style.PANEL, "Pick Unified card with the mouse");
+                var ctor = ToolkitConfig.class.getDeclaredConstructor();
+                ctor.setAccessible(true);
+                check(ctor.newInstance().earningsHudStyle == EarningsHud.Style.PANEL, "Grid choice survives reload");
+                var back = new KeyEvent(GLFW.GLFW_KEY_S, 0, GLFW.GLFW_MOD_SHIFT);
+                var next = new KeyEvent(GLFW.GLFW_KEY_S, 0, 0);
+                check(screen.keyPressed(back) && screen.keyPressed(back) && cfg.earningsHudStyle == EarningsHud.Style.CLASSIC,
+                        "Shift+S wraps to the last design");
+                check(screen.keyPressed(next) && screen.keyPressed(next) && cfg.earningsHudStyle == EarningsHud.Style.PANEL,
+                        "S wraps forward");
+                check(cfg.earningsHudSize == size && cfg.cropEarningsHud == visible && cfg.hudAnchor("earnings") == null
+                        && ModConfig.getInstance().averageX() == 12 && ModConfig.getInstance().averageY() == 42,
+                        "Swapping styles leaves size, visibility and position alone");
+            }
+            case 3 -> {
                 capture(mc, "solo-" + sample);
                 var screen = mc.gui.screen();
                 int size = cfg.earningsHudSize;
                 check(screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_LEFT_BRACKET, 0, 0)), "Solo boosters");
+                var oldStyle = cfg.boosterHudStyle;
+                check(screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_S, 0, 0)) && cfg.boosterHudStyle != oldStyle
+                        && cfg.earningsHudStyle == EarningsHud.Style.PANEL, "Cycle just the solo overlay");
                 screen.mouseScrolled(EarningsHud.editorX(mc, screen.width) + 10, EarningsHud.editorY(screen.height) + 6, 0, 1);
                 check(size == cfg.earningsHudSize, "Hidden earnings cannot be scrolled through the solo preview");
             }
-            case 3 -> {
+            case 4 -> {
                 capture(mc, "solo-timers-" + sample);
                 var screen = mc.gui.screen();
                 check(screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_F, 0, 0)), "F restores all previews");
@@ -2609,7 +2643,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 if(Boolean.getBoolean("toolkit.earningsHudPreviewOnly")) {
                     mc.setWindowActive(true);
                     if (stage < 16) earningsHudPreview(mc, stage++);
-                    else if (stage < 32) editorToolsPreview(mc, stage++ - 16);
+                    else if (stage < 36) editorToolsPreview(mc, stage++ - 16);
                     else if (Files.exists(output.resolve("screenshots/solo-timers-3.png"))) {
                         Files.writeString(output.resolve("PASS.txt"), "PASS: HUD styles, solo selection, hidden hit targets, shared key warnings, scaling, resize, persistence and search in four layouts\n");
                         System.exit(0);

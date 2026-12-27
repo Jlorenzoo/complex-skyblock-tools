@@ -41,7 +41,11 @@ public final class ToolkitScreen extends Screen {
     private static final int DOCK_H = DOCK_PILL_H + 6;
     private boolean soloHud;
 
-    private record Dropdown(Button anchor, List<String> labels, int selected, IntConsumer choose, IntConsumer preview) {
+    private record Dropdown(Button anchor, List<String> labels, int selected, IntConsumer choose, IntConsumer preview,
+                            int cursorX, int cursorY) {
+        Dropdown(Button anchor, List<String> labels, int selected, IntConsumer choose, IntConsumer preview) {
+            this(anchor, labels, selected, choose, preview, 0, 0);
+        }
         Dropdown(Button anchor, List<String> labels, int selected, IntConsumer choose) { this(anchor, labels, selected, choose, null); }
     }
     private record SubTab(String label, String compact, String summary) {}
@@ -680,8 +684,7 @@ public final class ToolkitScreen extends Screen {
             toggle("Show shard icons", 16, () -> tk.bankShowIcons, () -> tk.bankShowIcons = !tk.bankShowIcons, ToolkitTheme.iconStack(Items.GOLD_NUGGET));
             setting("Bank HUD scale", 40, () -> Math.round(tk.bankHudScale * 100) + "%", () -> tk.bankHudScale = tk.bankHudScale >= 1.5 ? .6 : Math.min(1.5, Math.round((tk.bankHudScale + .1) * 10) / 10.0), ToolkitTheme.iconStack(Items.GOLD_NUGGET));
             sectionHeading("Appearance", 68);
-            int nextTop = styleSetting("Bank HUD style", 82, BankTracker.Style.values(), () -> tk.bankHudStyle, style -> tk.bankHudStyle = style,
-                style -> style.label, style -> style.description,
+            int nextTop = styleSetting("Bank HUD style", 82, bankHudStyles, style -> style.description,
                 (style, g, mc, x, y, w, h) -> BankTracker.renderStylePreview(g, mc, style, x, y, w, h, tk.bankShowIcons));
             if (searchTopic == null) button("Position in HUD", nextTop + 2, () -> go(5));
             return;
@@ -1011,8 +1014,7 @@ public final class ToolkitScreen extends Screen {
             }
             if (inSub("Appearance & style")) {
                 toggle("Show timer icons", 16, () -> tk.boosterShowIcons, () -> tk.boosterShowIcons = !tk.boosterShowIcons);
-                styleSetting("Booster timer style", 44, BoosterTimerHud.Style.values(), () -> tk.boosterHudStyle, style -> tk.boosterHudStyle = style,
-                    style -> style.label, style -> style.description,
+                styleSetting("Booster timer style", 44, boosterHudStyles, style -> style.description,
                     (style, g, mc, x, y, w, h) -> BoosterTimerHud.renderStylePreview(g, mc, style, x, y, w, h, tk.boosterShowIcons));
             }
             if (inSub("Banners & flashes")) {
@@ -1087,8 +1089,7 @@ public final class ToolkitScreen extends Screen {
             toggleCell("5-second reminder", 40, 0, () -> cfg.boosterReminder, () -> cfg.boosterReminder = !cfg.boosterReminder, ToolkitTheme.iconStack(Items.CLOCK));
             toggleCell("Show timer icons", 40, 1, () -> cfg.boosterShowIcons, () -> cfg.boosterShowIcons = !cfg.boosterShowIcons);
             sectionHeading("Appearance", 68);
-            styleSetting("Booster timer style", 82, BoosterTimerHud.Style.values(), () -> cfg.boosterHudStyle, style -> cfg.boosterHudStyle = style,
-                style -> style.label, style -> style.description,
+            styleSetting("Booster timer style", 82, boosterHudStyles, style -> style.description,
                 (style, g, mc, x, y, w, h) -> BoosterTimerHud.renderStylePreview(g, mc, style, x, y, w, h, cfg.boosterShowIcons));
         }
         if (inSub("Earnings HUD")) {
@@ -1099,8 +1100,7 @@ public final class ToolkitScreen extends Screen {
             toggle("Show stat icons", 64, () -> cfg.earningsShowIcons, () -> cfg.earningsShowIcons = !cfg.earningsShowIcons);
             dropdown("Earnings HUD size", 88, () -> cfg.earningsHudSize + "%", a -> openDropdown(a, EarningsHud.SIZES, cfg.earningsHudSize, sz -> sz + "%", sz -> cfg.earningsHudSize = sz));
             sectionHeading("Appearance", 116);
-            styleSetting("Earnings HUD style", 130, EarningsHud.Style.values(), () -> cfg.earningsHudStyle, style -> cfg.earningsHudStyle = style,
-                style -> style.label, style -> style.description,
+            styleSetting("Earnings HUD style", 130, earningsHudStyles, style -> style.description,
                 (style, g, mc, x, y, w, h) -> EarningsHud.renderStylePreview(g, mc, style, x, y, w, h, cfg.earningsShowIcons));
         }
         if (inSub("mcMMO timers")) {
@@ -1132,8 +1132,7 @@ public final class ToolkitScreen extends Screen {
             toggle("Other seasonal abilities", 106, () -> cfg.otherSeasonalCooldownSounds, () -> cfg.otherSeasonalCooldownSounds = !cfg.otherSeasonalCooldownSounds);
             soundBlock("Cooldown sound", 130, ToolkitAudio.Cue.SEASONAL_COOLDOWN);
             sectionHeading("Appearance", 180);
-            styleSetting("Rune cooldown display", 194, RuneCooldownHud.Style.values(), () -> cfg.runeCooldownHudStyle, style -> cfg.runeCooldownHudStyle = style,
-                style -> style.label, style -> style.description,
+            styleSetting("Rune cooldown display", 194, runeCooldownHudStyles, style -> style.description,
                 (style, g, mc, x, y, w, h) -> RuneCooldownHud.renderStylePreview(g, mc, style, x, y, w, h, cfg.runeCooldownShowIcons));
         }
         String eventId = eventDetailId();
@@ -1151,7 +1150,7 @@ public final class ToolkitScreen extends Screen {
             toggleCell("Subtle background", 16, 1, () -> cfg.boneLeggingsBackground, () -> cfg.boneLeggingsBackground = !cfg.boneLeggingsBackground);
             toggle("Audio chime alert", 40, () -> cfg.boneLeggingsSpeedAlert, () -> cfg.boneLeggingsSpeedAlert = !cfg.boneLeggingsSpeedAlert);
             soundBlock("Speed chime sound", 64, ToolkitAudio.Cue.SPEED);
-            setting("Display style", 114, () -> BoneLeggingsTracker.styleName(cfg.boneLeggingsHudStyle), () -> cfg.boneLeggingsHudStyle = (cfg.boneLeggingsHudStyle + 1) % 4);
+            setting("Display style", 114, boneStyles::name, () -> boneStyles.cycle(1));
         }
         if (inSub("Chef timer")) {
             chefDurationField(16);
@@ -1166,8 +1165,7 @@ public final class ToolkitScreen extends Screen {
                 () -> cfg.chefHudScale = cfg.chefHudScale >= 1.5 ? .6 : Math.min(1.5, Math.round((cfg.chefHudScale + .1) * 10) / 10.0));
             pair(() -> "Preview popup", VisualAlertOverlay::previewChefAlert, () -> "Clear timer", ChefTimerTracker::clear, 210);
             sectionHeading("Appearance", 238);
-            styleSetting("Chef HUD style", 252, ChefTimerTracker.Style.values(), () -> cfg.chefHudStyle, style -> cfg.chefHudStyle = style,
-                style -> style.label, style -> style.description,
+            styleSetting("Chef HUD style", 252, chefHudStyles, style -> style.description,
                 (style, g, mc, x, y, w, h) -> ChefTimerTracker.renderStylePreview(g, mc, style, x, y, w, h, cfg.chefShowIcons, cfg.chefDisplayMode));
         }
         if (inSub("Catch popup")) {
@@ -1179,8 +1177,7 @@ public final class ToolkitScreen extends Screen {
             });
             button("Preview catch popup", 40, CatchPopupHud::preview);
             sectionHeading("Appearance", 68);
-            styleSetting("Catch popup style", 82, CatchPopupHud.Style.values(), () -> cfg.catchPopupStyle, style -> cfg.catchPopupStyle = style,
-                style -> style.label, style -> style.description,
+            styleSetting("Catch popup style", 82, catchPopupStyles, style -> style.description,
                 (style, g, mc, x, y, w, h) -> CatchPopupHud.renderStylePreview(g, mc, style, x, y, w, h));
         }
         if (inSub("Auction & item overlays")) {
@@ -1347,8 +1344,7 @@ public final class ToolkitScreen extends Screen {
         }
         if (inSub("Overlay style")) {
             toggle("Show overlay icons", 16, () -> cfg.haulOverlayShowIcons, () -> cfg.haulOverlayShowIcons = !cfg.haulOverlayShowIcons);
-            styleSetting("Chest overlay style", 44, ChestHaul.Style.values(), () -> cfg.haulOverlayStyle, style -> cfg.haulOverlayStyle = style,
-                    style -> style.label, style -> style.description,
+            styleSetting("Chest overlay style", 44, haulOverlayStyles, style -> style.description,
                     (style, g, mc, x, y, w, h) -> ChestHaul.renderStylePreview(g, mc, style, x, y, w, h, cfg.haulOverlayShowIcons));
             return;
         }
@@ -1743,8 +1739,7 @@ public final class ToolkitScreen extends Screen {
         setting("Chest details duration", top + 96, () -> cfg.treasureDetailsSeconds + "s", () -> cfg.treasureDetailsSeconds = cfg.treasureDetailsSeconds >= 300 ? 30 : cfg.treasureDetailsSeconds + 30);
         setting("Treasure HUD scale", top + 120, () -> Math.round(cfg.treasureScale * 100) + "%", () -> cfg.treasureScale = cfg.treasureScale >= 1.5 ? .6 : Math.min(1.5, Math.round((cfg.treasureScale + .1) * 10) / 10.0));
         sectionHeading("Appearance", top + 148);
-        styleSetting("Treasure HUD style", top + 162, TreasureChestTracker.Style.values(), () -> cfg.treasureHudStyle, style -> cfg.treasureHudStyle = style,
-            style -> style.label, style -> style.description,
+        styleSetting("Treasure HUD style", top + 162, treasureHudStyles, style -> style.description,
             (style, g, mc, x, y, w, h) -> TreasureChestTracker.renderStylePreview(g, mc, style, x, y, w, h, cfg.treasureShowIcons));
     }
 
@@ -1781,8 +1776,7 @@ public final class ToolkitScreen extends Screen {
         toggleCell("Sync shared events", top + 24, 0, () -> cfg.eventAutoSync, () -> cfg.eventAutoSync = !cfg.eventAutoSync);
         toggleCell("Show event icons", top + 24, 1, () -> cfg.eventIcons, () -> cfg.eventIcons = !cfg.eventIcons);
         intSlider("Events HUD scale", top + 48, cfg.eventHudScale, 60, 150, "%d%%", scale -> cfg.eventHudScale = scale);
-        int bottom = styleSetting("Events HUD style", top + 72, EventsHud.Style.values(), () -> cfg.eventHudStyle,
-                style -> cfg.eventHudStyle = style, style -> style.label, style -> style.description,
+        int bottom = styleSetting("Events HUD style", top + 72, eventHudStyles, style -> style.description,
                 (style, g, mc, x, y, w, h) -> EventsHud.preview(g, mc, style, x, y, w, h, cfg.eventIcons));
         if (cfg.eventCatalog.size() > 1 && searchTopic == null) {
             pair(() -> "Show all", () -> setAllEvents(cfg, true),
@@ -1853,14 +1847,44 @@ public final class ToolkitScreen extends Screen {
         contentHeight = Math.max(contentHeight, row + 24);
     }
 
-    private <T> int styleSetting(String name, int top, T[] choices, Supplier<T> selected, Consumer<T> choose,
-                                 Function<T, String> label, Function<T, String> description, StageRendererFor<T> stage) {
-        dropdown(name, top, () -> label.apply(selected.get()), b -> openDropdown(b, List.of(choices), selected.get(), label, choose));
+    // The settings page and the grid edit the same choices, including the shared bank style.
+    private record StyleChoices<T>(List<T> values, Supplier<T> current, Consumer<T> set, Function<T, String> label) {
+        String name() { return label.apply(current.get()); }
+        int index() { return values.indexOf(current.get()); }
+        void select(int index) { set.accept(values.get(index)); }
+        void cycle(int delta) { select(Math.floorMod(index() + delta, values.size())); }
+    }
+
+    private final StyleChoices<BankTracker.Style> bankHudStyles = new StyleChoices<>(List.of(BankTracker.Style.values()),
+            () -> ToolkitConfig.get().bankHudStyle, style -> ToolkitConfig.get().bankHudStyle = style, style -> style.label);
+    private final StyleChoices<BoosterTimerHud.Style> boosterHudStyles = new StyleChoices<>(List.of(BoosterTimerHud.Style.values()),
+            () -> ToolkitConfig.get().boosterHudStyle, style -> ToolkitConfig.get().boosterHudStyle = style, style -> style.label);
+    private final StyleChoices<EarningsHud.Style> earningsHudStyles = new StyleChoices<>(List.of(EarningsHud.Style.values()),
+            () -> ToolkitConfig.get().earningsHudStyle, style -> ToolkitConfig.get().earningsHudStyle = style, style -> style.label);
+    private final StyleChoices<RuneCooldownHud.Style> runeCooldownHudStyles = new StyleChoices<>(List.of(RuneCooldownHud.Style.values()),
+            () -> ToolkitConfig.get().runeCooldownHudStyle, style -> ToolkitConfig.get().runeCooldownHudStyle = style, style -> style.label);
+    private final StyleChoices<ChefTimerTracker.Style> chefHudStyles = new StyleChoices<>(List.of(ChefTimerTracker.Style.values()),
+            () -> ToolkitConfig.get().chefHudStyle, style -> ToolkitConfig.get().chefHudStyle = style, style -> style.label);
+    private final StyleChoices<CatchPopupHud.Style> catchPopupStyles = new StyleChoices<>(List.of(CatchPopupHud.Style.values()),
+            () -> ToolkitConfig.get().catchPopupStyle, style -> ToolkitConfig.get().catchPopupStyle = style, style -> style.label);
+    private final StyleChoices<ChestHaul.Style> haulOverlayStyles = new StyleChoices<>(List.of(ChestHaul.Style.values()),
+            () -> ToolkitConfig.get().haulOverlayStyle, style -> ToolkitConfig.get().haulOverlayStyle = style, style -> style.label);
+    private final StyleChoices<TreasureChestTracker.Style> treasureHudStyles = new StyleChoices<>(List.of(TreasureChestTracker.Style.values()),
+            () -> ToolkitConfig.get().treasureHudStyle, style -> ToolkitConfig.get().treasureHudStyle = style, style -> style.label);
+    private final StyleChoices<EventsHud.Style> eventHudStyles = new StyleChoices<>(List.of(EventsHud.Style.values()),
+            () -> ToolkitConfig.get().eventHudStyle, style -> ToolkitConfig.get().eventHudStyle = style, style -> style.label);
+    private final StyleChoices<Integer> boneStyles = new StyleChoices<>(List.of(0, 1, 2, 3),
+            () -> ToolkitConfig.get().boneLeggingsHudStyle, style -> ToolkitConfig.get().boneLeggingsHudStyle = style,
+            BoneLeggingsTracker::styleName);
+
+    private <T> int styleSetting(String name, int top, StyleChoices<T> styles,
+                                 Function<T, String> description, StageRendererFor<T> stage) {
+        dropdown(name, top, styles::name, b -> openDropdown(b, styles.values(), styles.current().get(), styles.label(), styles.set()));
         int previewTop = top + 24, height = 68;
         if (searchTopic == null) {
             int row = relativeTop(previewTop);
             stylePreview = new StylePreview(new Panel(ToolkitLayout.settingY(row), height),
-                () -> description.apply(selected.get()), (g, mc, x, y, w, h) -> stage.render(selected.get(), g, mc, x, y, w, h));
+                () -> description.apply(styles.current().get()), (g, mc, x, y, w, h) -> stage.render(styles.current().get(), g, mc, x, y, w, h));
             contentHeight = Math.max(contentHeight, row + height);
         }
         return previewTop + height + 6;
@@ -2274,12 +2298,23 @@ public final class ToolkitScreen extends Screen {
     private int dropdownWidth() {
         int extra = dropdown.preview() != null ? 50 : 32;
         int needed = dropdown.labels().stream().mapToInt(l -> ToolkitTheme.textWidth(font, l)).max().orElse(0) + extra;
+        if (dropdown.anchor() == null) return Math.min(width - 8, Math.max(136, needed));
         int maxAvail = Math.max(dropdown.anchor().getWidth(), dropdown.anchor().getRight() - layout.bodyX());
         int preferred = Math.max(dropdown.anchor().getWidth(), Math.min(200, Math.max(136, needed)));
         return Math.min(maxAvail, preferred);
     }
-    private int dropdownY() { int h = visibleOptions() * OPTION_H + 4, below = dropdown.anchor().getBottom() + 2; return below + h <= height - 4 ? below : Math.max(4, dropdown.anchor().getY() - h - 2); }
-    private int optionAt(double mx, double my) { int r = dropdown.anchor().getRight(), t = dropdownY() + 2; return mx < r - dropdownWidth() + 2 || mx >= r - 2 || my < t || my >= t + visibleOptions() * OPTION_H ? -1 : firstOption + (int) (my - t) / OPTION_H; }
+    private int dropdownRight() {
+        if (dropdown.anchor() != null) return dropdown.anchor().getRight();
+        return Math.min(width - 4, Math.max(4, dropdown.cursorX()) + dropdownWidth());
+    }
+    private int dropdownY() {
+        int h = visibleOptions() * OPTION_H + 4;
+        var anchor = dropdown.anchor();
+        int below = (anchor == null ? dropdown.cursorY() : anchor.getBottom()) + 2;
+        int above = (anchor == null ? dropdown.cursorY() : anchor.getY()) - h - 2;
+        return below + h <= height - 4 ? below : Math.max(4, above);
+    }
+    private int optionAt(double mx, double my) { int r = dropdownRight(), t = dropdownY() + 2; return mx < r - dropdownWidth() + 2 || mx >= r - 2 || my < t || my >= t + visibleOptions() * OPTION_H ? -1 : firstOption + (int) (my - t) / OPTION_H; }
     private void chooseOption(int i) { var d = dropdown; dropdown = null; d.choose().accept(i); persist(); }
 
     // --- Tick & Render ---
@@ -2489,8 +2524,12 @@ public final class ToolkitScreen extends Screen {
         }
         if (VisualAlertOverlay.isActive()) VisualAlertOverlay.render(g, width, height);
         if (CatchPopupHud.isMenuPreviewActive()) CatchPopupHud.render(g, Minecraft.getInstance(), false);
+        renderDropdown(g, mx, my, p);
+    }
+
+    private void renderDropdown(GuiGraphicsExtractor g, int mx, int my, ToolkitPalette p) {
         if (dropdown != null) {
-            int dw = dropdownWidth(), dx = dropdown.anchor().getRight() - dw, dy = dropdownY(), hov = optionAt(mx, my), rows = visibleOptions(), dh = rows * OPTION_H + 4;
+            int dw = dropdownWidth(), dx = dropdownRight() - dw, dy = dropdownY(), hov = optionAt(mx, my), rows = visibleOptions(), dh = rows * OPTION_H + 4;
             boolean hasPreview = dropdown.preview() != null;
             g.nextStratum(); ToolkitTheme.shadow(g, dx, dy, dw, dh, 6); ToolkitTheme.fillRound(g, dx, dy, dw, dh, 6, p.hubSidebar()); ToolkitTheme.outlineRound(g, dx, dy, dw, dh, 6, p.glassBorder());
             for (int r = 0; r < rows; r++) {
@@ -2510,6 +2549,30 @@ public final class ToolkitScreen extends Screen {
     }
 
     // --- HUD Layout Editor (page == 5) ---
+
+    private StyleChoices<?> hudStyles(int id) {
+        if (id >= BANK_HUD_ID && id < BANK_HUD_ID + BankTracker.groups().size()) return bankHudStyles;
+        return switch (id) {
+            case 1 -> boosterHudStyles;
+            case 2 -> earningsHudStyles;
+            case 6 -> boneStyles;
+            case 7 -> treasureHudStyles;
+            case RUNE_HUD_ID -> runeCooldownHudStyles;
+            case CATCH_HUD_ID -> catchPopupStyles;
+            case EVENTS_HUD_ID -> eventHudStyles;
+            case CHEF_HUD_ID -> chefHudStyles;
+            default -> null;
+        };
+    }
+
+    private <T> void openHudStyles(int id, StyleChoices<T> styles, int x, int y) {
+        selectedHudId = id;
+        layoutResetConfirmUntil = 0;
+        dropdown = new Dropdown(null, styles.values().stream().map(styles.label()).toList(),
+                styles.index(), styles::select, null, x, y);
+        firstOption = 0;
+        highlightOption(dropdown.selected());
+    }
 
     private int dockX() { return (width - DOCK_W) / 2; }
     private int dockY() { return height - 39; }
@@ -2592,7 +2655,7 @@ public final class ToolkitScreen extends Screen {
             if (hudGuideX >= 0) g.fill(hudGuideX, 4, hudGuideX + 1, height - 4, 0xC0FF5C78);
             if (hudGuideY >= 0) g.fill(4, hudGuideY, width - 4, hudGuideY + 1, 0xC0FF5C78);
         }
-        int hov = dragging == 0 ? hoveredHudId(mx, my, mc, bx, by, parts) : 0;
+        int hov = dragging == 0 && dropdown == null ? hoveredHudId(mx, my, mc, bx, by, parts) : 0;
         if (dragging != 0) selectedHudId = dragging; else if (hov != 0) selectedHudId = hov;
         int actId = dragging != 0 ? dragging : hov != 0 ? hov : selectedHudId;
         int tx = eyeX(bx, hud.timerWidth());
@@ -2647,17 +2710,32 @@ public final class ToolkitScreen extends Screen {
             };
             renderDockPill(g, label, dockLeft(action), dy + 3, dockHit(action, mx, my), active);
         }
+        var styles = hudStyles(actId);
         String status = dragging != 0 ? "Moving " + hudName(dragging) + anchorHint(dragging) + (cfg.hudGridMode == HudSnapGrid.Mode.SNAP ? " · Hold Alt to place freely" : " · Free placement")
+            : styles != null ? styleHint(actId, styles.name())
             : soloHud ? hudName(actId) + " · " + (hudVis(actId) ? "Visible" : "Hidden") + " · [ ] switch · F show all"
-            : actId == RUNE_HUD_ID ? (cfg.runeCooldownHudStyle.matchesEarningsSize() ? "Matches earnings size (" + cfg.earningsHudSize + "%) · Drag to move" : cfg.runeCooldownHudSize + "% · Drag to move · Scroll to resize")
-            : actId == 2 ? "Earnings (" + cfg.earningsHudSize + "%) · Drag · Scroll to resize · Eye / ^v"
             : hov != 0 ? hudName(hov) + " · " + (hudVis(hov) ? "Visible" : "Hidden") + " · Drag, arrows to nudge, click eye"
-            : selectedHudId != 0 ? hudName(selectedHudId) + " · Arrows to nudge (Shift 5px) · Esc to return" : "F Solo · [ ] switch · G grid · " + hud.editorHint();
+            : selectedHudId != 0 ? hudName(selectedHudId) + " · Arrows to nudge (Shift 5px) · Esc to return" : "Right-click for styles · F Solo · [ ] switch · G grid · " + hud.editorHint();
         String hint = ToolkitTheme.ellipsize(font, ToolkitTheme.uiText(status), width - 18, ToolkitTheme.MENU_TEXT_SCALE);
         int hintWidth = ToolkitTheme.textWidth(font, hint) + 12;
         ToolkitTheme.fillRound(g, (width - hintWidth) / 2, height - 14, hintWidth, 13, 4, pal.panel());
         ToolkitTheme.text(g, font, hint, (width - hintWidth) / 2 + 6, height - 11, actId == 0 ? pal.muted() : pal.text());
         super.extractRenderState(g, mx, my, tick);
+        renderDropdown(g, mx, my, pal);
+    }
+
+    private String styleHint(int id, String style) {
+        var cfg = ToolkitConfig.get();
+        String name = hudName(id) + " · " + style + (hudVis(id) ? "" : " · Hidden");
+        if (dropdown != null) return name + " · Choose style · Esc to cancel";
+        String detail = switch (id) {
+            case 2 -> cfg.earningsHudSize + "% · Scroll to resize";
+            case RUNE_HUD_ID -> cfg.runeCooldownHudStyle.matchesEarningsSize()
+                    ? "Matches earnings size (" + cfg.earningsHudSize + "%)"
+                    : cfg.runeCooldownHudSize + "% · Scroll to resize";
+            default -> id >= BANK_HUD_ID ? "Applies to all banks" : "Drag or use arrows to move";
+        };
+        return name + " · Right-click for styles · S to cycle · " + (soloHud ? "[ ] switch · F show all" : detail);
     }
 
     private void renderHudGrid(GuiGraphicsExtractor g) {
@@ -2836,6 +2914,15 @@ public final class ToolkitScreen extends Screen {
             if (bankRenameField != null && getFocused() == bankRenameField) { submitRenameBankGroup(); return true; }
         }
         if (e.key() == GLFW.GLFW_KEY_ESCAPE && navigateBack()) return true;
+        if (page == 5 && dragging == 0 && e.key() == GLFW.GLFW_KEY_S
+                && (e.modifiers() & ~GLFW.GLFW_MOD_SHIFT) == 0) {
+            var styles = hudStyles(selectedHudId);
+            if (styles != null) {
+                styles.cycle(e.modifiers() == 0 ? 1 : -1);
+                persist();
+                return true;
+            }
+        }
         if (page == 5 && dragging == 0 && e.modifiers() == 0) {
             var action = switch (e.key()) {
                 case GLFW.GLFW_KEY_G -> Dock.GRID;
@@ -2878,7 +2965,7 @@ public final class ToolkitScreen extends Screen {
         if (dropdown != null) {
             int i = optionAt(e.x(), e.y());
             if (i >= 0 && e.button() == 0) {
-                int playLeft = dropdown.anchor().getRight() - 19;
+                int playLeft = dropdownRight() - 19;
                 if (dropdown.preview() != null && e.x() >= playLeft) {
                     dropdown.preview().accept(i);
                     return true;
@@ -2891,6 +2978,15 @@ public final class ToolkitScreen extends Screen {
         }
         if (bindingTarget > 0 || chordTarget != null) return true;
         if ((e.button() == 3 || e.button() == 4) && navigateBack()) return true;
+        if (page == 5 && dragging == 0 && e.button() == 1) {
+            var mc = Minecraft.getInstance();
+            int id = hoveredHudId(e.x(), e.y(), mc, BoosterHudOverlay.getBarX(width), BoosterHudOverlay.getBarY(mc), hudParts());
+            var styles = hudStyles(id);
+            if (styles != null) {
+                openHudStyles(id, styles, (int) e.x(), (int) e.y());
+                return true;
+            }
+        }
         if (page == 5 && e.button() == 0) {
             if (hitBox(e.x(), e.y(), dockX(), dockY(), DOCK_W, DOCK_H)) {
                 for (var action : DOCK) if (dockHit(action, e.x(), e.y())) {
