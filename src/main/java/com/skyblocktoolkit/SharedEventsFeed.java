@@ -76,9 +76,7 @@ final class SharedEventsFeed {
 
     static boolean isPersonal(String id) {
         String letters = id.replaceAll("[^a-z]", "");
-        return letters.equals("treasurechest") || letters.equals("treasurechests") || letters.equals("tombboss")
-                || letters.equals("tombbosses") || letters.equals("pharaohschampions") || letters.equals("pharaohchampions")
-                || letters.equals("pharaohschampion") || letters.equals("pharaohchampion");
+        return letters.equals("treasurechest") || letters.equals("treasurechests");
     }
 
     private static String string(JsonElement value) {

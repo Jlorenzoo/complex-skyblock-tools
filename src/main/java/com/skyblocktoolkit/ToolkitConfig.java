@@ -213,7 +213,7 @@ public final class ToolkitConfig {
                 if(eventCatalog.size()>=EventTimers.MAX_EVENTS)break;
                 if(!(entry.getValue() instanceof JsonObject e)||!(e.get("name") instanceof JsonPrimitive n)||!n.isString())continue;
                 String label=EventTimers.name(n.getAsString()),id=EventTimers.key(label);
-                if(id.isEmpty()||!id.equals(entry.getKey()))continue;
+                if(id.isEmpty()||!id.equals(EventTimers.key(entry.getKey())))continue;
                 eventCatalog.put(id,label);
                 setEventPreference(id,EventHudPreference.read(e));
                 if(e.get("item") instanceof JsonPrimitive i&&i.isString()&&i.getAsString().length()<=160)eventItems.put(id,i.getAsString());

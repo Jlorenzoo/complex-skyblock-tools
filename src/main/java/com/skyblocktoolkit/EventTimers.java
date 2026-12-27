@@ -67,7 +67,17 @@ final class EventTimers {
         return String.join(" ", words);
     }
 
-    static String key(String raw) { return name(raw).toLowerCase(Locale.ROOT); }
+    // The menu and collector use different titles for the same event. Keep one HUD
+    // entry and one saved preference even after a manual refresh.
+    static String key(String raw) {
+        String id = name(raw).toLowerCase(Locale.ROOT);
+        if (tombBoss(id)) return "tomb boss";
+        return switch (id) {
+            case "warzone outpost" -> "outpost";
+            case "pharaoh’s champions", "pharaohs champions" -> "pharaoh's champions";
+            default -> id;
+        };
+    }
 
     private static boolean tombBoss(String id) {
         return id.equals("tomb boss") || id.equals("tomb bosses")
@@ -80,9 +90,26 @@ final class EventTimers {
         return LEADING_SYMBOL.matcher(line).replaceFirst("").replaceAll("[\\s\\p{Z}]+", " ").toLowerCase(Locale.ROOT);
     }
 
+    private static boolean boss(String id) {
+        return tombBoss(id) || id.equals("pharaoh's champions");
+    }
+
     // An observed boss deadline is useful for hours, even without automatic /events.
     private static long timerFreshness(Timer timer, boolean shared) {
-        return shared || (timer.phase() == Phase.UPCOMING && tombBoss(timer.key())) ? SHARED_STALE_MS : STALE_MS;
+        return shared || (timer.phase() == Phase.UPCOMING && boss(timer.key())) ? SHARED_STALE_MS : STALE_MS;
+    }
+
+    static boolean preferLocal(Timer local, long checked, Timer shared, long observed, long now) {
+        if (now - observed >= SHARED_STALE_MS) return true;
+        boolean localUseful = useful(local, checked, now, false);
+        boolean sharedUseful = useful(shared, observed, now, true);
+        if (localUseful != sharedUseful) return localUseful;
+        return checked >= observed && now - checked < timerFreshness(local, false);
+    }
+
+    private static boolean useful(Timer timer, long checked, long now, boolean shared) {
+        if (timer.phase() == Phase.ACTIVE) return isActive(timer, checked, now, shared);
+        return timer.remaining(now) > 0 && now - checked < timerFreshness(timer, shared);
     }
 
     static Timer parse(String title, List<String> lore, long now, boolean known) {
@@ -94,6 +121,9 @@ final class EventTimers {
         boolean eventLink = false, explicitEnd = false;
         for (int i = 0; i < lore.size(); i++) {
             String line = loreLine(lore.get(i)).replaceFirst("^event (?!(?:is |calendar))", "");
+            if (id.equals("pharaoh's champions") && line.startsWith("next champion:")) {
+                line = "starts in " + line.substring("next champion:".length()).strip().replaceFirst("^in\\s+", "");
+            }
             if (tombBoss(id)) {
                 var nextBoss = NEXT_TOMB_BOSS.matcher(line);
                 if (nextBoss.matches()) {

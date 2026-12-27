@@ -113,7 +113,7 @@ final class EventsHud {
             }
         }
         if (now >= nextSharedCheck) {
-            nextSharedCheck = now + 120_000L;
+            nextSharedCheck = now + 60_000L;
             sharedRequest = java.util.concurrent.CompletableFuture.supplyAsync(SharedEventsFeed::fetch);
         }
     }
@@ -205,8 +205,8 @@ final class EventsHud {
             if (!SharedEventsFeed.isPersonal(key)) readings.put(key, new Reading(entry, sharedCheckedAt, true));
         });
         entries.forEach((key, entry) -> {
-            if (now - checkedAt < EventTimers.STALE_MS || !readings.containsKey(key)
-                    || now - sharedCheckedAt >= EventTimers.SHARED_STALE_MS) {
+            var shared = readings.get(key);
+            if (shared == null || EventTimers.preferLocal(entry.timer(), checkedAt, shared.timer(), sharedCheckedAt, now)) {
                 readings.put(key, new Reading(entry, checkedAt, false));
             }
         });
