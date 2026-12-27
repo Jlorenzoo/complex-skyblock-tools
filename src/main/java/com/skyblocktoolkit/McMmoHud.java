@@ -23,7 +23,9 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /** Passive observations only. Never consumes an interaction or sends a command. */
 public final class McMmoHud {
-    static final int HEIGHT = 24;
+    static final int HEIGHT = 15;
+    private static final float LABEL_SCALE = .76f, PHASE_SCALE = .70f, TIME_SCALE = .80f;
+    private static final int LABEL_X = 16, GAP = 5, INSET = 4;
     private static final ToolkitConfig CFG = ToolkitConfig.get();
     static final McMmoTimers TIMERS = new McMmoTimers(CFG.mcMmoLengths, CFG.mcMmoCooldowns);
     private static Object connection;
@@ -128,11 +130,27 @@ public final class McMmoHud {
     }
 
     static int width(Minecraft mc) {
-        return 36 + mc.font.width("Giga Drill Breaker") + mc.font.width("~60:00");
+        return width(mc, PREVIEW);
     }
+
+    private static String phase(McMmoTimers.Row row) {
+        return row.active() ? "Active" : "Cooldown";
+    }
+
+    static int width(Minecraft mc, McMmoTimers.Row row) {
+        // Reserve the digits for the whole phase so the pill stays still as seconds tick down.
+        return LABEL_X + ToolkitTheme.uiWidth(mc.font, row.skill().label, LABEL_SCALE)
+                + GAP + ToolkitTheme.uiWidth(mc.font, phase(row), PHASE_SCALE)
+                + GAP + ToolkitTheme.uiWidth(mc.font, row.estimate() ? "~88:88" : "88:88", TIME_SCALE) + INSET;
+    }
+
     static int x(Minecraft mc) {
         int w = width(mc);
-        return HudAnchor.resolveX(CFG.hudAnchor("mcMmo"), CFG.mcMmoX, CFG.mcMmoY, CFG.mcMmoX, w, w,
+        return x(mc, w, w);
+    }
+
+    private static int x(Minecraft mc, int w, int previewWidth) {
+        return HudAnchor.resolveX(CFG.hudAnchor("mcMmo"), CFG.mcMmoX, CFG.mcMmoY, CFG.mcMmoX, w, previewWidth,
                 mc.getWindow().getGuiScaledWidth(), 2, 8);
     }
     static int y(Minecraft mc) {
@@ -145,10 +163,14 @@ public final class McMmoHud {
                 || mc.gui.hud.isHidden() || BlackoutManager.isActive())) return;
         var row = preview ? PREVIEW : TIMERS.display(held(mc.player), System.currentTimeMillis(), CFG.mcMmoShowCooldown);
         if (row == null) return;
-        int x = x(mc), y = y(mc), w = width(mc);
+        int w = width(mc, row);
+        drawRow(g, mc, row, x(mc, w, preview ? w : width(mc)), y(mc), w);
+    }
+
+    static void drawRow(GuiGraphicsExtractor g, Minecraft mc, McMmoTimers.Row row, int x, int y, int w) {
         int tint = row.active() ? ToolkitTheme.MONEY_HIGHLIGHT : ToolkitTheme.XP_HIGHLIGHT;
-        BoosterHudOverlay.drawGlassCard(g, x, y, w, HEIGHT, BoosterHudOverlay.HUD_GLASS_CARD, BoosterHudOverlay.HUD_GLASS_BORDER);
-        var icon = !preview && held(mc.player) == row.skill().tool && row.skill().tool != Tool.FISTS
+        ToolkitTheme.fillRound(g, x, y, w, HEIGHT, 4, BoosterHudOverlay.HUD_GLASS_BG);
+        var icon = mc.player != null && held(mc.player) == row.skill().tool && row.skill().tool != Tool.FISTS
             ? mc.player.getMainHandItem() : ToolkitTheme.iconStack(switch (row.skill().tool) {
                 case HOE -> Items.DIAMOND_HOE;
                 case PICKAXE -> Items.DIAMOND_PICKAXE;
@@ -157,14 +179,15 @@ public final class McMmoHud {
                 case SWORD -> Items.DIAMOND_SWORD;
                 case FISTS -> Items.LEATHER;
             });
-        g.item(icon, x + 3, y + 4);
-        g.text(mc.font, row.skill().label, x + 23, y + 3, ToolkitTheme.ALERT_TEXT, true);
+        ToolkitTheme.drawItem(g, icon, x + 3, y + 2, 10);
+        int left = x + LABEL_X, right = x + w - INSET;
+        int phaseX = left + ToolkitTheme.uiWidth(mc.font, row.skill().label, LABEL_SCALE) + GAP;
         String time = row.time();
-        g.text(mc.font, time, x + w - 5 - mc.font.width(time), y + 3, tint, true);
-        String phase = row.active() ? "Active" : "Cooldown";
-        g.text(mc.font, phase, x + 23, y + 13, tint, true);
-        int left = x + 29 + mc.font.width(phase), right = x + w - 5;
-        g.fill(left, y + 16, right, y + 19, BoosterHudOverlay.HUD_GLASS_BORDER);
-        g.fill(left, y + 16, left + (int)Math.ceil((right - left) * row.remaining() / (double)row.total()), y + 19, tint);
+        ToolkitTheme.drawText(g, mc.font, row.skill().label, left, y + 3, ToolkitTheme.ALERT_TEXT, LABEL_SCALE, false);
+        ToolkitTheme.drawText(g, mc.font, phase(row), phaseX, y + 3.5f, ToolkitTheme.ALERT_MUTED, PHASE_SCALE, false);
+        ToolkitTheme.drawText(g, mc.font, time, right - ToolkitTheme.uiWidth(mc.font, time, TIME_SCALE),
+                y + 3, tint, TIME_SCALE, false);
+        ToolkitTheme.progressBar(g, left, y + HEIGHT - 3, right - left, 1, 0,
+                row.remaining() / (float)row.total(), BoosterHudOverlay.HUD_GLASS_BORDER, 0x90000000 | (tint & 0xFFFFFF));
     }
 }

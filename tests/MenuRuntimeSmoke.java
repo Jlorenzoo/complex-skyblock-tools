@@ -2089,9 +2089,9 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
     }
 
     private void mcMmoPreview(Minecraft mc, int step) throws Exception {
-        int sample = step / 4;
+        int sample = step / 5;
         var cfg = ToolkitConfig.get();
-        switch (step % 4) {
+        switch (step % 5) {
             case 0 -> {
                 cfg.lightMode = sample % 2 == 1;
                 check(McMmoHud.blockSkill(McMmoTimers.Tool.HOE, net.minecraft.world.level.block.Blocks.SUGAR_CANE.defaultBlockState())
@@ -2147,7 +2147,25 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     && screen.mouseReleased(release) && cfg.mcMmoX > 50, "Drag mcMMO preview");
             }
             case 2 -> capture(mc, "mcmmo-editor-" + sample);
-            case 3 -> mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE, 0, 0));
+            case 3 -> {
+                mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE, 0, 0));
+                var active = new McMmoTimers.Row(McMmoTimers.Skill.TERRA, true, 14000, 22000, true);
+                var cooldown = new McMmoTimers.Row(McMmoTimers.Skill.BREAKER, false, 78000, 240000, true);
+                var longest = new McMmoTimers.Row(McMmoTimers.Skill.DRILL, false, 3600000, 3600000, true);
+                check(McMmoHud.HEIGHT <= 16 && McMmoHud.width(mc) == McMmoHud.width(mc, active),
+                        "One-line mcMMO editor matches the active timer");
+                check(McMmoHud.width(mc, longest) < mc.gui.screen().width, "Longest cooldown fits the viewport");
+                mc.setScreenAndShow(new Screen(Component.literal("mcMMO timer samples")) {
+                    @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float tick) {
+                        PackMenus.wallpaper(g, width, height);
+                        int left = (width - McMmoHud.width(mc, longest)) / 2;
+                        McMmoHud.drawRow(g, mc, active, left, height / 2 - 30, McMmoHud.width(mc, active));
+                        McMmoHud.drawRow(g, mc, cooldown, left, height / 2 - 7, McMmoHud.width(mc, cooldown));
+                        McMmoHud.drawRow(g, mc, longest, left, height / 2 + 16, McMmoHud.width(mc, longest));
+                    }
+                });
+            }
+            case 4 -> capture(mc, "mcmmo-samples-" + sample);
         }
     }
 
@@ -2600,8 +2618,8 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 }
                 if(Boolean.getBoolean("toolkit.mcMmoPreviewOnly")) {
                     mc.setWindowActive(true);
-                    if (stage < 16) mcMmoPreview(mc, stage++);
-                    else if (Files.exists(output.resolve("screenshots/mcmmo-editor-3.png"))) {
+                    if (stage < 20) mcMmoPreview(mc, stage++);
+                    else if (Files.exists(output.resolve("screenshots/mcmmo-samples-3.png"))) {
                         Files.writeString(output.resolve("PASS.txt"), "PASS: mcMMO visibility, skill timing, persistence, search, drag and four layouts");
                         System.exit(0);
                     }
