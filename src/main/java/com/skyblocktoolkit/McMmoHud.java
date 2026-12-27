@@ -139,7 +139,7 @@ public final class McMmoHud {
 
     static int width(Minecraft mc, McMmoTimers.Row row) {
         // Reserve the digits for the whole phase so the pill stays still as seconds tick down.
-        return LABEL_X + ToolkitTheme.uiWidth(mc.font, row.skill().label, LABEL_SCALE)
+        return LABEL_X + (CFG.mcMmoCompact ? 0 : ToolkitTheme.uiWidth(mc.font, row.skill().label, LABEL_SCALE))
                 + GAP + ToolkitTheme.uiWidth(mc.font, phase(row), PHASE_SCALE)
                 + GAP + ToolkitTheme.uiWidth(mc.font, row.estimate() ? "~88:88" : "88:88", TIME_SCALE) + INSET;
     }
@@ -167,9 +167,15 @@ public final class McMmoHud {
         drawRow(g, mc, row, x(mc, w, preview ? w : width(mc)), y(mc), w);
     }
 
+    static void previewStyle(GuiGraphicsExtractor g, Minecraft mc, int x, int y, int w, int h) {
+        int base = width(mc);
+        ToolkitTheme.previewStage(g, x, y, w, h, base, HEIGHT, .5f, 1f,
+                () -> drawRow(g, mc, PREVIEW, 0, 0, base));
+    }
+
     static void drawRow(GuiGraphicsExtractor g, Minecraft mc, McMmoTimers.Row row, int x, int y, int w) {
         int tint = row.active() ? ToolkitTheme.MONEY_HIGHLIGHT : ToolkitTheme.XP_HIGHLIGHT;
-        ToolkitTheme.fillRound(g, x, y, w, HEIGHT, 4, BoosterHudOverlay.HUD_GLASS_BG);
+        if (!CFG.mcMmoCompact) ToolkitTheme.fillRound(g, x, y, w, HEIGHT, 4, BoosterHudOverlay.HUD_GLASS_BG);
         var icon = mc.player != null && held(mc.player) == row.skill().tool && row.skill().tool != Tool.FISTS
             ? mc.player.getMainHandItem() : ToolkitTheme.iconStack(switch (row.skill().tool) {
                 case HOE -> Items.DIAMOND_HOE;
@@ -179,6 +185,14 @@ public final class McMmoHud {
                 case SWORD -> Items.DIAMOND_SWORD;
                 case FISTS -> Items.LEATHER;
             });
+        if (CFG.mcMmoCompact) {
+            ToolkitTheme.card(g, x, y, HEIGHT, HEIGHT, 4, BoosterHudOverlay.HUD_GLASS_CARD, tint);
+            ToolkitTheme.drawItem(g, icon, x + 2, y + 2, 11);
+            ToolkitTheme.drawText(g, mc.font, phase(row), x + LABEL_X + 2, y + 4, tint, PHASE_SCALE, true);
+            ToolkitTheme.drawText(g, mc.font, row.time(), x + w - ToolkitTheme.uiWidth(mc.font, row.time(), TIME_SCALE),
+                    y + 3.5f, ToolkitTheme.ALERT_TEXT, TIME_SCALE, true);
+            return;
+        }
         ToolkitTheme.drawItem(g, icon, x + 3, y + 2, 10);
         int left = x + LABEL_X, right = x + w - INSET;
         int phaseX = left + ToolkitTheme.uiWidth(mc.font, row.skill().label, LABEL_SCALE) + GAP;

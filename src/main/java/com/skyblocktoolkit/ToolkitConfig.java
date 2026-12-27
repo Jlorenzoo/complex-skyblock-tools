@@ -26,6 +26,7 @@ public final class ToolkitConfig {
     public boolean lightMode=false;
     public boolean modernMenus=true;
     public boolean voiceMusicHud=false;
+    boolean voiceStatusOnly, mcMmoCompact;
     public int voiceHudX=12,voiceHudY=110;
     public String startupServer=""; // Optional profile-specific auto-join; empty keeps the title screen.
     volatile boolean autoStageUpdates=false;

@@ -11,7 +11,8 @@ import net.minecraft.world.item.Items;
 /** Styled renderer for the Money & XP Booster timer HUD. */
 public final class BoosterTimerHud {
     public enum Style {
-        CARD("Unified card", "Sleek glass card with progress bar"),
+        CARD("Unified card", "Remaining time above a progress bar"),
+        DIAL("Countdown dial", "A circular timer with the boost and time stacked beside it"),
         CLEAN("Clean text", "Borderless icon, text & slim bar"),
         COMPACT("Slim strips", "Tinted pill with progress fill"),
         PILL("Badge pill", "Compact multiplier & timer badge"),
@@ -20,11 +21,21 @@ public final class BoosterTimerHud {
         Style(String label, String description) { this.label = label; this.description = description; }
         public static Style fromConfig(String v) {
             if (v == null) return CARD;
-            return switch (v) { case "CLEAN" -> CLEAN; case "COMPACT" -> COMPACT; case "PILL" -> PILL; case "CLASSIC" -> CLASSIC; default -> CARD; };
+            return switch (v) { case "DIAL" -> DIAL; case "CLEAN" -> CLEAN; case "COMPACT" -> COMPACT; case "PILL" -> PILL; case "CLASSIC" -> CLASSIC; default -> CARD; };
         }
     }
 
     private static final int BG_CARD = 0xC20C0F15, BG_STRIP = 0xA80C0F15, BORDER_GLASS = 0x26FFFFFF, COLOR_VALUE = 0xFFF5F7FB, COLOR_MUTED = 0xFF9BA3B5;
+    // A clockwise ring in GUI pixels. Keep the geometry out of the render loop.
+    private static final int[] DIAL_X = new int[24], DIAL_Y = new int[24];
+    static {
+        for (int i = 0; i < DIAL_X.length; i++) {
+            double angle = i * Math.PI * 2 / DIAL_X.length;
+            DIAL_X[i] = (int) Math.round(8 * Math.sin(angle));
+            DIAL_Y[i] = (int) Math.round(-8 * Math.cos(angle));
+        }
+    }
+
     private static ItemStack iconFor(BoosterTimers.Type type) {
         return ToolkitTheme.iconStack(type == BoosterTimers.Type.MONEY ? Items.EMERALD : Items.EXPERIENCE_BOTTLE);
     }
@@ -55,6 +66,25 @@ public final class BoosterTimerHud {
         int track = money ? ToolkitTheme.MONEY_TRACK : ToolkitTheme.XP_TRACK;
         int baseTw = ToolkitAppearance.hud().timerWidth();
         int w, h, x, y;
+        if (style == Style.DIAL) {
+            x = barX + 2;
+            y = barY - 10;
+            ToolkitTheme.fillRound(g, x, y, 20, 20, 10, BG_CARD);
+            int steps = Math.round(progress * DIAL_X.length);
+            for (int i = 0; i < DIAL_X.length; i++) {
+                int dx = x + 9 + DIAL_X[i], dy = y + 9 + DIAL_Y[i];
+                g.fill(dx, dy, dx + 2, dy + 2, i < steps ? accent : track);
+            }
+            if (showIcons) ToolkitTheme.drawItem(g, iconFor(type), x + 5, y + 5, 10);
+            else ToolkitTheme.drawText(g, font, money ? "$" : "XP", x + (money ? 8 : 5), y + 6, accent, .8f, true);
+            int max = Math.max(24, baseTw - 26);
+            String prefix = font.plainSubstrByWidth(p.prefix(), (int) (max / .7f));
+            ToolkitTheme.drawText(g, font, prefix, x + 24, y + 1, accent, .7f, true);
+            String time = p.duration() + (p.ending() ? " !" : "");
+            ToolkitTheme.drawText(g, font, font.plainSubstrByWidth(time, max), x + 24, y + 10, COLOR_VALUE, 1f, true);
+            if (reminder) reminderOutline(g, x - 1, y - 1, 22, 22, accent);
+            return;
+        }
         if (style == Style.PILL) {
             int multW = (int) Math.ceil(font.width(p.mult()) * 0.78f), durW = (int) Math.ceil(font.width(p.duration()) * 0.84f);
             w = Math.max(66, 12 + (showIcons ? 12 : 0) + multW + 6 + durW); h = 16;

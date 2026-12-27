@@ -18,8 +18,8 @@ public record ToolkitPalette(boolean lightMode, int panel, int sidebar, int surf
     public int menuShade() { return 0xBA090C14; }
     public int menuGlass() { return (panel & 0xFFFFFF) | (lightMode ? 0xD8000000 : 0x98000000); }
     public int glassEdge() { return lightMode ? 0x66FFFFFF : 0x22FFFFFF; }
-    public int hubPanel() { return (panel & 0xFFFFFF) | (lightMode ? 0xEA000000 : 0xCC000000); }
-    public int hubSidebar() { return (sidebar & 0xFFFFFF) | (lightMode ? 0xF0000000 : 0xD8000000); }
+    public int hubPanel() { return panel; }
+    public int hubSidebar() { return sidebar; }
     public int hubSurface() { return lightMode ? 0xD8FFFFFF : 0x12FFFFFF; }
     public int hubHover() { return lightMode ? 0xF5FFFFFF : 0x1EFFFFFF; }
     public int glassBorder() { return lightMode ? 0x2214171F : 0x18FFFFFF; }

@@ -220,11 +220,11 @@ public final class RuneCooldownHud {
         return false;
     }
 
-    static Style activeCustomStyle(ToolkitConfig c) { return c.runeCooldownHudStyle.isCustom() ? c.runeCooldownHudStyle : Style.COMPACT; }
+    static Style activeCustomStyle(ToolkitConfig c) { return c.runeCooldownHudStyle.isCustom() ? c.runeCooldownHudStyle : Style.BADGES; }
     static int clampSize(int sz) { return Math.round(Math.clamp(sz, SIZES.getFirst(), SIZES.getLast()) / 10f) * 10; }
     static void changeSize(int steps) {
         var c = ToolkitConfig.get(); c.runeCooldownHudSize = clampSize(c.runeCooldownHudSize + steps * 10);
-        if (!c.runeCooldownHudStyle.isCustom()) c.runeCooldownHudStyle = Style.COMPACT;
+        if (!c.runeCooldownHudStyle.isCustom()) c.runeCooldownHudStyle = Style.BADGES;
     }
     static void resetPosition(ToolkitConfig c) { c.runeCooldownHudX = DEFAULT_X; c.runeCooldownHudY = DEFAULT_Y; c.clearHudAnchor("runeCooldown"); }
     private static float scale(Style s) { var c = ToolkitConfig.get(); return (s.matchesEarningsSize() ? c.earningsHudSize : c.runeCooldownHudSize) / 100f; }

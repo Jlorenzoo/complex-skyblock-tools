@@ -80,8 +80,8 @@ public final class VoiceMusicHud {
     static VoiceMusicState.Display current(boolean editor){
         return editor ? EDITOR : preview != null ? preview : display;
     }
-    public static int width(Minecraft mc,boolean editor){var d=current(editor);return Math.min(mc.getWindow().getGuiScaledWidth()-12,Math.max(mc.font.width(d.title()),mc.font.width(d.detail()))+12);}
-    public static int height(){return 30;}
+    public static int width(Minecraft mc,boolean editor){var d=current(editor);return Math.min(mc.getWindow().getGuiScaledWidth()-12,Math.max(mc.font.width(d.title()),ToolkitConfig.get().voiceStatusOnly ? 0 : mc.font.width(d.detail()))+12);}
+    public static int height(){return ToolkitConfig.get().voiceStatusOnly ? 14 : 30;}
     public static int x(Minecraft mc,boolean editor){
         return left(mc, editor, width(mc, editor));
     }
@@ -96,7 +96,21 @@ public final class VoiceMusicHud {
         return HudAnchor.resolveY(c.hudAnchor("voice"),c.voiceHudX,c.voiceHudY,c.voiceHudY,h,h,mc.getWindow().getGuiScaledHeight(),4,4);
     }
     public static void render(GuiGraphicsExtractor g,Minecraft mc,boolean editor){
-        var d=current(editor);int w=width(mc,editor),x=left(mc,editor,w),y=y(mc);
+        int w = width(mc, editor);
+        draw(g, mc, current(editor), left(mc, editor, w), y(mc), w);
+    }
+    static void previewStyle(GuiGraphicsExtractor g, Minecraft mc, int x, int y, int w, int h) {
+        int base = width(mc, true);
+        ToolkitTheme.previewStage(g, x, y, w, h, base, height(), .5f, 1f,
+                () -> draw(g, mc, EDITOR, 0, 0, base));
+    }
+    private static void draw(GuiGraphicsExtractor g, Minecraft mc, VoiceMusicState.Display d, int x, int y, int w) {
+        if (ToolkitConfig.get().voiceStatusOnly) {
+            int color = d.warning() ? ToolkitTheme.palette().error() : ToolkitTheme.MONEY_HIGHLIGHT;
+            ToolkitTheme.fillRound(g, x + 1, y + 4, 6, 6, 3, color);
+            g.text(mc.font, mc.font.plainSubstrByWidth(d.title(), w - 10), x + 10, y + 3, ToolkitTheme.ALERT_TEXT, true);
+            return;
+        }
         com.moneybooster.BoosterHudOverlay.drawGlassCard(g,x,y,w,height(),com.moneybooster.BoosterHudOverlay.HUD_GLASS_CARD,com.moneybooster.BoosterHudOverlay.HUD_CARD_BORDER);
         g.text(mc.font,mc.font.plainSubstrByWidth(d.title(),w-12),x+6,y+5,d.warning()?0xFFFF7089:0xFFF4F5F7,true);
         g.text(mc.font,mc.font.plainSubstrByWidth(d.detail(),w-12),x+6,y+17,0xFFADB4BF,true);

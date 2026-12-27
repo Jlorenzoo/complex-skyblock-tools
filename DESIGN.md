@@ -38,7 +38,7 @@ Complexify’s visual identity is inspired by high-performance esports HUDs and 
 
 All menu colors are defined in [`ToolkitPalette.java`](src/main/java/com/skyblocktoolkit/ToolkitPalette.java), selected through `ToolkitTheme.palette()`. Avoid fixed menu colors so both modes remain consistent.
 
-The menu header switches between **Dark mode** and **Light mode** using a compact pill with a sun on the left and a crescent moon on the right. Both icons remain visible; a crimson segment with a white icon marks the active mode. The control retains its current mode label for narration and a tooltip describing the next mode. Dark remains the default; the choice persists as `lightMode` in `skyblocktoolkit.json`. Changing it rebuilds the current page immediately without changing its scroll position or other module settings.
+The menu header shows a single sun or moon for the theme you can switch to. The control retains its current mode label for narration and a tooltip describing the next mode. Dark remains the default; the choice persists as `lightMode` in `skyblocktoolkit.json`. Changing it rebuilds the current page immediately without changing its scroll position or other module settings.
 
 | Palette accessor | Dark / red | Light / red | Purpose |
 | :--- | :--- | :--- | :--- |
@@ -54,7 +54,7 @@ The menu header switches between **Dark mode** and **Light mode** using a compac
 | `border()` | `#262B38` | `#D5DAE5` | Subtle panel / control edge |
 | `error()` | `#FF6B81` | `#B01938` | Invalid input |
 
-The hub uses the official emblem, neutral surfaces and a thin rounded frame. Desktop navigation pairs icons with category names. Compact navigation keeps the same icons in the same order, with full names on hover. The active category uses white on crimson. Section tabs use a recessed strip and a raised selection. Keep the primary action, keyboard focus and disabled states distinguishable.
+The hub uses the official emblem, neutral surfaces and a thin rounded frame. Desktop navigation pairs icons with category names. Compact navigation keeps the same icons in the same order, with full names on hover. A subtle fill and crimson rail mark the active category. A short crimson underline marks the active section. Keep the primary action, keyboard focus and disabled states distinguishable.
 
 **Modern menus** under **Utilities → Display & AFK** applies the palette to standard Minecraft menus. Keep the game’s controls and input handling. The title screen uses the dusk illustration with its focal points on opposite sides of the action column. Secondary menus dim the background for legibility. In a loaded world the game remains visible behind the menu. Leave container screens, chat and independent mod screens alone.
 
@@ -92,7 +92,7 @@ Activation, coconut and ending banners use a compact 30px-high toast near the to
 - **Crop Average**: `Crops (60s): ${rate}/h` in clean neutral white `0xFFFFFFFF`, adaptively calculating over active duration up to 60s.
 - **Fishing Estimate**: `Fishing est. ({window}): ${rate}/h` in clean neutral white `0xFFFFFFFF`.
 - **XP Average**: `XP (60s): {rate} XP/h` or `XP base (60s): {rate} XP/h`, with independent visibility and position, throttled to 1-second display updates and adaptively calculating over active duration up to 60s. It can appear alongside either money HUD; the XP booster preference is shared with the Minecraft XP rate-test view.
-- All three HUD elements support click-and-drag re-positioning via the HUD Layout Canvas (`Shift` menu → **Edit HUD**), preserving the `10x10` visibility eye pill at `x + pw + 5`.
+- All three HUD elements support click-and-drag re-positioning via the HUD Layout Canvas (`Shift` menu → **Edit HUD**), with visibility controls available through the three-dot menu.
 - Rate tests offer segmented, bordered **Money** and **Minecraft XP** tabs, the existing duration choices, and a palette-backed **Include XP boosters** pill for XP. Both measures share the same sample clock. The XP view shows actual or base XP/hour, XP gained and booster bonus. Compact screens scroll the body while keeping Start/Stop and Done fixed. HUD previews stay outside the rate-test controls.
 
 ---
@@ -114,9 +114,11 @@ The desktop sidebar keeps related destinations together. A fresh menu opens to F
 
 The hub fits a 600 × 400 GUI-pixel frame by default. When the frame is narrower than 480 pixels or shorter than 310 pixels, the categories move to a compact row of icons. Compact section tabs keep full names for narration and tooltips.
 
-Use 20px control targets with a 30px row rhythm. Show muted helper text below a toggle title when it fits. Longer descriptions use tooltips. Sliders and short fields align to the right. Item cards retain native item rendering.
+Use 20px control targets with a 30px row rhythm. Keep switches on one line. Show explanations on hover and use chevrons for related settings. Detail titles include a back arrow in the header. Sliders and short fields align to the right. Item cards retain native item rendering.
 
-Section tabs and detail breadcrumbs stay fixed while settings scroll. History activations and item sessions use breadcrumbs to return to their lists. Escape clears a search or returns from a detail before closing the menu. Close and Edit HUD stay in the footer. Resetting the HUD positions, booster history or Current Haul requires confirmation.
+Section tabs and detail breadcrumbs stay fixed while settings scroll. History activations and item sessions use breadcrumbs to return to their lists. Escape clears a search or returns from a detail before closing the menu. Close stays in the header. Edit HUD sits at the bottom of the sidebar or compact frame. Resetting the HUD positions, booster history or Current Haul requires confirmation.
+
+In Edit HUD, each preview has a three-dot button. Open it for a single row of design arrows and Edit. Eye and ordering controls appear only for that preview.
 
 Search looks across categories and opens live settings under clickable category and section headings. Ctrl+F or Cmd+F focuses it. Clearing the query restores the previous section and scroll position. A search result heading opens its section or detail page. Style and sound buttons beside their switches open dedicated controls. A style picker shows one live preview. Back restores the source section and scroll, including after using Edit HUD. Page Up and Page Down scroll the body when an input is unfocused.
 

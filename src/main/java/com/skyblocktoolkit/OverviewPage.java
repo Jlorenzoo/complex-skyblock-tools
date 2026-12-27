@@ -389,7 +389,7 @@ final class OverviewPage {
             rowStart += (footerY - rowStart - limit * pitch) / 2 + 3;
         }
         drawRows(g, f, measured, x + inset, x + w - inset, rowStart, pitch, limit, clipTop, clipBottom);
-        String footer = limit == measured.lines().size() ? c.footer() : "+" + (measured.lines().size() - limit) + " more · hover for details";
+        String footer = limit == measured.lines().size() ? c.footer() : "+" + (measured.lines().size() - limit) + " more";
         text(g, f, footer, x + inset, footerY, w - inset * 2, c.warning() ? p.error() : p.muted(), .62f);
     }
 

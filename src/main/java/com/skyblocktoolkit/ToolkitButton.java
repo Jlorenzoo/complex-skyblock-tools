@@ -11,7 +11,7 @@ import java.util.function.Supplier;
 /** Native keyboard/narration behavior, with themed actions, switches and navigation. */
 public final class ToolkitButton extends Button {
     private enum Kind {
-        ACTION, PRIMARY, NAV, SUB_TAB, PILL, TOGGLE, THEME, SETTING, SEASONAL, BREADCRUMB,
+        ACTION, PRIMARY, CHEVRON, NAV, SUB_TAB, PILL, TOGGLE, THEME, SETTING, SEASONAL, BREADCRUMB,
         STAT, SESSION, TRASH, CLOSE, CUSTOM_CARD
     }
 
@@ -29,10 +29,9 @@ public final class ToolkitButton extends Button {
     private Supplier<String> value;
     private String detailValue, lastSettingValue;
     private Boolean lastToggleState;
-    private boolean dropdown, warning, inlineDescription, ghost;
+    private boolean dropdown, warning, ghost;
 
     void warning() { warning = true; }
-    boolean hasInlineDescription() { return inlineDescription; }
     public ToolkitButton ghost() { ghost = true; return this; }
     private BooleanSupplier dropdownOpen;
 
@@ -101,7 +100,7 @@ public final class ToolkitButton extends Button {
     }
 
     public static ToolkitButton themeSwitch(OnPress press, int x, int y, boolean lightMode) {
-        return new ToolkitButton(x, y, 56, 20, lightMode ? "Light mode" : "Dark mode", press, Kind.THEME, lightMode, null, null, null, null);
+        return new ToolkitButton(x, y, 20, 20, lightMode ? "Light mode" : "Dark mode", press, Kind.THEME, lightMode, null, null, null, null);
     }
 
     public static ToolkitButton sessionCard(String date, String duration, String rate, OnPress press, int x, int y, int w) {
@@ -126,6 +125,7 @@ public final class ToolkitButton extends Button {
     public static ToolkitButton breadcrumb(String back, String current, OnPress press, int x, int y, int w) {
         var button = new ToolkitButton(x, y, w, 20, back, press, Kind.BREADCRUMB, false, null, null, current, null);
         button.setMessage(Component.literal(back + " / " + current));
+        button.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(back)));
         return button;
     }
 
@@ -148,11 +148,14 @@ public final class ToolkitButton extends Button {
         return this;
     }
 
-    void prepareDescription(net.minecraft.client.gui.Font font) {
-        if (description == null || description.isBlank()) return;
-        int available = getWidth() - (icon != null && !icon.isEmpty() ? 64 : 42);
-        inlineDescription = ToolkitTheme.uiWidth(font, description, ToolkitTheme.MENU_HELP_SCALE) <= available;
-        if (!inlineDescription) setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(description)));
+    static ToolkitButton chevron(boolean right, OnPress press, int x, int y, int w, int h) {
+        return new ToolkitButton(x, y, w, h, right ? ">" : "<", press, Kind.CHEVRON, right, null, null, null, null);
+    }
+
+    static void drawChevron(GuiGraphicsExtractor g, int x, int y, boolean right, int color) {
+        int d = right ? 1 : -1;
+        ToolkitTheme.line(g, x - d, y - 3, x + 2 * d, y, color);
+        ToolkitTheme.line(g, x - d, y + 3, x + 2 * d, y, color);
     }
 
     public ToolkitButton sprite(ItemStack stack) {
@@ -160,20 +163,6 @@ public final class ToolkitButton extends Button {
         return this;
     }
 
-    private static void renderBreadcrumb(GuiGraphicsExtractor g,net.minecraft.client.gui.Font font,int x,int y,int w,int h,boolean hover,boolean focused,boolean active,String backLabel,String currentLabel){
-        var palette=ToolkitTheme.palette();
-        boolean hot=hover&&active;
-        if(hot)ToolkitTheme.fillRound(g,x,y,w,h,5,palette.hubHover());
-        if(focused)ToolkitTheme.outlineRound(g,x,y,w,h,5,palette.accent());
-        int ty=y+(h-7)/2;
-        String back=ToolkitTheme.clipText(font,Component.literal(backLabel),w/2);
-        ToolkitTheme.text(g,font,back,x+6,ty,hot?palette.text():palette.muted());
-        int backW=ToolkitTheme.textWidth(font,back);
-        int slashW=ToolkitTheme.textWidth(font,"/");
-        ToolkitTheme.text(g,font,"/",x+6+backW+(12-slashW)/2,ty,palette.muted());
-        int offset=backW+18;
-        ToolkitTheme.text(g,font,ToolkitTheme.clipText(font,Component.literal(currentLabel),Math.max(0,w-offset-6)),x+offset,ty,palette.text());
-    }
     @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float tick){
         var font=Minecraft.getInstance().font;boolean hover=isHoveredOrFocused()&&active;
         var palette=ToolkitTheme.palette();
@@ -185,7 +174,16 @@ public final class ToolkitButton extends Button {
             return;
         }
         if (kind == Kind.BREADCRUMB) {
-            renderBreadcrumb(g,font,x,y,w,h,isHoveredOrFocused(),isFocused(),active,label,description);
+            if (hover) ToolkitTheme.fillRound(g, x, y, 20, h, 5, palette.hubHover());
+            if (isFocused()) ToolkitTheme.outlineRound(g, x, y, w, h, 5, palette.accent());
+            drawChevron(g, x + 10, y + h / 2, false, hover ? palette.accent() : palette.muted());
+            ToolkitTheme.boldLabel(g, font, description, x + 24, y + 5, w - 24, palette.text(), 1f);
+            return;
+        }
+        if (kind == Kind.CHEVRON) {
+            if (hover) ToolkitTheme.fillRound(g, x, y, w, h, 4, palette.hubHover());
+            if (isFocused()) ToolkitTheme.outlineRound(g, x, y, w, h, 4, palette.accent());
+            drawChevron(g, x + w / 2, y + h / 2, selected, hover ? palette.accent() : palette.muted());
             return;
         }
         if (kind == Kind.SUB_TAB) {
@@ -222,19 +220,21 @@ public final class ToolkitButton extends Button {
                 setMessage(Component.literal(description + ": " + current));
             }
             boolean open = dropdown && dropdownOpen != null && dropdownOpen.getAsBoolean();
-            ToolkitTheme.fillRound(g, x, y, w, h, 5, (hover || open) ? palette.hubHover() : palette.hubSurface());
-            int outline = isFocused() ? palette.accent() : warning ? palette.gold() : open ? palette.accentTrack() : palette.glassBorder();
-            ToolkitTheme.outlineRound(g, x, y, w, h, 5, outline);
-            boolean hasSprite = icon != null && !icon.isEmpty();
-            int textX = x + (hasSprite ? 28 : 8);
-            if (hasSprite) ToolkitTheme.drawItem(g, icon, x + 6, y + (h - 14) / 2, 14);
+            if (hover || open) ToolkitTheme.fillRound(g, x, y, w, h, 5, palette.hubHover());
+            if (isFocused()) ToolkitTheme.outlineRound(g, x, y, w, h, 5, palette.accent());
+            int textX = x + 6;
             int arrowSpace = dropdown ? 14 : 0;
             int maxValW = Math.max(40, w / 2);
-            String clipped = ToolkitTheme.clipText(font, Component.literal(current), Math.max(0, maxValW - arrowSpace - 8));
+            String display = warning && current.endsWith(" · Shared") ? current.substring(0, current.length() - 9) : current;
+            String clipped = ToolkitTheme.clipText(font, Component.literal(display), Math.max(0, maxValW - arrowSpace - 8));
             int valW = ToolkitTheme.textWidth(font, clipped);
             int valX = x + w - 8 - arrowSpace - valW;
             int ty = y + (h - 7) / 2;
-            ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(description), Math.max(0, valX - textX - 8)), textX, ty, palette.text());
+            int fieldW = Math.min(maxValW, Math.max(Math.min(64, w / 3), valW + arrowSpace + 14));
+            int fieldX = x + w - fieldW;
+            ToolkitTheme.fillRound(g, fieldX, y + 2, fieldW, h - 4, 5, palette.surface());
+            ToolkitTheme.outlineRound(g, fieldX, y + 2, fieldW, h - 4, 5, open ? palette.accent() : palette.border());
+            ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(description), Math.max(0, fieldX - textX - 6)), textX, ty, palette.text());
             ToolkitTheme.text(g, font, clipped, valX, ty, warning ? palette.gold() : (hover || open) ? palette.text() : palette.muted());
             if (dropdown) {
                 int ax = x + w - 8, cy = y + h / 2;
@@ -261,15 +261,9 @@ public final class ToolkitButton extends Button {
             return;
         }
         if (kind == Kind.THEME) {
-            ToolkitTheme.fillRound(g, x, y, w, h, 5, palette.hubSurface());
-            ToolkitTheme.outlineRound(g, x, y, w, h, 5, isFocused() ? palette.accent() : palette.glassBorder());
-            int segment = w / 2;
-            int segX = x + (selected ? 2 : segment);
-            int segW = (selected ? segment : w - segment) - 2;
-            int activeFill = palette.lightMode() ? 0xFFFFFFFF : 0x24FFFFFF;
-            ToolkitTheme.fillRound(g, segX, y + 2, segW, h - 4, 4, activeFill);
-            ToolkitTheme.navIcon(g, "sun", x + (segment - 10) / 2, y + (h - 10) / 2, 10, selected ? palette.text() : palette.muted());
-            ToolkitTheme.navIcon(g, "moon", x + segment + (w - segment - 10) / 2, y + (h - 10) / 2, 10, selected ? palette.muted() : palette.text());
+            if (hover) ToolkitTheme.fillRound(g, x, y, w, h, 5, palette.hubHover());
+            if (isFocused()) ToolkitTheme.outlineRound(g, x, y, w, h, 5, palette.accent());
+            ToolkitTheme.navIcon(g, selected ? "moon" : "sun", x + 5, y + 5, 10, hover ? palette.accent() : palette.muted());
             return;
         }
         if (kind == Kind.NAV) {
@@ -331,15 +325,9 @@ public final class ToolkitButton extends Button {
                 lastToggleState = enabled;
                 setMessage(Component.literal(label + ": " + (enabled ? "on" : "off")));
             }
-            boolean hasSprite = icon != null && !icon.isEmpty();
-            int textX = x + (hasSprite ? 28 : 6);
-            if (hasSprite) ToolkitTheme.drawItem(g, icon, x + 6, y + (h - 14) / 2, 14);
             int cy = y + h / 2;
-            int maxLabelW = Math.max(12, w - (hasSprite ? 64 : 42));
-            boolean explain = inlineDescription;
-            ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(label), maxLabelW),
-                textX, y + (explain ? 4 : (h - 7) / 2), palette.text());
-            if (explain) ToolkitTheme.text(g, font, description, textX, y + 15, palette.muted(), ToolkitTheme.MENU_HELP_SCALE);
+            ToolkitTheme.text(g, font, ToolkitTheme.clipText(font, Component.literal(label), Math.max(12, w - 42)),
+                    x + 6, y + (h - 7) / 2, palette.text());
             int pillX = x + w - 30, pillY = cy - 6;
             if (enabled) {
                 ToolkitTheme.fillRound(g, pillX, pillY, 24, 12, 6, (palette.accentTrack() & 0xFFFFFF) | 0xDE000000);

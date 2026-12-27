@@ -44,7 +44,6 @@ import org.lwjgl.glfw.GLFW;
 public final class MenuRuntimeSmoke implements ClientModInitializer {
     int ticks,stage=Boolean.getBoolean("toolkit.voicePreviewOnly")?600:Boolean.getBoolean("toolkit.roundedPreviewOnly")?400:Boolean.getBoolean("toolkit.alertPreviewOnly")?129:(Boolean.getBoolean("toolkit.testVoicechat")?-2:0);
     int topicTestIndex, boosterHistoryStep;
-    boolean pendingHudResetConfirm;
     Path output=Path.of(System.getProperty("toolkit.preview"));
     String statsFixtureId, statsFarmFixtureId;
     boolean statsLibraryHovered;
@@ -1832,6 +1831,8 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
     }
 
     private void checkBankTracker(net.minecraft.client.Minecraft mc) throws Exception {
+        // Load the copied profile before clearing it so it cannot overwrite the fixture.
+        BankTracker.ensureLoaded();
         BankTracker.STATE.clear();
         for (var g : new java.util.ArrayList<>(BankTracker.groups())) { BankTracker.deleteGroup(g); }
         var tk = ToolkitConfig.get();
@@ -1841,6 +1842,8 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         double oldHudScale = tk.bankHudScale;
         try {
             mc.options.guiScale().set(2); mc.resizeGui();
+            tk.bankShowIcons = true;
+            tk.bankHudStyle = BankTracker.Style.CARD;
             BankTracker.chat("[Jlo #3] ◆ [Pharaoh➕] JLorenzoo has deposited 266 gold shards to the bank.");
             BankTracker.chat("[Jlo #2] ◆ [Common] [Lvl. 9] Fish Fisher Minion has withdrawn 24 shards. (Action Refill) (2,061/2,500 Shards)");
             BankTracker.STATE.setBank("Alt # 1", 1452, 2500, 3_000);
@@ -1890,7 +1893,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             check(mc.gui.screen().children().stream().anyMatch(c -> c instanceof Button b && b.visible && matchesSetting(b, "Bank HUD style")), "Bank HUD style visible");
             check(mc.gui.screen().children().stream().anyMatch(c -> c instanceof Button b && b.visible && matchesSetting(b, "Show shard icons")), "Show shard icons visible");
             assertControls(mc);
-            selectDropdown(mc, "Bank HUD style", BankTracker.Style.TEXT_ONLY.ordinal());
+            selectDropdown(mc, "Bank HUD style", 1);
             pressTopic(mc, "Show shard icons");
             check(tk.bankHudStyle == BankTracker.Style.TEXT_ONLY && !tk.bankShowIcons, "Bank style and icon toggle update config");
             tk.save();
@@ -1929,6 +1932,10 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
 
     private void checkShardSettings(net.minecraft.client.Minecraft mc) throws Exception {
         var cfg=ToolkitConfig.get();boolean enabled=cfg.includeGoldShards;double price=cfg.goldShardPrice;
+        var shard = PriceSettings.Item.GOLD_SHARD;
+        int batch = cfg.prices.batchSize(shard);
+        boolean gc = cfg.prices.usesGc(shard);
+        cfg.prices.restoreUnits(shard, 1, false);
         mc.setScreenAndShow(new ToolkitScreen(null,2));
         search(mc,"gold shards");
         press(mc,"Gold shards");
@@ -1958,6 +1965,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             cfg.includeGoldShards=false;check(Math.abs(RateTracker.getCurrentRatePerHour()-60000)<.001,"Toggle removes shards from measured rate");
         }finally{
             for(var entry:fields.entrySet()){var f=RateTracker.class.getDeclaredField(entry.getKey());f.setAccessible(true);f.set(null,entry.getValue());}
+            cfg.prices.restoreUnits(shard, batch, gc);
             cfg.includeGoldShards=enabled;cfg.goldShardPrice=price;cfg.save();
         }
         mc.setScreenAndShow(new ToolkitScreen(null,1));
@@ -2054,9 +2062,11 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 int eyeX = bx + hud.timerWidth() + 15 <= openAppearanceScreen.width
                         ? bx + hud.timerWidth() + 5 : Math.max(1, bx - 14);
                 var click = new MouseButtonEvent(eyeX+5, by+hud.timerSpacing()-5, new MouseButtonInfo(0,0));
+                openHudOptions(openAppearanceScreen, 1);
                 openAppearanceScreen.mouseClicked(click, false);
                 openAppearanceScreen.mouseReleased(click);
                 check(cfg.xpBoosterHud != xpWasVisible, "HUD eye input follows the reloaded dimensions");
+                openAppearanceScreen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE, 0, 0));
                 Files.writeString(path, "{\"hud\":{\"timerWidth\":100,");
                 invalidAppearanceWritten = System.nanoTime();
             }
@@ -2193,28 +2203,25 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             }
             case 1 -> {
                 capture(mc, "rune-hud-settings-" + sample);
-                selectDropdown(mc, "Rune cooldown display", RuneCooldownHud.Style.PANEL.ordinal());
+                selectDropdown(mc, "Rune cooldown display", 0);
                 check(cfg.runeCooldownHudStyle == RuneCooldownHud.Style.PANEL,
                     "Selecting Unified block selects the single-card panel style");
-                selectDropdown(mc, "Rune cooldown display", RuneCooldownHud.Style.INLINE.ordinal());
-                check(cfg.runeCooldownHudStyle == RuneCooldownHud.Style.INLINE,
-                    "Selecting Inline bar selects the earnings-matching inline pill");
-                selectDropdown(mc, "Rune cooldown display", RuneCooldownHud.Style.DETAILED.ordinal());
-                check(cfg.runeCooldownHudStyle == RuneCooldownHud.Style.DETAILED,
-                    "The style menu selects Detailed cards");
+                selectDropdown(mc, "Rune cooldown display", 1);
+                check(cfg.runeCooldownHudStyle == RuneCooldownHud.Style.BADGES,
+                    "The style menu selects Icon badges");
                 pressTopic(mc, "Show tool icons");
                 check(!cfg.runeCooldownShowIcons, "Show tool icons toggle turns off");
                 pressTopic(mc, "Show tool icons");
                 check(cfg.runeCooldownShowIcons, "Show tool icons toggle turns back on");
-                selectDropdown(mc, "Rune cooldown display", RuneCooldownHud.Style.SERVER.ordinal());
+                selectDropdown(mc, "Rune cooldown display", 2);
                 check(cfg.runeCooldownHudStyle == RuneCooldownHud.Style.SERVER,
                     "Selecting Server cards restores server cards");
                 search(mc, "rune cooldown size");
                 selectDropdown(mc, "Rune cooldown size", 0);
-                check(cfg.runeCooldownHudSize == 60 && cfg.runeCooldownHudStyle == RuneCooldownHud.Style.COMPACT,
+                check(cfg.runeCooldownHudSize == 60 && cfg.runeCooldownHudStyle == RuneCooldownHud.Style.BADGES,
                     "Selecting a size enables and resizes custom rune cards through search");
                 search(mc, "");
-                selectDropdown(mc, "Rune cooldown display", RuneCooldownHud.Style.DETAILED.ordinal());
+                selectDropdown(mc, "Rune cooldown display", 1);
                 pressTopic(mc, "Edit HUD");
                 var screen = mc.gui.screen();
                 // Cycle from timers through the earnings, gear, optional treasure, voice and rune previews.
@@ -2235,7 +2242,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 var constructor = ToolkitConfig.class.getDeclaredConstructor();
                 constructor.setAccessible(true);
                 var reloaded = constructor.newInstance();
-                check(reloaded.runeCooldownHudStyle == RuneCooldownHud.Style.DETAILED && reloaded.runeCooldownHudSize == 80
+                check(reloaded.runeCooldownHudStyle == RuneCooldownHud.Style.BADGES && reloaded.runeCooldownHudSize == 80
                     && reloaded.runeCooldownShowIcons
                     && reloaded.runeCooldownHudX == cfg.runeCooldownHudX && reloaded.runeCooldownHudY == cfg.runeCooldownHudY,
                     "Rune display style, icons, size and position survive reload");
@@ -2245,28 +2252,67 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE, 0, 0));
                 search(mc, "rune cooldowns");
                 pressTopic(mc, "Rune cooldowns");
-                check(!cfg.runeCooldownHudVisible && cfg.runeCooldownHudStyle == RuneCooldownHud.Style.DETAILED,
+                check(!cfg.runeCooldownHudVisible && cfg.runeCooldownHudStyle == RuneCooldownHud.Style.BADGES,
                     "The off switch hides the cards and remembers Detailed");
                 var constructor = ToolkitConfig.class.getDeclaredConstructor();
                 constructor.setAccessible(true);
                 var reloaded = constructor.newInstance();
-                check(!reloaded.runeCooldownHudVisible && reloaded.runeCooldownHudStyle == RuneCooldownHud.Style.DETAILED,
+                check(!reloaded.runeCooldownHudVisible && reloaded.runeCooldownHudStyle == RuneCooldownHud.Style.BADGES,
                     "The display visibility and style persist separately");
                 pressTopic(mc, "Rune cooldowns");
-                check(cfg.runeCooldownHudVisible && cfg.runeCooldownHudStyle == RuneCooldownHud.Style.DETAILED,
-                    "Turning the cards back on restores Detailed");
+                check(cfg.runeCooldownHudVisible && cfg.runeCooldownHudStyle == RuneCooldownHud.Style.BADGES,
+                    "Turning the cards back on restores Icon badges");
                 search(mc, "");
-                selectDropdown(mc, "Rune cooldown display", RuneCooldownHud.Style.SERVER.ordinal());
+                selectDropdown(mc, "Rune cooldown display", 2);
                 check(cfg.runeCooldownHudStyle == RuneCooldownHud.Style.SERVER, "Restore the original server cards");
             }
         }
     }
 
+    private static void openHudOptions(Screen screen, int id) {
+        var b = ((ToolkitScreen) screen).hudOptions().stream().filter(button -> button.id() == id).findFirst().orElseThrow();
+        check(screen.mouseClicked(new MouseButtonEvent(b.x() + 7, b.y() + 5, new MouseButtonInfo(0, 0)), false),
+                "Open three-dot controls for " + id);
+    }
+
+    private void checkHudDesignLinks(Minecraft mc) {
+        var grid = (ToolkitScreen) mc.gui.screen();
+        var buttons = grid.hudOptions();
+        check(buttons.size() >= 9, "Options for every overlay, including hidden ones");
+        for (var b : buttons) {
+            for (var other : buttons) if (b != other) {
+                check(Math.abs(b.x() - other.x()) >= 14 || Math.abs(b.y() - other.y()) >= 10,
+                        "Three-dot controls are distinct even when HUD bounds overlap");
+            }
+            String setting = switch (b.id()) {
+                case 1 -> "Booster timer style";
+                case 2 -> "Earnings HUD style";
+                case 6 -> "Display style";
+                case 7 -> "Treasure HUD style";
+                case 8 -> "Voice HUD style";
+                case 9 -> "Rune cooldown display";
+                case 10 -> "Catch popup style";
+                case 11 -> "Chef HUD style";
+                case 12 -> "Events HUD style";
+                case 13 -> "Skill timer style";
+                default -> "Bank HUD style";
+            };
+            var click = new MouseButtonEvent(b.x() + 7, b.y() + 5, new MouseButtonInfo(0, 0));
+            check(grid.mouseClicked(click, false), "Options for " + setting);
+            assertControls(mc);
+            check(grid.hudOptions().size() == 1, "Isolate only while editing " + setting);
+            clickWidget(mc, "Edit");
+            visibleWidget(mc, setting);
+            mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE, 0, 0));
+            check(mc.gui.screen() == grid && grid.hudOptions().size() == buttons.size(), "Return to grid from " + setting);
+        }
+    }
+
     private void editorToolsPreview(Minecraft mc, int step) throws Exception {
-        int sample = step / 5;
+        int sample = step / 7;
         var cfg = ToolkitConfig.get();
         var key = ToolkitMod.sellAllKey;
-        switch (step % 5) {
+        switch (step % 7) {
             case 0 -> {
                 cfg.lightMode = sample % 2 == 1;
                 mc.getWindow().setWindowed(sample >= 2 ? 1000 : 1280, 800);
@@ -2285,54 +2331,69 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 check(key.isUnbound() && !visibleWidget(mc, "Sell all key").getMessage().getString().contains("Shared"),
                         "Unbinding clears conflict without changing other keys");
                 cfg.hudGridMode = HudSnapGrid.Mode.SNAP;
-                cfg.earningsHudStyle = EarningsHud.Style.CLEAN;
+                cfg.earningsHudStyle = EarningsHud.Style.PANEL;
+                cfg.boosterHudStyle = BoosterTimerHud.Style.CARD;
                 ModConfig.getInstance().setAveragePosition(12, 42);
                 cfg.setHudAnchor("earnings", null);
                 pressTopic(mc, "Edit HUD");
                 check(mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_RIGHT_BRACKET, 0, 0)), "Solo earnings");
                 var screen = mc.gui.screen();
-                var rightClick = new MouseButtonEvent(22, 48, new MouseButtonInfo(1, 0));
-                check(screen.mouseClicked(rightClick, false), "Right-click opens grid styles");
-                screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_DOWN, 0, 0));
+                openHudOptions(screen, 2);
+                assertControls(mc);
+                visibleWidget(mc, "Edit");
                 check(screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE, 0, 0)) && mc.gui.screen() == screen
-                        && cfg.earningsHudStyle == EarningsHud.Style.CLEAN, "Escape cancels just the style picker");
-                check(screen.mouseClicked(rightClick, false), "Reopen grid styles");
+                        && screen.children().isEmpty(), "Escape closes only the options");
+                openHudOptions(screen, 2);
             }
             case 2 -> {
                 capture(mc, "grid-styles-" + sample);
                 var screen = mc.gui.screen();
                 int size = cfg.earningsHudSize;
                 boolean visible = cfg.cropEarningsHud;
-                check(screen.mouseClicked(new MouseButtonEvent(44, 76, new MouseButtonInfo(0, 0)), false)
-                        && cfg.earningsHudStyle == EarningsHud.Style.PANEL, "Pick Unified card with the mouse");
+                clickWidget(mc, ">");
+                check(cfg.earningsHudStyle == EarningsHud.Style.HORIZONTAL, "Right arrow wraps to Top bar");
+                clickWidget(mc, "<");
+                check(cfg.earningsHudStyle == EarningsHud.Style.PANEL, "Left arrow returns to the card");
+                clickWidget(mc, ">");
                 var ctor = ToolkitConfig.class.getDeclaredConstructor();
                 ctor.setAccessible(true);
-                check(ctor.newInstance().earningsHudStyle == EarningsHud.Style.PANEL, "Grid choice survives reload");
-                var back = new KeyEvent(GLFW.GLFW_KEY_S, 0, GLFW.GLFW_MOD_SHIFT);
-                var next = new KeyEvent(GLFW.GLFW_KEY_S, 0, 0);
-                check(screen.keyPressed(back) && screen.keyPressed(back) && cfg.earningsHudStyle == EarningsHud.Style.CLASSIC,
-                        "Shift+S wraps to the last design");
-                check(screen.keyPressed(next) && screen.keyPressed(next) && cfg.earningsHudStyle == EarningsHud.Style.PANEL,
-                        "S wraps forward");
+                check(ctor.newInstance().earningsHudStyle == EarningsHud.Style.HORIZONTAL, "Grid choice survives reload");
                 check(cfg.earningsHudSize == size && cfg.cropEarningsHud == visible && cfg.hudAnchor("earnings") == null
                         && ModConfig.getInstance().averageX() == 12 && ModConfig.getInstance().averageY() == 42,
                         "Swapping styles leaves size, visibility and position alone");
             }
             case 3 -> {
+                capture(mc, "grid-top-bar-" + sample);
+                clickWidget(mc, "Edit");
+                visibleWidget(mc, "Earnings HUD style");
+                assertControls(mc);
+            }
+            case 4 -> {
+                capture(mc, "grid-appearance-" + sample);
+                selectDropdown(mc, "Earnings HUD style", 1);
+                clickWidget(mc, "< Edit HUD / Earnings HUD");
+                check(cfg.earningsHudStyle == EarningsHud.Style.PANEL && mc.gui.screen().children().isEmpty(),
+                        "Edit returns to the original grid with the new design");
+            }
+            case 5 -> {
                 capture(mc, "solo-" + sample);
                 var screen = mc.gui.screen();
                 int size = cfg.earningsHudSize;
                 check(screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_LEFT_BRACKET, 0, 0)), "Solo boosters");
-                var oldStyle = cfg.boosterHudStyle;
-                check(screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_S, 0, 0)) && cfg.boosterHudStyle != oldStyle
-                        && cfg.earningsHudStyle == EarningsHud.Style.PANEL, "Cycle just the solo overlay");
+                openHudOptions(screen, 1);
+                clickWidget(mc, ">");
+                check(cfg.boosterHudStyle == BoosterTimerHud.Style.DIAL && cfg.earningsHudStyle == EarningsHud.Style.PANEL,
+                        "Change only the booster display");
+                check(screen.mouseClicked(new MouseButtonEvent(1, 1, new MouseButtonInfo(0, 0)), false)
+                        && screen.children().isEmpty(), "Click outside closes the options");
                 screen.mouseScrolled(EarningsHud.editorX(mc, screen.width) + 10, EarningsHud.editorY(screen.height) + 6, 0, 1);
                 check(size == cfg.earningsHudSize, "Hidden earnings cannot be scrolled through the solo preview");
             }
-            case 4 -> {
+            case 6 -> {
                 capture(mc, "solo-timers-" + sample);
                 var screen = mc.gui.screen();
                 check(screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_F, 0, 0)), "F restores all previews");
+                checkHudDesignLinks(mc);
                 check(screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE, 0, 0)), "Leave editor");
                 visibleWidget(mc, "Menu key");
             }
@@ -2378,18 +2439,12 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
             }
             case 1 -> {
                 capture(mc, "earnings-hud-settings-" + sample);
-                selectDropdown(mc, "Earnings HUD style", EarningsHud.Style.PANEL.ordinal());
+                selectDropdown(mc, "Earnings HUD style", 1);
                 check(cfg.earningsHudStyle == EarningsHud.Style.PANEL,
                     "Choosing Unified card selects PANEL style");
-                selectDropdown(mc, "Earnings HUD style", EarningsHud.Style.COMPACT.ordinal());
-                check(cfg.earningsHudStyle == EarningsHud.Style.COMPACT,
-                    "Choosing Slim strips selects COMPACT style");
-                selectDropdown(mc, "Earnings HUD style", EarningsHud.Style.HORIZONTAL.ordinal());
+                selectDropdown(mc, "Earnings HUD style", 0);
                 check(cfg.earningsHudStyle == EarningsHud.Style.HORIZONTAL,
                     "Choosing Top bar selects HORIZONTAL style");
-                selectDropdown(mc, "Earnings HUD style", EarningsHud.Style.CLASSIC.ordinal());
-                check(cfg.earningsHudStyle == EarningsHud.Style.CLASSIC,
-                    "Choosing Classic pills selects CLASSIC style");
                 pressTopic(mc, "Show stat icons");
                 check(!cfg.earningsShowIcons, "Show stat icons toggle turns off");
                 pressTopic(mc, "Show stat icons");
@@ -2398,13 +2453,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 selectDropdown(mc, "Earnings HUD size", 2);
                 check(cfg.earningsHudSize == 80, "Selecting Earnings HUD size through search updates size");
                 search(mc, "");
-                var style = switch (sample) {
-                    case 0 -> EarningsHud.Style.CLEAN;
-                    case 1 -> EarningsHud.Style.PANEL;
-                    case 2 -> EarningsHud.Style.COMPACT;
-                    default -> EarningsHud.Style.HORIZONTAL;
-                };
-                selectDropdown(mc, "Earnings HUD style", style.ordinal());
+                selectDropdown(mc, "Earnings HUD style", sample % 2);
                 pressTopic(mc, "Edit HUD");
                 var screen = mc.gui.screen();
                 int x = EarningsHud.editorX(mc, screen.width) + 10;
@@ -2643,7 +2692,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 if(Boolean.getBoolean("toolkit.earningsHudPreviewOnly")) {
                     mc.setWindowActive(true);
                     if (stage < 16) earningsHudPreview(mc, stage++);
-                    else if (stage < 36) editorToolsPreview(mc, stage++ - 16);
+                    else if (stage < 44) editorToolsPreview(mc, stage++ - 16);
                     else if (Files.exists(output.resolve("screenshots/solo-timers-3.png"))) {
                         Files.writeString(output.resolve("PASS.txt"), "PASS: HUD styles, solo selection, hidden hit targets, shared key warnings, scaling, resize, persistence and search in four layouts\n");
                         System.exit(0);
@@ -2780,7 +2829,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 }
                 if(stage==1){
                     check(mc.gui.screen().children().stream().anyMatch(c->c instanceof Button b
-                        &&matchesSetting(b,"Crop harvesting")),"Fresh menu opens directly to Farming crops");
+                        &&matchesSetting(b,"Manage pins")),"Fresh menu opens directly to Overview");
                     press(mc,"Boost");
                     pressTopic(mc,"Timers & alerts");
                     capture(mc,"menu-0");
@@ -2834,19 +2883,22 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     int bx=BoosterHudOverlay.getBarX(screen.width),by=BoosterHudOverlay.getBarY(mc);
                     var hud=ToolkitAppearance.hud();
                     int ex=bx+hud.timerWidth()+15<=screen.width?bx+hud.timerWidth()+5:Math.max(1,bx-14);
+                    openHudOptions(screen,1);
                     screen.mouseClicked(new MouseButtonEvent(ex+5,by-5,new MouseButtonInfo(0,0)),false);
                     check(cfg.boosterHud!=old,"HUD timer eye toggles visibility");
                     boolean xpWasVisible=cfg.xpBoosterHud;
                     screen.mouseClicked(new MouseButtonEvent(ex+5,by+hud.timerSpacing()-5,new MouseButtonInfo(0,0)),false);
                     check(cfg.xpBoosterHud!=xpWasVisible&&cfg.boosterHud!=old,"XP HUD eye toggles independently");
                     cfg.setEarningsHudOrder(java.util.List.of(EarningsHudStack.Row.HARVEST,EarningsHudStack.Row.MONEY,EarningsHudStack.Row.XP));
+                    cfg.fishHudX=77;
                     ModConfig.getInstance().setAveragePosition(99,88);
-                    int dockX=(screen.width-292)/2,dockY=screen.height-39;
+                    screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE,0,0));
+                    int dockX=(screen.width-292)/2,dockY=screen.height-32;
                     var resetClick=new MouseButtonEvent(dockX+4+28,dockY+3+9,new MouseButtonInfo(0,0));
                     screen.mouseClicked(resetClick,false);
-                    check(ModConfig.getInstance().averageX()==99,"First HUD layout Reset click requires confirmation");
+                    check(ModConfig.getInstance().averageX()==99 && cfg.fishHudX==77,"First HUD layout Reset click requires confirmation");
                     screen.mouseClicked(resetClick,false);
-                    check(ModConfig.getInstance().averageX()==12&&cfg.earningsHudOrder().equals(EarningsHudStack.DEFAULT_ORDER),"Second HUD layout Reset click resets positions and earnings order");
+                    check(cfg.fishHudX==12 && ModConfig.getInstance().averageX()==12&&cfg.earningsHudOrder().equals(EarningsHudStack.DEFAULT_ORDER),"Second HUD layout Reset click resets positions and earnings order");
                     screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE,0,0));
                     check(mc.gui.screen()==screen&&!screen.children().isEmpty(),"HUD Escape returns to modules");
                     checkBlackoutScroll(mc);
@@ -2883,18 +2935,9 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 }
                 if(stage==10){
                     var cfg=ToolkitConfig.get();
-                    if(!pendingHudResetConfirm){
-                        press(mc,"All HUDs");
-                        capture(mc,"hud-elements");
-                        cfg.fishHudX=77;
-                        press(mc,"Reset HUD positions");
-                        check(cfg.fishHudX==77,"First Reset HUD positions click waits for confirmation");
-                        pendingHudResetConfirm=true;
-                        return;
-                    }
-                    pendingHudResetConfirm=false;
-                    press(mc,"Confirm reset");
-                    check(cfg.fishHudX==12,"Second Reset HUD positions click resets positions");
+                    capture(mc,"hud-elements");
+                    search(mc,"earnings hud style");
+                    pressTopic(mc,"HUD & Overlays / Earnings HUD");
                     cfg.cropEarningsHud=false;cfg.fishEarningsHud=false;
                     var screen=mc.gui.screen();
                     for(var child:screen.children())if(child instanceof Button b&&b.getMessage().getString().startsWith("Fishing earnings")){b.onPress(null);break;}
@@ -2905,18 +2948,20 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     var ctor=ToolkitConfig.class.getDeclaredConstructor();ctor.setAccessible(true);var saved=ctor.newInstance();
                     check(saved.cropEarningsHud&&saved.fishEarningsHud&&saved.earningsHudOrder().equals(java.util.List.of(EarningsHudStack.Row.MONEY,EarningsHudStack.Row.HARVEST,EarningsHudStack.Row.XP)),"Earnings visibility and row order persist");
                     mc.setScreenAndShow(new ToolkitScreen(null,5));screen=mc.gui.screen();
+                    var gridMode = cfg.hudGridMode;
+                    cfg.hudGridMode = HudSnapGrid.Mode.FREE;
                     int ax=ModConfig.getInstance().averageX(),ay=ModConfig.getInstance().averageY();
                     screen.mouseClicked(new MouseButtonEvent(ax+10,ay+4,new MouseButtonInfo(0,0)),false);
                     screen.mouseDragged(new MouseButtonEvent(ax+40,ay+28,new MouseButtonInfo(0,0)),30,24);
                     screen.mouseReleased(new MouseButtonEvent(ax+40,ay+28,new MouseButtonInfo(0,0)));
+                    cfg.hudGridMode = gridMode;
                     check(ModConfig.getInstance().averageX()==ax+30&&ModConfig.getInstance().averageY()==ay+24,"Earnings group drag moves unified stack position");
                     stage++;return;
                 }
                 if(stage==11){
-                    mc.setScreenAndShow(new ToolkitScreen(null,9));stage++;return;
+                    mc.setScreenAndShow(new ToolkitScreen(null,6,"Display & AFK"));stage++;return;
                 }
                 if(stage==12){
-                    pressTopic(mc,"Crops & HUDs");
                     capture(mc,"farming");
                     var screen=mc.gui.screen();
                     var cfg=ToolkitConfig.get();
@@ -3036,12 +3081,14 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     check(modCfg.averageX()==40&&modCfg.averageY()==130,"Earnings HUD group drags cleanly");
                     int groupW=EarningsHud.editorWidth(mc);
                     int ctrlX=40+groupW+39<=screen.width?40+groupW+5:Math.max(1,40-39);
+                    openHudOptions(screen,2);
                     int xpRowY=EarningsHud.editorControlY(130,1);
                     screen.mouseClicked(new MouseButtonEvent(ctrlX+2,xpRowY+2,new MouseButtonInfo(0,0)),false);
                     check(!cfg.xpEarningsHud,"Earnings XP row eye toggles independently");
                     screen.mouseClicked(new MouseButtonEvent(ctrlX+14,xpRowY+2,new MouseButtonInfo(0,0)),false);
                     check(cfg.earningsHudOrder().get(0)==EarningsHudStack.Row.XP,"Earnings up arrow reorders XP above Money");
                     var ctor=ToolkitConfig.class.getDeclaredConstructor();ctor.setAccessible(true);var saved=ctor.newInstance();
+                    screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE,0,0));
                     check(!saved.xpEarningsHud&&saved.earningsHudOrder().get(0)==EarningsHudStack.Row.XP,"Earnings row visibility and order persist");
                     screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_RIGHT,0,0));
                     check(modCfg.averageX()==41&&modCfg.averageY()==130,"Arrow key nudges selected HUD by 1px");
@@ -3880,7 +3927,7 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     assertControls(mc);
                     switchTheme(mc);
                     pressTopic(mc,"HUD appearance");
-                    selectDropdown(mc,"Bank HUD style",BankTracker.Style.MINIMAL.ordinal());
+                    selectDropdown(mc,"Bank HUD style",1);
                     assertControls(mc);
                     stage++;return;
                 }
