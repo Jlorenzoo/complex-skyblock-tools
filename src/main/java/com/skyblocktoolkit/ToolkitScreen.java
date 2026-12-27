@@ -21,6 +21,7 @@ import java.util.function.*;
 
 /** Unified Main -> Sub -> Advanced/Appearance navigation hub and live HUD layout editor. */
 public final class ToolkitScreen extends Screen {
+    private McMmoTimers.Skill mcMmoSkill = McMmoTimers.Skill.TERRA;
     private static final Identifier LOGO = Identifier.fromNamespaceAndPath("skyblocktoolkit", "textures/gui/logo.png");
     private static final DateTimeFormatter HISTORY_DATE = DateTimeFormatter.ofPattern("dd MMM HH:mm:ss");
     private static final DateTimeFormatter STATS_DATE = DateTimeFormatter.ofPattern("dd MMM HH:mm");
@@ -32,7 +33,7 @@ public final class ToolkitScreen extends Screen {
         new FishPane("Fish (/sell)", "Shop", "/sell", "Server shop prices & fish shop"),
         new FishPane("Fish (/pw)", "Player shops", "/pw", "Fish estimates, market sync & player offers"),
         new FishPane(FISH_HISTORY, "History", "Trend", "Daily server sell prices for four fish"));
-    private static final int OPTION_H = 16, RUNE_HUD_ID = 9, CATCH_HUD_ID = 10, CHEF_HUD_ID = 11, EVENTS_HUD_ID = 12, HAUL_ROW_H = 16, HAUL_ROW_STEP = 13, BANK_HUD_ID = 20;
+    private static final int OPTION_H = 16, RUNE_HUD_ID = 9, CATCH_HUD_ID = 10, CHEF_HUD_ID = 11, EVENTS_HUD_ID = 12, MCMMO_HUD_ID = 13, HAUL_ROW_H = 16, HAUL_ROW_STEP = 13, BANK_HUD_ID = 20;
     private enum Dock { RESET, GRID, PREVIOUS, SOLO, NEXT, DONE }
     private static final Dock[] DOCK = Dock.values();
     private static final int DOCK_PILL_W = 44, DOCK_PILL_H = 18, DOCK_GAP = 4, DOCK_PAD = 4;
@@ -162,6 +163,7 @@ public final class ToolkitScreen extends Screen {
         else this.page = routePage(page);
         if (this.page == 4 && topic != null) {
             subPage = switch (topic) {
+                case "mcMMO timers" -> "mcMMO timers";
                 case "Events" -> "Events";
                 case "Bone Leggings", "Bone Pants" -> "Bone Leggings";
                 case "Cooldowns", "Seasonal cooldowns", "Rune cooldowns" -> "Rune cooldowns";
@@ -1066,14 +1068,17 @@ public final class ToolkitScreen extends Screen {
             toggleWithDetail("Events HUD", "Countdowns from /events, with individual display modes.", 246,
                 () -> cfg.eventHud, () -> cfg.eventHud = !cfg.eventHud,
                 "Edit", 4, null, "Events", ToolkitTheme.iconStack(Items.CLOCK));
-            sectionHeading("Quick toggles", 276);
-            toggleCell("XP timer", 290, 0, () -> cfg.xpBoosterHud, () -> cfg.xpBoosterHud = !cfg.xpBoosterHud, ToolkitTheme.jumpPotionStack());
-            toggleCell("Fishing earnings", 290, 1, () -> cfg.fishEarningsHud, () -> cfg.fishEarningsHud = !cfg.fishEarningsHud, ToolkitTheme.iconStack(Items.COD));
-            toggleCell("XP per hour", 314, 0, () -> cfg.xpEarningsHud, () -> cfg.xpEarningsHud = !cfg.xpEarningsHud, ToolkitTheme.iconStack(Items.EXPERIENCE_BOTTLE));
-            toggleCell("Harvest / hour", 314, 1, () -> cfg.cropHarvestHud, () -> cfg.cropHarvestHud = !cfg.cropHarvestHud, ToolkitTheme.iconStack(Items.GOLDEN_HOE));
-            toggleCell("Voice & music", 338, 0, () -> cfg.voiceMusicHud, () -> cfg.voiceMusicHud = !cfg.voiceMusicHud, ToolkitTheme.iconStack(Items.MUSIC_DISC_CAT));
-            toggleCell("Rate test info", 338, 1, () -> cfg.rateTestHud, () -> cfg.rateTestHud = !cfg.rateTestHud, ToolkitTheme.iconStack(Items.CLOCK));
-            toggleCell("Potion icons", 362, 0, () -> cfg.showStatusEffects, () -> cfg.showStatusEffects = !cfg.showStatusEffects, ToolkitTheme.iconStack(Items.POTION));
+            toggleWithDetail("mcMMO timers", "Active skill and held tool cooldown.", 270,
+                () -> cfg.mcMmoHud, () -> cfg.mcMmoHud = !cfg.mcMmoHud,
+                "Edit", 4, null, "mcMMO timers", ToolkitTheme.iconStack(Items.DIAMOND_PICKAXE));
+            sectionHeading("Quick toggles", 300);
+            toggleCell("XP timer", 314, 0, () -> cfg.xpBoosterHud, () -> cfg.xpBoosterHud = !cfg.xpBoosterHud, ToolkitTheme.jumpPotionStack());
+            toggleCell("Fishing earnings", 314, 1, () -> cfg.fishEarningsHud, () -> cfg.fishEarningsHud = !cfg.fishEarningsHud, ToolkitTheme.iconStack(Items.COD));
+            toggleCell("XP per hour", 338, 0, () -> cfg.xpEarningsHud, () -> cfg.xpEarningsHud = !cfg.xpEarningsHud, ToolkitTheme.iconStack(Items.EXPERIENCE_BOTTLE));
+            toggleCell("Harvest / hour", 338, 1, () -> cfg.cropHarvestHud, () -> cfg.cropHarvestHud = !cfg.cropHarvestHud, ToolkitTheme.iconStack(Items.GOLDEN_HOE));
+            toggleCell("Voice & music", 362, 0, () -> cfg.voiceMusicHud, () -> cfg.voiceMusicHud = !cfg.voiceMusicHud, ToolkitTheme.iconStack(Items.MUSIC_DISC_CAT));
+            toggleCell("Rate test info", 362, 1, () -> cfg.rateTestHud, () -> cfg.rateTestHud = !cfg.rateTestHud, ToolkitTheme.iconStack(Items.CLOCK));
+            toggleCell("Potion icons", 386, 0, () -> cfg.showStatusEffects, () -> cfg.showStatusEffects = !cfg.showStatusEffects, ToolkitTheme.iconStack(Items.POTION));
             return;
         }
         if (inSub("Booster timers")) {
@@ -1097,6 +1102,24 @@ public final class ToolkitScreen extends Screen {
             styleSetting("Earnings HUD style", 130, EarningsHud.Style.values(), () -> cfg.earningsHudStyle, style -> cfg.earningsHudStyle = style,
                 style -> style.label, style -> style.description,
                 (style, g, mc, x, y, w, h) -> EarningsHud.renderStylePreview(g, mc, style, x, y, w, h, cfg.earningsShowIcons));
+        }
+        if (inSub("mcMMO timers")) {
+            toggle("Show mcMMO timers", 16, () -> cfg.mcMmoHud, () -> cfg.mcMmoHud = !cfg.mcMmoHud);
+            toggle("Show held tool cooldown", 40, () -> cfg.mcMmoShowCooldown, () -> cfg.mcMmoShowCooldown = !cfg.mcMmoShowCooldown);
+            sectionHeading("Timing estimates", 68);
+            dropdown("Ability", 82, () -> mcMmoSkill.label, a -> openDropdown(a, List.of(McMmoTimers.Skill.values()),
+                mcMmoSkill, s -> s.label, s -> { mcMmoSkill = s; refreshBody(); }));
+            mcMmoField("Active seconds", 106, true);
+            mcMmoField("Cooldown seconds", 130, false);
+            hint("Right-click, then hit a matching block or mob.", 156);
+            hint("~ marks estimates. Cooldown starts after use ends.", 168);
+            pair(() -> "Clear this timer", () -> McMmoHud.TIMERS.clear(mcMmoSkill),
+                () -> "Use defaults", () -> {
+                    cfg.mcMmoLengths.remove(mcMmoSkill);
+                    cfg.mcMmoCooldowns.remove(mcMmoSkill);
+                    persist();
+                    refreshBody();
+                }, 184);
         }
         if (inSub("Rune cooldowns")) {
             toggle("Show tool icons", 16, () -> cfg.runeCooldownShowIcons, () -> cfg.runeCooldownShowIcons = !cfg.runeCooldownShowIcons);
@@ -2051,6 +2074,33 @@ public final class ToolkitScreen extends Screen {
         settingFields.add(field); controls.add(new Control(field, rt + 5, 14)); contentHeight = Math.max(contentHeight, rt + 22);
     }
 
+    private void mcMmoField(String name, int top, boolean active) {
+        int rt = settingTop(name, top, 24);
+        if (rt < 0) return;
+        var cfg = ToolkitConfig.get();
+        var skill = mcMmoSkill;
+        int min = active ? 1 : 0, max = active ? McMmoTimers.MAX_ACTIVE : McMmoTimers.MAX_COOLDOWN;
+        int value = active ? McMmoHud.TIMERS.length(skill) : McMmoHud.TIMERS.cooldown(skill);
+        labels.add(new Label(() -> name, rt + 6, ToolkitTheme.palette().text(), 1, 6));
+        var field = addRenderableWidget(new EditBox(font, layout.bodyX() + layout.bodyWidth() - 64,
+            layout.bodyY() + rt + 6 - scroll, 58, 14, Component.literal(name)));
+        field.setBordered(false);
+        field.setTextShadow(false);
+        field.setMaxLength(4);
+        field.setValue(Integer.toString(value));
+        field.setTextColor(ToolkitTheme.palette().text());
+        field.setTooltip(Tooltip.create(Component.literal(skill.label + " · " + min + " to " + max + " seconds")));
+        field.setResponder(t -> {
+            int v = t.matches("[0-9]+") ? Integer.parseInt(t) : -1;
+            boolean valid = v >= min && v <= max;
+            if (valid) (active ? cfg.mcMmoLengths : cfg.mcMmoCooldowns).put(skill, v);
+            field.setTextColor(valid ? ToolkitTheme.palette().text() : ToolkitTheme.palette().error());
+        });
+        settingFields.add(field);
+        controls.add(new Control(field, rt + 6, 14));
+        contentHeight = Math.max(contentHeight, rt + 24);
+    }
+
     private void chefDurationField(int top) {
         int rt = settingTop("Timer duration", top, 20); if (rt < 0) return;
         var cfg = ToolkitConfig.get();
@@ -2503,6 +2553,7 @@ public final class ToolkitScreen extends Screen {
             new HudPart(RUNE_HUD_ID, "Rune cooldowns", RuneCooldownHud.x(width), RuneCooldownHud.previewY(height), c.runeCooldownHudVisible),
             new HudPart(CATCH_HUD_ID, "Catch popup", CatchPopupHud.x(mc), CatchPopupHud.y(mc), c.catchPopupHud),
             new HudPart(EVENTS_HUD_ID, "Events", EventsHud.x(mc), EventsHud.y(mc), c.eventHud),
+            new HudPart(MCMMO_HUD_ID, "mcMMO timers", McMmoHud.x(mc), McMmoHud.y(mc), c.mcMmoHud),
             new HudPart(CHEF_HUD_ID, "Chef timer", ChefTimerTracker.x(mc, true), ChefTimerTracker.y(mc), c.chefTimerEnabled && c.chefTimerHud)));
         if (c.treasureInEvents()) parts.removeIf(part -> part.id() == 7);
         var bankGroups = BankTracker.groups();
@@ -2512,10 +2563,10 @@ public final class ToolkitScreen extends Screen {
         }
         return parts;
     }
-    private int partW(HudPart p, Minecraft mc) { if (p.id() >= BANK_HUD_ID && p.id() < BANK_HUD_ID + BankTracker.groups().size()) return BankTracker.width(mc, BankTracker.groups().get(p.id() - BANK_HUD_ID), true); return switch (p.id()) { case EVENTS_HUD_ID -> EventsHud.width(mc); case CHEF_HUD_ID -> ChefTimerTracker.width(mc, true); case CATCH_HUD_ID -> CatchPopupHud.width(mc); case RUNE_HUD_ID -> RuneCooldownHud.width(); case 8 -> VoiceMusicHud.width(mc, true); case 7 -> TreasureChestTracker.width(mc, true); case 6 -> BoneLeggingsTracker.getWidth(mc); case 2 -> EarningsHud.editorWidth(mc); default -> font.width(p.text()); }; }
-    private int partH(HudPart p) { if (p.id() >= BANK_HUD_ID && p.id() < BANK_HUD_ID + BankTracker.groups().size()) return BankTracker.height(BankTracker.groups().get(p.id() - BANK_HUD_ID), true); return switch (p.id()) { case EVENTS_HUD_ID -> EventsHud.height(Minecraft.getInstance()); case CHEF_HUD_ID -> ChefTimerTracker.height(); case CATCH_HUD_ID -> CatchPopupHud.height(); case RUNE_HUD_ID -> RuneCooldownHud.previewHeight(); case 8 -> VoiceMusicHud.height(); case 7 -> TreasureChestTracker.height(true); case 6 -> BoneLeggingsTracker.getHeight(); case 2 -> EarningsHud.editorHeight(); default -> 11; }; }
-    private static String hudName(int id) { if (id >= BANK_HUD_ID && id < BANK_HUD_ID + BankTracker.groups().size()) return "Bank · " + BankTracker.groups().get(id - BANK_HUD_ID).name; return switch (id) { case 1 -> "Booster timers"; case 2 -> "Earnings"; case 6 -> "Bone Leggings"; case 7 -> "Treasure chests"; case 8 -> "Voice & music"; case RUNE_HUD_ID -> "Rune cooldowns"; case CATCH_HUD_ID -> "Catch popup"; case EVENTS_HUD_ID -> "Events"; case CHEF_HUD_ID -> "Chef timer"; default -> "HUD element"; }; }
-    private static boolean hudVis(int id) { if (id >= BANK_HUD_ID && id < BANK_HUD_ID + BankTracker.groups().size()) return ToolkitConfig.get().bankHudEnabled && BankTracker.groups().get(id - BANK_HUD_ID).visible; var c = ToolkitConfig.get(); return switch (id) { case 1 -> c.boosterHud || c.xpBoosterHud; case 2 -> c.cropEarningsHud || c.fishEarningsHud || c.xpEarningsHud || c.cropHarvestHud; case 6 -> c.boneLeggingsHud; case 7 -> c.treasureChestHud; case 8 -> c.voiceMusicHud; case RUNE_HUD_ID -> c.runeCooldownHudVisible; case CATCH_HUD_ID -> c.catchPopupHud; case EVENTS_HUD_ID -> c.eventHud; case CHEF_HUD_ID -> c.chefTimerEnabled && c.chefTimerHud; default -> true; }; }
+    private int partW(HudPart p, Minecraft mc) { if (p.id() >= BANK_HUD_ID && p.id() < BANK_HUD_ID + BankTracker.groups().size()) return BankTracker.width(mc, BankTracker.groups().get(p.id() - BANK_HUD_ID), true); return switch (p.id()) { case MCMMO_HUD_ID -> McMmoHud.width(mc); case EVENTS_HUD_ID -> EventsHud.width(mc); case CHEF_HUD_ID -> ChefTimerTracker.width(mc, true); case CATCH_HUD_ID -> CatchPopupHud.width(mc); case RUNE_HUD_ID -> RuneCooldownHud.width(); case 8 -> VoiceMusicHud.width(mc, true); case 7 -> TreasureChestTracker.width(mc, true); case 6 -> BoneLeggingsTracker.getWidth(mc); case 2 -> EarningsHud.editorWidth(mc); default -> font.width(p.text()); }; }
+    private int partH(HudPart p) { if (p.id() >= BANK_HUD_ID && p.id() < BANK_HUD_ID + BankTracker.groups().size()) return BankTracker.height(BankTracker.groups().get(p.id() - BANK_HUD_ID), true); return switch (p.id()) { case MCMMO_HUD_ID -> McMmoHud.HEIGHT; case EVENTS_HUD_ID -> EventsHud.height(Minecraft.getInstance()); case CHEF_HUD_ID -> ChefTimerTracker.height(); case CATCH_HUD_ID -> CatchPopupHud.height(); case RUNE_HUD_ID -> RuneCooldownHud.previewHeight(); case 8 -> VoiceMusicHud.height(); case 7 -> TreasureChestTracker.height(true); case 6 -> BoneLeggingsTracker.getHeight(); case 2 -> EarningsHud.editorHeight(); default -> 11; }; }
+    private static String hudName(int id) { if (id >= BANK_HUD_ID && id < BANK_HUD_ID + BankTracker.groups().size()) return "Bank · " + BankTracker.groups().get(id - BANK_HUD_ID).name; return switch (id) { case 1 -> "Booster timers"; case 2 -> "Earnings"; case 6 -> "Bone Leggings"; case 7 -> "Treasure chests"; case 8 -> "Voice & music"; case RUNE_HUD_ID -> "Rune cooldowns"; case CATCH_HUD_ID -> "Catch popup"; case MCMMO_HUD_ID -> "mcMMO timers"; case EVENTS_HUD_ID -> "Events"; case CHEF_HUD_ID -> "Chef timer"; default -> "HUD element"; }; }
+    private static boolean hudVis(int id) { if (id >= BANK_HUD_ID && id < BANK_HUD_ID + BankTracker.groups().size()) return ToolkitConfig.get().bankHudEnabled && BankTracker.groups().get(id - BANK_HUD_ID).visible; var c = ToolkitConfig.get(); return switch (id) { case 1 -> c.boosterHud || c.xpBoosterHud; case 2 -> c.cropEarningsHud || c.fishEarningsHud || c.xpEarningsHud || c.cropHarvestHud; case 6 -> c.boneLeggingsHud; case 7 -> c.treasureChestHud; case 8 -> c.voiceMusicHud; case RUNE_HUD_ID -> c.runeCooldownHudVisible; case CATCH_HUD_ID -> c.catchPopupHud; case MCMMO_HUD_ID -> c.mcMmoHud; case EVENTS_HUD_ID -> c.eventHud; case CHEF_HUD_ID -> c.chefTimerEnabled && c.chefTimerHud; default -> true; }; }
 
     private int hoveredHudId(double mx, double my, Minecraft mc, int bx, int by, List<HudPart> parts) {
         if (hitBox(mx, my, dockX(), dockY(), DOCK_W, DOCK_H)) return 0;
@@ -2568,7 +2619,7 @@ public final class ToolkitScreen extends Screen {
                 }
             } else {
                 if (p.id() >= BANK_HUD_ID && p.id() < BANK_HUD_ID + BankTracker.groups().size()) BankTracker.renderGroup(g, mc, BankTracker.groups().get(p.id() - BANK_HUD_ID), true);
-                else switch (p.id()) { case EVENTS_HUD_ID -> EventsHud.render(g, mc, true); case CHEF_HUD_ID -> ChefTimerTracker.render(g, mc, true); case CATCH_HUD_ID -> CatchPopupHud.render(g, mc, true); case RUNE_HUD_ID -> RuneCooldownHud.preview(g, mc); case 8 -> VoiceMusicHud.render(g, mc, true); case 7 -> TreasureChestTracker.render(g, mc, true); case 6 -> BoneLeggingsTracker.renderWidget(g, mc, p.x(), p.y(), true); }
+                else switch (p.id()) { case MCMMO_HUD_ID -> McMmoHud.render(g, mc, true); case EVENTS_HUD_ID -> EventsHud.render(g, mc, true); case CHEF_HUD_ID -> ChefTimerTracker.render(g, mc, true); case CATCH_HUD_ID -> CatchPopupHud.render(g, mc, true); case RUNE_HUD_ID -> RuneCooldownHud.preview(g, mc); case 8 -> VoiceMusicHud.render(g, mc, true); case 7 -> TreasureChestTracker.render(g, mc, true); case 6 -> BoneLeggingsTracker.renderWidget(g, mc, p.x(), p.y(), true); }
                 BoosterHudOverlay.renderEditFrame(g, font, p.x() - 2, p.y() - 2, pw + 4, ph + 4, p.visible(), pa, badge);
                 int ex = eyeX(p.x(), pw); BoosterHudOverlay.renderEyePill(g, ex, p.y() - 2, p.visible(), hitEye(mx, my, ex, p.y() - 2));
             }
@@ -2672,6 +2723,7 @@ public final class ToolkitScreen extends Screen {
         cfg.boneLeggingsHudX = -1; cfg.boneLeggingsHudY = 12; cfg.treasureHudX = -1; cfg.treasureHudY = 48; cfg.voiceHudX = 12; cfg.voiceHudY = 110;
         cfg.catchPopupPosition = CatchPopupState.Position.ABOVE_HOTBAR; cfg.catchPopupHudX = -1; cfg.catchPopupHudY = -1;
         cfg.chefHudX = -1; cfg.chefHudY = 122;
+        cfg.mcMmoX = 12; cfg.mcMmoY = 78;
         cfg.eventHudX = 12; cfg.eventHudY = 150;
         RuneCooldownHud.resetPosition(cfg);
         cfg.clearHudAnchors();
@@ -2874,6 +2926,7 @@ public final class ToolkitScreen extends Screen {
                     else if (p.id() == 6) cfg.boneLeggingsHud = !cfg.boneLeggingsHud; else if (p.id() == 7) cfg.treasureChestHud = !cfg.treasureChestHud;
                     else if (p.id() == 8) cfg.voiceMusicHud = !cfg.voiceMusicHud; else if (p.id() == RUNE_HUD_ID) cfg.runeCooldownHudVisible = !cfg.runeCooldownHudVisible;
                     else if (p.id() == CATCH_HUD_ID) cfg.catchPopupHud = !cfg.catchPopupHud;
+                    else if (p.id() == MCMMO_HUD_ID) cfg.mcMmoHud = !cfg.mcMmoHud;
                     else if (p.id() == EVENTS_HUD_ID) cfg.eventHud = !cfg.eventHud;
                     else if (p.id() == CHEF_HUD_ID) { if (!cfg.chefTimerEnabled) { cfg.chefTimerEnabled = true; cfg.chefTimerHud = true; } else cfg.chefTimerHud = !cfg.chefTimerHud; }
                     persist(); return true;
@@ -2939,6 +2992,7 @@ public final class ToolkitScreen extends Screen {
             case RUNE_HUD_ID -> "runeCooldown";
             case CATCH_HUD_ID -> "catchPopup";
             case CHEF_HUD_ID -> "chef";
+            case MCMMO_HUD_ID -> "mcMmo";
             case EVENTS_HUD_ID -> "events";
             default -> null;
         };
@@ -2967,6 +3021,14 @@ public final class ToolkitScreen extends Screen {
         }
         switch (id) {
             case CATCH_HUD_ID -> { int pw = CatchPopupHud.width(mc), ph = CatchPopupHud.height(); int nx = clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap); int ny = clampSnapY(ry, ph, 2, Math.max(2, height - ph - 2), snap); cfg.catchPopupPosition = CatchPopupState.Position.CUSTOM; cfg.catchPopupHudX = nx; cfg.catchPopupHudY = ny; cfg.setHudAnchor("catchPopup", HudAnchor.Pin.capture(nx, ny, pw, ph, width, height, nx, ny)); return true; }
+            case MCMMO_HUD_ID -> {
+                int pw = McMmoHud.width(mc), ph = McMmoHud.HEIGHT;
+                int nx = clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap);
+                int ny = clampSnapY(ry, ph, 2, Math.max(2, height - ph - 2), snap);
+                cfg.mcMmoX = nx; cfg.mcMmoY = ny;
+                cfg.setHudAnchor("mcMmo", HudAnchor.Pin.capture(nx, ny, pw, ph, width, height, nx, ny));
+                return true;
+            }
             case EVENTS_HUD_ID -> {
                 int pw = EventsHud.width(mc), ph = EventsHud.height(mc);
                 int nx = clampSnapX(rx, pw, 2, Math.max(2, width - pw - 2), snap);

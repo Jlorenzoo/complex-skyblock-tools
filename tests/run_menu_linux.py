@@ -51,6 +51,7 @@ def main():
     preview.add_argument('--overview', action='store_true', help='Exercise pinned cards and search across themes and layouts')
     preview.add_argument('--haul', action='store_true', help='Exercise Current Haul and capture its four layouts')
     preview.add_argument('--appearance', action='store_true', help='Exercise live menu and HUD appearance reloads')
+    preview.add_argument('--mcmmo', action='store_true', help='Exercise mcMMO timer controls and editor in four layouts')
     preview.add_argument('--rune-hud', action='store_true', help='Exercise rune cooldown cards in both themes and GUI sizes')
     preview.add_argument('--earnings-hud', action='store_true', help='Exercise earnings HUD styles in both themes and GUI sizes')
     preview.add_argument('--prices', action='store_true', help='Exercise server shop and price sync in all four layouts')
@@ -185,6 +186,7 @@ def main():
                 "-Dtoolkit.overviewPreviewOnly=" + str(cli.overview).lower(),
                 "-Dtoolkit.haulPreviewOnly=" + str(cli.haul).lower(),
                 "-Dtoolkit.appearancePreviewOnly=" + str(cli.appearance).lower(),
+                "-Dtoolkit.mcMmoPreviewOnly=" + str(cli.mcmmo).lower(),
                 "-Dtoolkit.runeHudPreviewOnly=" + str(cli.rune_hud).lower(),
                 "-Dtoolkit.earningsHudPreviewOnly=" + str(cli.earnings_hud).lower(),
                 "-Dtoolkit.pricesPreviewOnly=" + str(cli.prices).lower(),

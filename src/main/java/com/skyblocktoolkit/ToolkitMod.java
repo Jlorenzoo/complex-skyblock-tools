@@ -63,6 +63,7 @@ public final class ToolkitMod implements ClientModInitializer {
             ItemStatsTracker.shutdown();
             UpdateManager.finishOnExit();
         });
+        McMmoHud.register();
         StartupConnection.init();
         ClearHarvest.init();
         UpdateManager.cleanOldBackups();
@@ -84,6 +85,7 @@ public final class ToolkitMod implements ClientModInitializer {
             var mc=net.minecraft.client.Minecraft.getInstance();if(mc.level!=null&&mc.player!=null){
                 String text=message.getString();
                 ChefTimerTracker.chat(mc,text);
+                McMmoHud.message(text);
                 if(!overlay){
                     if (ToolkitConfig.get().automaticPwarpOffers) PlayerWarpShopTracker.systemMessage(mc,text);
                     if(mc.level!=previousLevel){FISHING_EARNINGS.reset();previousLevel=mc.level;}
@@ -108,6 +110,7 @@ public final class ToolkitMod implements ClientModInitializer {
                 SeasonalCooldownAlerts.chat(mc,text);
                 CatchPopupHud.chat(mc,text);
                 ChefTimerTracker.chat(mc,text);
+                McMmoHud.message(text);
             }
         });
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.attachElementBefore(
@@ -158,6 +161,9 @@ public final class ToolkitMod implements ClientModInitializer {
             net.minecraft.resources.Identifier.fromNamespaceAndPath("skyblocktoolkit","rune_cooldowns"),
             (g,delta)->RuneCooldownHud.render(g,net.minecraft.client.Minecraft.getInstance()));
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+            net.minecraft.resources.Identifier.fromNamespaceAndPath("skyblocktoolkit","mcmmo"),
+            (g,delta)->McMmoHud.render(g, Minecraft.getInstance(), false));
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
             net.minecraft.resources.Identifier.fromNamespaceAndPath("skyblocktoolkit","catch_popup"),
             (g,delta)->{var mc=net.minecraft.client.Minecraft.getInstance();
                 if(ToolkitConfig.get().catchPopupHud&&mc.player!=null&&mc.gui.screen()==null&&!mc.gui.hud.isHidden()&&!BlackoutManager.isActive())CatchPopupHud.render(g,mc,false);
@@ -183,6 +189,7 @@ public final class ToolkitMod implements ClientModInitializer {
             TreasureChestTracker.tick(mc);
             CatchPopupHud.tick(mc);
             ChefTimerTracker.tick(mc);
+            McMmoHud.tick(mc);
             SeasonalCooldownAlerts.tick(mc);
             BoneLeggingsTracker.connection(mc.getConnection());
             UpdateManager.tick();

@@ -2088,6 +2088,65 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
         stage++;
     }
 
+    private void mcMmoPreview(Minecraft mc, int step) throws Exception {
+        int sample = step / 4;
+        var cfg = ToolkitConfig.get();
+        switch (step % 4) {
+            case 0 -> {
+                cfg.lightMode = sample % 2 == 1;
+                check(McMmoHud.blockSkill(McMmoTimers.Tool.HOE, net.minecraft.world.level.block.Blocks.SUGAR_CANE.defaultBlockState())
+                    == McMmoTimers.Skill.TERRA, "Sugar cane with a hoe triggers Green Terra");
+                cfg.mcMmoHud = cfg.mcMmoShowCooldown = true;
+                cfg.mcMmoX = 12; cfg.mcMmoY = 78;
+                cfg.clearHudAnchor("mcMmo");
+                mc.getWindow().setWindowed(sample >= 2 ? 1000 : 1280, 800);
+                mc.options.guiScale().set(sample >= 2 ? 3 : 2);
+                mc.resizeGui();
+                mc.setScreenAndShow(new ToolkitScreen(null, 4));
+                search(mc, "green terra");
+                pressTopic(mc, "HUD & Overlays / mcMMO timers");
+                assertControls(mc);
+            }
+            case 1 -> {
+                capture(mc, "mcmmo-settings-" + sample);
+                pressTopic(mc, "Show held tool cooldown");
+                check(!cfg.mcMmoShowCooldown, "Independent mcMMO cooldown visibility");
+                selectDropdown(mc, "Ability", 1);
+                for (String name : java.util.List.of("Active seconds", "Cooldown seconds")) {
+                    var screen = mc.gui.screen();
+                    screen.mouseScrolled(screen.width / 2, screen.height / 2, 0, 100);
+                    var field = screen.children().stream().filter(c -> c instanceof EditBox e && matchesSetting(e, name))
+                        .map(EditBox.class::cast).findFirst().orElseThrow();
+                    for (int i = 0; i < 12 && !field.visible; i++)
+                        screen.mouseScrolled(screen.width / 2, screen.height / 2, 0, -1);
+                    assertControls(mc);
+                    check(field.visible, "Scroll to " + name);
+                    field.setValue(name.equals("Active seconds") ? "13" : "120");
+                }
+                check(McMmoHud.TIMERS.length(McMmoTimers.Skill.BREAKER) == 13, "Edit Super Breaker duration");
+                pressTopic(mc, "Show mcMMO timers");
+                var constructor = ToolkitConfig.class.getDeclaredConstructor();
+                constructor.setAccessible(true);
+                var saved = constructor.newInstance();
+                check(!saved.mcMmoHud && !saved.mcMmoShowCooldown && saved.mcMmoLengths.get(McMmoTimers.Skill.BREAKER) == 13
+                        && saved.mcMmoCooldowns.get(McMmoTimers.Skill.BREAKER) == 120,
+                        "Visibility and skill durations persist");
+                pressTopic(mc, "Show mcMMO timers");
+                pressTopic(mc, "Edit HUD");
+                var screen = mc.gui.screen();
+                for (int i = 0; i < (cfg.treasureInEvents() ? 7 : 8); i++)
+                    screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_RIGHT_BRACKET, 0, 0));
+                int x = McMmoHud.x(mc) + 10, y = McMmoHud.y(mc) + 6;
+                var drag = new MouseButtonEvent(x, y, new MouseButtonInfo(0, 0));
+                var release = new MouseButtonEvent(x + 70, y + 32, new MouseButtonInfo(0, 0));
+                check(screen.mouseClicked(drag, false) && screen.mouseDragged(release, 70, 32)
+                    && screen.mouseReleased(release) && cfg.mcMmoX > 50, "Drag mcMMO preview");
+            }
+            case 2 -> capture(mc, "mcmmo-editor-" + sample);
+            case 3 -> mc.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE, 0, 0));
+        }
+    }
+
     private void runeHudPreview(Minecraft mc, int step) throws Exception {
         int sample = step / 4;
         var cfg = ToolkitConfig.get();
@@ -2531,6 +2590,15 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                     else if (stage < 32) editorToolsPreview(mc, stage++ - 16);
                     else if (Files.exists(output.resolve("screenshots/solo-timers-3.png"))) {
                         Files.writeString(output.resolve("PASS.txt"), "PASS: HUD styles, solo selection, hidden hit targets, shared key warnings, scaling, resize, persistence and search in four layouts\n");
+                        System.exit(0);
+                    }
+                    return;
+                }
+                if(Boolean.getBoolean("toolkit.mcMmoPreviewOnly")) {
+                    mc.setWindowActive(true);
+                    if (stage < 16) mcMmoPreview(mc, stage++);
+                    else if (Files.exists(output.resolve("screenshots/mcmmo-editor-3.png"))) {
+                        Files.writeString(output.resolve("PASS.txt"), "PASS: mcMMO visibility, skill timing, persistence, search, drag and four layouts");
                         System.exit(0);
                     }
                     return;

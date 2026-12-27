@@ -97,6 +97,10 @@ public final class ToolkitConfig {
     public boolean blackoutChatOverlay=false;
     public int highlight=0;
     public double highlightOpacity=.39;
+    boolean mcMmoHud=true, mcMmoShowCooldown=true;
+    int mcMmoX=12, mcMmoY=78;
+    final EnumMap<McMmoTimers.Skill,Integer> mcMmoLengths = new EnumMap<>(McMmoTimers.Skill.class);
+    final EnumMap<McMmoTimers.Skill,Integer> mcMmoCooldowns = new EnumMap<>(McMmoTimers.Skill.class);
     public boolean boneLeggingsSpeedAlert=true;
     public boolean soulmateCooldownSound,shuffleDeckCooldownSound,otherSeasonalCooldownSounds;
     RuneCooldownHud.Style runeCooldownHudStyle=RuneCooldownHud.Style.PANEL;
@@ -228,6 +232,13 @@ public final class ToolkitConfig {
             if(j.has("blackoutOpacity")){double v=j.get("blackoutOpacity").getAsDouble();if(Double.isFinite(v))blackoutOpacity=Math.clamp(v,0.0,1.0);}
             if(j.has("highlight"))highlight=Math.clamp(j.get("highlight").getAsInt(),0,3);
             if(j.has("highlightOpacity")){double v=j.get("highlightOpacity").getAsDouble();if(Double.isFinite(v))highlightOpacity=Math.clamp(v,.1,.8);}
+            if(j.has("mcMmoX")) mcMmoX=Math.clamp(j.get("mcMmoX").getAsInt(),2,10000);
+            if(j.has("mcMmoY")) mcMmoY=Math.clamp(j.get("mcMmoY").getAsInt(),2,10000);
+            for (var skill : McMmoTimers.Skill.values()) {
+                String key = "mcMmo_" + skill.name();
+                if (j.has(key + "_active")) mcMmoLengths.put(skill, Math.clamp(j.get(key + "_active").getAsInt(), 1, McMmoTimers.MAX_ACTIVE));
+                if (j.has(key + "_cooldown")) mcMmoCooldowns.put(skill, Math.clamp(j.get(key + "_cooldown").getAsInt(), 0, McMmoTimers.MAX_COOLDOWN));
+            }
             if(j.has("runeCooldownHudStyle")){
                 String style=j.get("runeCooldownHudStyle").getAsString();
                 runeCooldownHudStyle=RuneCooldownHud.Style.fromConfig(style);
@@ -524,6 +535,10 @@ public final class ToolkitConfig {
             j.addProperty("snapSoundGain",snapSoundGain);j.addProperty("ahSoundGain",ahSoundGain);
             j.addProperty("blackoutOpacity",blackoutOpacity);
             j.addProperty("highlight",highlight);j.addProperty("highlightOpacity",highlightOpacity);
+            j.addProperty("mcMmoX", mcMmoX);
+            j.addProperty("mcMmoY", mcMmoY);
+            mcMmoLengths.forEach((s,v) -> j.addProperty("mcMmo_" + s.name() + "_active", v));
+            mcMmoCooldowns.forEach((s,v) -> j.addProperty("mcMmo_" + s.name() + "_cooldown", v));
             j.addProperty("runeCooldownHudStyle",runeCooldownHudStyle.name());
             j.addProperty("runeCooldownHudX",runeCooldownHudX);
             j.addProperty("runeCooldownHudY",runeCooldownHudY);

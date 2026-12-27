@@ -119,6 +119,7 @@ def regressionClasses = [
     'com.skyblocktoolkit.UpdateChannelTest', 'com.skyblocktoolkit.ChestHaulLayoutTest', 'com.skyblocktoolkit.StartupJoinTest',
     'LevelRendererResizeTest', 'com.skyblocktoolkit.CropHarvestTrackerTest',
     'com.skyblocktoolkit.UpdateQueueTest',
+    'com.skyblocktoolkit.McMmoTimersTest',
     'com.skyblocktoolkit.EventTileLayoutTest',
     'com.skyblocktoolkit.VisualAlertTest',
     'com.skyblocktoolkit.BoneLeggingsTrackerTest', 'com.skyblocktoolkit.SeasonalCooldownsTest', 'com.skyblocktoolkit.GoldShardEarningsTest', 'com.skyblocktoolkit.TreasureChestStateTest', 'com.skyblocktoolkit.ChefTimerStateTest', 'com.skyblocktoolkit.HudAnchorTest',
