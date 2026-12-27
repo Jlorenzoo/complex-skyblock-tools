@@ -42,7 +42,7 @@ public class BoosterHudOverlay implements HudElement {
         if (active && w > 2 && h > 2) g.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0x18E5254A);
         g.outline(x, y, w, h, active ? HUD_CRIMSON : visible ? 0x42FFFFFF : 0x308A93A2);
         if (active && label != null && !label.isEmpty() && font != null) {
-            int bw = (int) Math.ceil(font.width(label) * 0.75f) + 8;
+            int bw = ToolkitTheme.uiWidth(font, label, 0.75f) + 8;
             int bx = Math.clamp(x, 2, Math.max(2, g.guiWidth() - bw - 2));
             int by = y >= 13 ? y - 12 : Math.min(g.guiHeight() - 12, y + h + 2);
             drawGlassPill(g, bx, by, bw, 10, 0xE60B0D12, HUD_CRIMSON);

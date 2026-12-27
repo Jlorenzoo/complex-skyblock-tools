@@ -2105,6 +2105,10 @@ public final class MenuRuntimeSmoke implements ClientModInitializer {
                 mc.setScreenAndShow(new ToolkitScreen(null, 4));
                 search(mc, "green terra");
                 pressTopic(mc, "HUD & Overlays / mcMMO timers");
+                if (sample == 3) {
+                    var screen = mc.gui.screen();
+                    screen.mouseScrolled(screen.width / 2, screen.height / 2, 0, -4);
+                }
                 assertControls(mc);
             }
             case 1 -> {
